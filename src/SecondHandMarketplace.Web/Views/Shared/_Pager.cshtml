@@ -1,0 +1,57 @@
+@model PagerVm
+@{
+    if (Model.TotalPages <= 0) return;
+
+    string Link(int p)
+    {
+        var q = Context.Request.Query.Where(k => k.Key != "page")
+            .Select(k => new KeyValuePair<string, string?>(k.Key, k.Value.ToString())).ToList();
+        q.Add(new KeyValuePair<string, string?>("page", p.ToString()));
+        return Context.Request.Path + QueryString.Create(q);
+    }
+
+    var startPage = Math.Max(1, Model.Page - 2);
+    var endPage = Math.Min(Model.TotalPages, Model.Page + 2);
+}
+
+<nav class="rm-pagination" aria-label="@L["Pager_AriaLabel"]">
+    @if (Model.Page > 1)
+    {
+        <a href="@Link(Model.Page - 1)" class="rm-page-btn rm-page-prev">‹ @L["Btn_Prev"]</a>
+    }
+
+    @if (startPage > 1)
+    {
+        <a href="@Link(1)" class="rm-page-btn">1</a>
+        @if (startPage > 2)
+        {
+            <span class="rm-page-dots">…</span>
+        }
+    }
+
+    @for (int p = startPage; p <= endPage; p++)
+    {
+        if (p == Model.Page)
+        {
+            <span class="rm-page-btn rm-page-active" aria-current="page">@p</span>
+        }
+        else
+        {
+            <a href="@Link(p)" class="rm-page-btn">@p</a>
+        }
+    }
+
+    @if (endPage < Model.TotalPages)
+    {
+        @if (endPage < Model.TotalPages - 1)
+        {
+            <span class="rm-page-dots">…</span>
+        }
+        <a href="@Link(Model.TotalPages)" class="rm-page-btn">@Model.TotalPages</a>
+    }
+
+    @if (Model.Page < Model.TotalPages)
+    {
+        <a href="@Link(Model.Page + 1)" class="rm-page-btn rm-page-next">@L["Btn_Next"] ›</a>
+    }
+</nav>

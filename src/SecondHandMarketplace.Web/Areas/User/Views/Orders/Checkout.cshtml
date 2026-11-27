@@ -1,0 +1,400 @@
+@model SecondHandMarketplace.Web.Models.ViewModels.Orders.CheckoutViewModel
+@{
+    ViewData["Title"] = L["Checkout_Title"];
+}
+
+<div class="container my-4" style="max-width: 1080px;">
+    <!-- Tiêu đề & Breadcrumb -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-2">
+        <div>
+            <h2 class="h3 fw-bold text-dark mb-1" style="font-family: 'Playfair Display', serif;">
+                <i class="bi bi-shield-check text-success me-2"></i>@L["Checkout_Title"]
+            </h2>
+            <p class="text-muted small mb-0">@L["Checkout_Subtitle"]</p>
+        </div>
+        <a asp-area="User" asp-controller="Cart" asp-action="Index" class="btn btn-rm-secondary btn-sm rounded-pill px-3 py-2 text-decoration-none">
+            <i class="bi bi-arrow-left me-1"></i> @L["Checkout_BackToCart"]
+        </a>
+    </div>
+
+    <partial name="_ThongBao" />
+
+    <form asp-area="User" asp-controller="Orders" asp-action="DatHang" method="post" id="checkoutForm">
+        @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="MaSanPhamMuaNgay" />
+        <input type="hidden" asp-for="SoLuongMuaNgay" />
+        <input type="hidden" asp-for="TienHang" />
+        <input type="hidden" asp-for="PhiVanChuyen" />
+
+        <div class="row g-4">
+            <!-- CỘT TRÁI: THÔNG TIN GIAO NHẬN & PHƯƠNG THỨC THANH TOÁN -->
+            <div class="col-lg-7">
+                <!-- 1. Hình thức nhận hàng & Địa chỉ -->
+                <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-4">
+                    <h5 class="fw-bold text-dark mb-3 pb-2 border-bottom d-flex align-items-center gap-2">
+                        <span class="badge bg-success rounded-circle px-2 py-1" style="font-size: 13px;">1</span>
+                        <span>@L["Checkout_Step1"]</span>
+                    </h5>
+
+                    <!-- Chọn hình thức nhận hàng (Task D3) -->
+                    <label class="form-label fw-semibold small text-dark mb-2">
+                        @L["Checkout_Fulfillment"] <span class="text-danger">*</span>
+                    </label>
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-6">
+                            <label class="delivery-option-card border rounded-3 p-3 d-flex align-items-start gap-2 h-100 cursor-pointer @(Model.HinhThucNhan == "GIAO_HANG" ? "delivery-active" : "")" for="htn_giao">
+                                <input class="form-check-input mt-1" type="radio" asp-for="HinhThucNhan" id="htn_giao" value="GIAO_HANG" />
+                                <div>
+                                    <div class="fw-bold text-dark small"><i class="bi bi-truck text-primary me-1"></i> @L["Checkout_Delivery"]</div>
+                                    <div class="text-muted" style="font-size: 11px;">@L["Checkout_DeliveryDesc"]</div>
+                                </div>
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="delivery-option-card border rounded-3 p-3 d-flex align-items-start gap-2 h-100 cursor-pointer @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? "delivery-active" : "")" for="htn_gap">
+                                <input class="form-check-input mt-1" type="radio" asp-for="HinhThucNhan" id="htn_gap" value="GAP_TRUC_TIEP" />
+                                <div>
+                                    <div class="fw-bold text-dark small"><i class="bi bi-people-fill text-success me-1"></i> @L["Checkout_Meetup"]</div>
+                                    <div class="text-muted" style="font-size: 11px;">@L["Checkout_MeetupDesc"]</div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="TenNguoiNhan" class="form-label fw-semibold small text-dark">
+                            @L["Checkout_ReceiverName"] <span class="text-danger">*</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-person"></i></span>
+                            <input asp-for="TenNguoiNhan" class="form-control rounded-end-3 border-start-0" placeholder="Ví dụ: Nguyễn Văn An" required maxlength="100" />
+                        </div>
+                        <span asp-validation-for="TenNguoiNhan" class="text-danger small mt-1 d-block"></span>
+                    </div>
+
+                    <div class="mb-3">
+                        <label asp-for="SoDienThoaiNhan" class="form-label fw-semibold small text-dark">
+                            @L["Checkout_ReceiverPhone"] <span class="text-danger">*</span>
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-telephone"></i></span>
+                            <input asp-for="SoDienThoaiNhan" class="form-control rounded-end-3 border-start-0" placeholder="Ví dụ: 0912345678" required maxlength="15" />
+                        </div>
+                        <span asp-validation-for="SoDienThoaiNhan" class="text-danger small mt-1 d-block"></span>
+                    </div>
+
+                    <!-- Chọn Tỉnh/Thành & Phường/Xã qua API khu vực -->
+                    <div class="mb-3">
+                        @if (Model.KhuVuc != null)
+                        {
+                            <partial name="_ChonKhuVuc" model="Model.KhuVuc" />
+                        }
+                    </div>
+
+                    <!-- Địa chỉ chi tiết (Không bắt buộc) -->
+                    <div class="mb-3">
+                        <label asp-for="DiaChiChiTiet" id="lblDiaChiChiTiet" class="form-label fw-semibold small text-dark">
+                            @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? L["Checkout_MeetupLocation"].Value : L["Checkout_DeliveryAddress"].Value)
+                        </label>
+                        <div class="input-group">
+                            <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-geo-alt"></i></span>
+                            <input asp-for="DiaChiChiTiet" id="txtDiaChiChiTiet" class="form-control rounded-end-3 border-start-0" 
+                                   placeholder="@(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? L["Checkout_MeetupPlaceholder"].Value : L["Checkout_AddressPlaceholder"].Value)" maxlength="300" />
+                        </div>
+                        <span asp-validation-for="DiaChiChiTiet" class="text-danger small mt-1 d-block"></span>
+                        <div class="form-text text-muted" style="font-size: 11px;">@L["Checkout_AddressHint"]</div>
+                    </div>
+
+                    <input type="hidden" asp-for="DiaChiNhan" id="hiddenDiaChiNhan" />
+
+                    <div class="mb-2">
+                        <label asp-for="KhungGioNhan" class="form-label fw-semibold small text-dark">@L["Checkout_DeliveryTimeNote"]</label>
+                        <input asp-for="KhungGioNhan" class="form-control rounded-3" maxlength="200" placeholder="@L["Checkout_DeliveryTimePlaceholder"].Value" />
+                        <span asp-validation-for="KhungGioNhan" class="text-danger small mt-1 d-block"></span>
+                    </div>
+                </div>
+
+                <!-- 2. Phương thức thanh toán -->
+                <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-4">
+                    <h5 class="fw-bold text-dark mb-3 pb-2 border-bottom d-flex align-items-center gap-2">
+                        <span class="badge bg-success rounded-circle px-2 py-1" style="font-size: 13px;">2</span>
+                        <span>@L["Checkout_Step2"]</span>
+                    </h5>
+
+                    <div class="d-flex flex-column gap-3 mb-3" id="paymentOptions">
+                        <!-- COD -->
+                        <label class="payment-card border rounded-3 p-3 d-flex align-items-start gap-3 cursor-pointer transition-all @(Model.PhuongThucThanhToan == "COD" ? "payment-active" : "")" for="pt_cod">
+                            <input class="form-check-input mt-1" type="radio" asp-for="PhuongThucThanhToan" id="pt_cod" value="COD" />
+                            <div class="flex-grow-1">
+                                <div class="fw-bold text-dark d-flex align-items-center justify-content-between">
+                                    <span><i class="bi bi-cash-stack text-success me-2 fs-5"></i>@L["Checkout_CodTitle"]</span>
+                                    <span class="badge bg-light text-secondary border small">@L["Checkout_CodPopular"]</span>
+                                </div>
+                                <div class="text-secondary small mt-1">@L["Checkout_CodDesc"]</div>
+                            </div>
+                        </label>
+
+                        <!-- Chuyển khoản VietQR -->
+                        @if (Model.CoTheChuyenKhoan)
+                        {
+                            <label class="payment-card border rounded-3 p-3 d-flex align-items-start gap-3 cursor-pointer transition-all @(Model.PhuongThucThanhToan == "BANK_TRANSFER" ? "payment-active" : "")" for="pt_bank">
+                                <input class="form-check-input mt-1" type="radio" asp-for="PhuongThucThanhToan" id="pt_bank" value="BANK_TRANSFER" />
+                                <div class="flex-grow-1">
+                                    <div class="fw-bold text-dark d-flex align-items-center justify-content-between">
+                                        <span><i class="bi bi-qr-code-scan text-primary me-2 fs-5"></i>@L["Checkout_VietQrTitle"]</span>
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle small">@L["Checkout_VietQrShopBadge"]</span>
+                                    </div>
+                                    <div class="text-secondary small mt-1">@L["Checkout_VietQrDesc"]</div>
+                                </div>
+                            </label>
+                        }
+                        else
+                        {
+                            <label class="payment-card border rounded-3 p-3 d-flex align-items-start gap-3 opacity-50" for="pt_bank_unavailable">
+                                <input class="form-check-input mt-1" type="radio" id="pt_bank_unavailable" disabled />
+                                <div class="flex-grow-1">
+                                    <div class="fw-bold text-dark">@L["Checkout_VietQrTitle"]</div>
+                                    <div class="text-secondary small mt-1">@L["Checkout_VietQrUnavailable"]</div>
+                                </div>
+                            </label>
+                        }
+
+                        <!-- Online -->
+                        <label class="payment-card border rounded-3 p-3 d-flex align-items-start gap-3 opacity-50" for="pt_online">
+                            <input class="form-check-input mt-1" type="radio" id="pt_online" value="ONLINE" disabled />
+                            <div class="flex-grow-1">
+                                <div class="fw-bold text-dark d-flex align-items-center justify-content-between">
+                                    <span><i class="bi bi-credit-card text-warning me-2 fs-5"></i>@L["Checkout_OnlineTitle"]</span>
+                                    <span class="badge bg-light text-secondary border small">@L["Checkout_OnlineComingSoon"]</span>
+                                </div>
+                                <div class="text-secondary small mt-1">@L["Checkout_OnlineDesc"]</div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <!-- Hướng dẫn thay cho QR giả: thông tin nhận tiền chỉ xuất hiện sau khi xác định từng đơn/shop. -->
+                    <div id="vietqrBox" style="display: @(Model.PhuongThucThanhToan == "BANK_TRANSFER" ? "block" : "none");">
+                        <div class="alert alert-info border rounded-3 mb-0 small">
+                            <strong>@L["Cart_NoteTitle"]</strong> @L["Checkout_VietQrNotice"]
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CỘT PHẢI: TÓM TẮT ĐƠN HÀNG & NÚT ĐẶT HÀNG -->
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm rounded-4 bg-white p-4 rm-sticky-summary">
+                    <h5 class="fw-bold text-dark mb-3 pb-2 border-bottom d-flex align-items-center justify-content-between">
+                        <span>@L["Checkout_OrderItems"]</span>
+                        <span class="badge bg-light text-muted border fw-normal" style="font-size: 11px;">@L["Checkout_UniqueItem"]</span>
+                    </h5>
+
+                    <!-- Danh sách sản phẩm -->
+                    <div class="product-summary-list pe-1 mb-3" style="max-height: 320px; overflow-y: auto;">
+                        @if (Model.SanPhamMuaNgay != null)
+                        {
+                            <div class="d-flex align-items-center gap-3 p-2 rounded-3 bg-light border mb-2">
+                                <img src="@(string.IsNullOrEmpty(Model.SanPhamMuaNgay.AnhDaiDien) ? "/uploads/products/placeholder.svg" : Model.SanPhamMuaNgay.AnhDaiDien)" 
+                                     class="rounded-3 border bg-white" style="width: 58px; height: 58px; object-fit: cover;" 
+                                     alt="@Model.SanPhamMuaNgay.TenSanPham"
+                                     onerror="this.src='/uploads/products/placeholder.svg';" />
+                                <div class="flex-grow-1 min-w-0">
+                                    <div class="fw-semibold text-truncate small text-dark" title="@Model.SanPhamMuaNgay.TenSanPham">
+                                        @Model.SanPhamMuaNgay.TenSanPham
+                                    </div>
+                                    <div class="text-muted small" style="font-size: 11px;">
+                                        <i class="bi bi-shop me-1 text-success"></i>Shop: @Model.SanPhamMuaNgay.TenShop
+                                    </div>
+                                    <div class="badge bg-white text-secondary border mt-1" style="font-size: 10px;">@HienThi.Chon($"Số lượng: {Model.SanPhamMuaNgay.SoLuong}", $"Qty: {Model.SanPhamMuaNgay.SoLuong}")</div>
+                                </div>
+                                <div class="fw-bold text-success text-nowrap small">
+                                    @Model.SanPhamMuaNgay.ThanhTien.ToString("N0") ₫
+                                </div>
+                            </div>
+                        }
+                        else if (Model.GioHang != null)
+                        {
+                            @foreach (var shop in Model.GioHang.DanhSachNhomShop)
+                            {
+                                <div class="mb-3">
+                                    <div class="small fw-bold text-dark mb-1 d-flex align-items-center gap-1">
+                                        <i class="bi bi-shop text-success"></i> <span>@shop.TenShop</span>
+                                    </div>
+                                    @foreach (var it in shop.Items)
+                                    {
+                                        <div class="d-flex align-items-center gap-3 p-2 rounded-3 bg-light border mb-2">
+                                            <img src="@(string.IsNullOrEmpty(it.AnhDaiDien) ? "/uploads/products/placeholder.svg" : it.AnhDaiDien)" 
+                                                 class="rounded-3 border bg-white" style="width: 54px; height: 54px; object-fit: cover;" 
+                                                 alt="@it.TenSanPham"
+                                                 onerror="this.src='/uploads/products/placeholder.svg';" />
+                                            <div class="flex-grow-1 min-w-0">
+                                                <div class="fw-semibold text-truncate small text-dark" title="@it.TenSanPham">
+                                                    @it.TenSanPham
+                                                </div>
+                                                <div class="badge bg-white text-secondary border mt-1" style="font-size: 10px;">@HienThi.Chon($"Số lượng: {it.SoLuong}", $"Qty: {it.SoLuong}")</div>
+                                            </div>
+                                            <div class="fw-bold text-success text-nowrap small">
+                                                @it.ThanhTien.ToString("N0") ₫
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+
+                    <!-- Bảng tính tiền -->
+                    <div class="border-top pt-3 mb-4">
+                        <div class="d-flex justify-content-between mb-2 small">
+                            <span class="text-muted">@L["Checkout_GoodsAmount"]</span>
+                            <span class="fw-semibold text-dark">@Model.TienHang.ToString("N0") ₫</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-2 small">
+                            <span class="text-muted">@L["Checkout_ShippingFee"]</span>
+                            <span class="fw-semibold text-success" id="phiVanChuyenTxt">
+                                @(Model.PhiVanChuyen == 0 ? L["Checkout_FreeShipping"].Value : Model.PhiVanChuyen.ToString("N0") + " ₫")
+                            </span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-baseline pt-2 border-top">
+                            <span class="fw-bold text-dark fs-6">@L["Checkout_TotalPayment"]</span>
+                            <span class="h4 fw-bold text-success mb-0" id="tongThanhToanTxt">
+                                @Model.TongThanhToan.ToString("N0") ₫
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Nút đặt hàng -->
+                    <button type="submit" class="btn btn-rm-primary w-100 py-3 fw-bold rounded-pill text-white shadow-sm" id="btnSubmitOrder">
+                        <i class="bi bi-bag-check-fill me-2 fs-5"></i>@L["Checkout_ConfirmBtn"]
+                    </button>
+
+                    <div class="text-center text-muted small mt-3" style="font-size: 11.5px;">
+                        <i class="bi bi-info-circle-fill text-success me-1"></i> @L["Checkout_BottomNotice"]
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<style>
+.cursor-pointer { cursor: pointer; }
+.transition-all { transition: all 0.2s ease-in-out; }
+
+.payment-card {
+    background-color: #ffffff;
+    border-color: #e2e8f0 !important;
+}
+.payment-card:hover {
+    border-color: #cbd5e1 !important;
+    background-color: #f8fafc;
+}
+.delivery-option-card {
+    transition: all 0.2s ease;
+}
+.delivery-active {
+    border-color: #1f5c3d !important;
+    background-color: rgba(31, 92, 61, 0.05) !important;
+    box-shadow: 0 2px 6px rgba(31, 92, 61, 0.1);
+}
+.payment-active {
+    border-color: #1f5c3d !important;
+    background-color: rgba(31, 92, 61, 0.04) !important;
+    box-shadow: 0 2px 8px rgba(31, 92, 61, 0.08);
+}
+.product-summary-list::-webkit-scrollbar {
+    width: 5px;
+}
+.product-summary-list::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+</style>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/khu-vuc.js" asp-append-version="true"></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const paymentRadios = document.querySelectorAll('input[name="PhuongThucThanhToan"]');
+        const paymentCards = document.querySelectorAll('.payment-card');
+        const vietqrBox = document.getElementById('vietqrBox');
+
+        function updatePaymentUI() {
+            let selectedVal = 'COD';
+            paymentRadios.forEach(radio => {
+                const card = radio.closest('.payment-card');
+                if (radio.checked) {
+                    selectedVal = radio.value;
+                    card.classList.add('payment-active');
+                } else {
+                    card.classList.remove('payment-active');
+                }
+            });
+
+            if (selectedVal === 'BANK_TRANSFER') {
+                vietqrBox.style.display = 'block';
+            } else {
+                vietqrBox.style.display = 'none';
+            }
+        }
+
+        paymentRadios.forEach(radio => {
+            radio.addEventListener('change', updatePaymentUI);
+        });
+
+        updatePaymentUI();
+
+        // Xử lý đổi hình thức nhận hàng (Task D3)
+        const deliveryRadios = document.querySelectorAll('input[name="HinhThucNhan"]');
+        const deliveryCards = document.querySelectorAll('.delivery-option-card');
+        const lblDiaChiChiTiet = document.getElementById('lblDiaChiChiTiet');
+        const txtDiaChiChiTiet = document.getElementById('txtDiaChiChiTiet');
+
+        const meetupLocationText = '@Html.Raw(L["Checkout_MeetupLocation"].Value)';
+        const deliveryAddressText = '@Html.Raw(L["Checkout_DeliveryAddress"].Value)';
+        const meetupPlaceholderText = '@Html.Raw(L["Checkout_MeetupPlaceholder"].Value)';
+        const addressPlaceholderText = '@Html.Raw(L["Checkout_AddressPlaceholder"].Value)';
+        const freeShippingZeroText = '@Html.Raw(L["Checkout_FreeShippingZero"].Value)';
+        const freeShippingText = '@Html.Raw(L["Checkout_FreeShipping"].Value)';
+
+        function updateDeliveryUI() {
+            let selectedVal = 'GIAO_HANG';
+            deliveryRadios.forEach(radio => {
+                const card = radio.closest('.delivery-option-card');
+                if (radio.checked) {
+                    selectedVal = radio.value;
+                    card.classList.add('delivery-active');
+                } else {
+                    card.classList.remove('delivery-active');
+                }
+            });
+
+            const tienHang = @Model.TienHang;
+            const originalPhiVc = @Model.PhiVanChuyen;
+            const phiVcTxt = document.getElementById('phiVanChuyenTxt');
+            const totalTxt = document.getElementById('tongThanhToanTxt');
+            const inputPhiVc = document.getElementById('PhiVanChuyen');
+
+            if (selectedVal === 'GAP_TRUC_TIEP') {
+                if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = meetupLocationText;
+                if (txtDiaChiChiTiet) txtDiaChiChiTiet.placeholder = meetupPlaceholderText;
+                if (phiVcTxt) phiVcTxt.textContent = freeShippingZeroText;
+                if (totalTxt) totalTxt.textContent = tienHang.toLocaleString('vi-VN') + ' ₫';
+                if (inputPhiVc) inputPhiVc.value = '0';
+            } else {
+                if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = deliveryAddressText;
+                if (txtDiaChiChiTiet) txtDiaChiChiTiet.placeholder = addressPlaceholderText;
+                if (phiVcTxt) phiVcTxt.textContent = (originalPhiVc === 0 ? freeShippingText : originalPhiVc.toLocaleString('vi-VN') + ' ₫');
+                if (totalTxt) totalTxt.textContent = (tienHang + originalPhiVc).toLocaleString('vi-VN') + ' ₫';
+                if (inputPhiVc) inputPhiVc.value = originalPhiVc;
+            }
+        }
+
+        deliveryRadios.forEach(radio => {
+            radio.addEventListener('change', updateDeliveryUI);
+        });
+        updateDeliveryUI();
+    });
+    </script>
+}

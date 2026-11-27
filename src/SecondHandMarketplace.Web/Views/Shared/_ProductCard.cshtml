@@ -1,0 +1,110 @@
+@model ProductCardVm
+@{
+    // Tên tình trạng lấy từ DB (tiếng Việt) nên phải qua HienThi.TenTinhTrang mới đổi sang EN;
+    // tin thiếu tình trạng dùng nhãn mặc định "Tốt" theo luật hiển thị của B1.
+    var conditionText = HienThi.TenTinhTrang(string.IsNullOrWhiteSpace(Model.ConditionName) ? "GOOD" : Model.ConditionName);
+}
+
+<article class="rm-product-card" data-product-id="@Model.Id">
+    <div class="rm-card-media" data-rm-media>
+        <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" class="rm-card-image-link" tabindex="-1">
+            @if (!string.IsNullOrWhiteSpace(Model.ImageUrl))
+            {
+                <img src="@Model.ImageUrl" alt="@Model.Name" class="rm-card-image" loading="lazy" data-fallback />
+            }
+            else
+            {
+                <div class="wireframe-placeholder">
+                    <span>@L["Card_ImagePlaceholder"]</span>
+                </div>
+            }
+        </a>
+
+        <!-- Badge tình trạng ở góc trên trái -->
+        <span class="rm-card-badge">@conditionText</span>
+
+        <!-- Trạng thái giao dịch, chỉ ghi khi không còn hàng -->
+        @if (!Model.ConHang)
+        {
+            <span class="rm-card-status">@Model.TrangThaiHienThi</span>
+        }
+
+        <!-- Nút yêu thích ở góc trên phải -->
+        <button type="button" class="rm-card-favorite-btn" data-product-id="@Model.Id" aria-label="@L["Card_FavoriteAria"]"
+                data-label-them="@L["Card_FavoriteAria"]" data-label-bo="@L["Card_UnfavoriteAria"]" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+            </svg>
+        </button>
+
+        @if (Model.ConHang && !(User.Identity?.IsAuthenticated == true && User.IsInRole("ADMIN")))
+        {
+            <!-- Nút thêm nhanh vào giỏ khi hover trên PC -->
+            <div class="rm-card-hover-cta">
+                <form asp-area="User" asp-controller="Cart" asp-action="Them" method="post"
+                      class="rm-add-to-cart-form m-0"
+                      data-product-name="@Model.Name"
+                      data-product-price="@(Model.Price.ToString("N0") + "đ")"
+                      data-product-image="@(Model.ImageUrl ?? "")">
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        @Html.AntiForgeryToken()
+                    }
+                    <input type="hidden" name="maSanPham" value="@Model.Id" />
+                    <input type="hidden" name="returnUrl" value="@(Context.Request.Path + Context.Request.QueryString)" />
+                    <button type="submit" class="rm-card-cart-btn">
+                        <i class="bi bi-cart-plus" aria-hidden="true"></i>
+                        <span>@L["Card_AddToCart"]</span>
+                    </button>
+                </form>
+            </div>
+        }
+    </div>
+
+    <div class="rm-card-body">
+        <h3 class="rm-card-title">
+            <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" title="@Model.Name">
+                @Model.Name
+            </a>
+        </h3>
+
+        <div class="rm-card-pricing">
+            <span class="rm-card-price">@Model.Price.ToString("N0")đ</span>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.MoTaNgan))
+        {
+            <p class="rm-card-desc">@Model.MoTaNgan</p>
+        }
+
+        <div class="rm-card-seller">
+            @if (!string.IsNullOrWhiteSpace(Model.ShopLogoUrl))
+            {
+                <img src="@Model.ShopLogoUrl" alt="" class="seller-circle rm-seller-logo" loading="lazy" data-fallback />
+            }
+            else
+            {
+                <span class="seller-circle" aria-hidden="true"></span>
+            }
+            <span>@(string.IsNullOrWhiteSpace(Model.ShopName) ? L["Card_SellerFallback"] : Model.ShopName)</span>
+            <span class="rm-card-rating @(Model.CoDanhGia ? "" : "is-empty")">
+                @if (Model.CoDanhGia)
+                {
+                    <text>★ @Model.DanhGiaHienThi</text>
+                }
+                else
+                {
+                    <text>@Model.DanhGiaHienThi</text>
+                }
+            </span>
+        </div>
+
+        <div class="rm-card-area">
+            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                <path d="M21 10c0 7-9 12-9 12s-9-5-9-12a9 9 0 0 1 18 0z"></path>
+                <circle cx="12" cy="10" r="3"></circle>
+            </svg>
+            <span>@Model.KhuVucHienThi</span>
+        </div>
+    </div>
+</article>

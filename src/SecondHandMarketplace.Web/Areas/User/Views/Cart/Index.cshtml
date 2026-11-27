@@ -1,0 +1,319 @@
+@model SecondHandMarketplace.Web.Models.ViewModels.Cart.CartIndexViewModel
+@{
+    ViewData["Title"] = L["Cart_Title"];
+}
+
+<div class="container my-4" style="max-width: 1100px;">
+    <form id="antiForgeryCartForm" style="display:none;">@Html.AntiForgeryToken()</form>
+    <!-- Tiêu đề trang -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+        <div>
+            <h2 class="h3 fw-bold text-dark mb-1"><i class="bi bi-cart3 text-success"></i> @L["Cart_Title"]</h2>
+            <p class="text-muted small mb-0">@L["Cart_Subtitle"]</p>
+        </div>
+        <a asp-area="" asp-controller="Home" asp-action="Index" class="btn btn-rm-secondary btn-sm rounded-pill px-3">
+            &larr; @L["Cart_Continue"]
+        </a>
+    </div>
+
+    <partial name="_ThongBao" />
+
+    @if (!Model.DanhSachNhomShop.Any())
+    {
+        <div class="card text-center p-5 border-0 rounded-4 shadow-sm bg-white my-4 rm-empty-state">
+            <div class="card-body">
+                <div class="display-3 text-muted mb-3">&#128722;</div>
+                <h4 class="fw-bold text-dark mb-2">@L["Cart_EmptyTitle"]</h4>
+                <p class="text-secondary small mb-4">@L["Cart_EmptyDesc"]</p>
+                <a asp-area="" asp-controller="Products" asp-action="Index" class="btn btn-rm-primary px-4 py-2 rounded-pill fw-semibold">
+                    @L["Cart_FindProducts"]
+                </a>
+            </div>
+        </div>
+    }
+    else
+    {
+        @if (Model.DanhSachNhomShop.SelectMany(g => g.Items).Any(i => !i.CoTheMua))
+        {
+            <form asp-area="User" asp-controller="Cart" asp-action="XoaMonKhongKhaDung" method="post" class="mb-3">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill">@L["Cart_CleanUnavailable"]</button>
+            </form>
+        }
+        <div class="row g-4">
+            <!-- Danh sách sản phẩm phân nhóm theo từng shop -->
+            <div class="col-lg-8">
+                @foreach (var shop in Model.DanhSachNhomShop)
+                {
+                    <div class="card mb-4 border-0 shadow-sm rounded-4 overflow-hidden bg-white">
+                        <!-- Shop Header -->
+                        <div class="card-header bg-light py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input shop-select-all" type="checkbox" 
+                                       id="shop_@shop.MaCuaHang" data-shop-id="@shop.MaCuaHang"
+                                       @(shop.Items.All(i => i.DaChon) ? "checked" : "") />
+                                <label class="form-check-label fw-bold text-dark ms-1" for="shop_@shop.MaCuaHang">
+                                    <i class="bi bi-shop me-1 text-success"></i> @shop.TenShop
+                                </label>
+                            </div>
+                            <span class="badge bg-white text-muted border rounded-pill px-2 py-1 small">@string.Format(L["Cart_ShopProductsCount"].Value, shop.Items.Count)</span>
+                        </div>
+
+                        <!-- Shop Items Table -->
+                        <div class="card-body p-0">
+                            <div class="table-responsive">
+                                <table class="table align-middle mb-0">
+                                    <thead class="table-light small text-muted">
+                                        <tr>
+                                            <th style="width: 45px;" class="ps-4"></th>
+                                            <th>@L["Cart_ColProduct"]</th>
+                                            <th style="width: 140px;">@L["Cart_ColPrice"]</th>
+                                            <th style="width: 100px;" class="text-center">@L["Cart_ColQuantity"]</th>
+                                            <th style="width: 70px;" class="text-end pe-4">@L["Cart_ColRemove"]</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in shop.Items)
+                                        {
+                                            <tr class="@(!item.CoTheMua ? "table-light text-muted opacity-75" : "")">
+                                                <td class="ps-4">
+                                                    @if (item.CoTheMua)
+                                                    {
+                                                        <input class="form-check-input item-checkbox" type="checkbox"
+                                                               data-id="@item.MaGioHang" data-price="@item.Gia" data-qty="@item.SoLuong"
+                                                               data-shop-id="@shop.MaCuaHang"
+                                                               @(item.DaChon ? "checked" : "") />
+                                                    }
+                                                    else
+                                                    {
+                                                        <input class="form-check-input" type="checkbox" disabled />
+                                                    }
+                                                </td>
+                                                <td>
+                                                    <div class="d-flex align-items-center py-2">
+                                                        <img src="@(string.IsNullOrEmpty(item.AnhDaiDien) ? "https://placehold.co/60x60?text=SP" : item.AnhDaiDien)"
+                                                             alt="@item.TenSanPham" class="rounded-3 me-3 border"
+                                                             style="width: 60px; height: 60px; object-fit: cover;"
+                                                             onerror="this.src='https://placehold.co/60x60?text=SP'" />
+                                                        <div>
+                                                            <div class="fw-semibold text-truncate" style="max-width: 270px;" title="@item.TenSanPham">
+                                                                <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@item.MaSanPham" 
+                                                                   class="text-decoration-none text-dark">
+                                                                    @item.TenSanPham
+                                                                </a>
+                                                            </div>
+                                                            @if (!item.CoTheMua)
+                                                            {
+                                                                <span class="badge bg-danger-subtle text-danger small mt-1">@L["Cart_Unavailable"]</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="badge bg-success-subtle text-success small mt-1">@L["Cart_ReadyToOrder"]</span>
+                                                            }
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <span class="fw-bold text-success item-subtotal" data-id="@item.MaGioHang">@item.ThanhTien.ToString("N0") ₫</span>
+                                                    @if (item.SoLuong > 1)
+                                                    {
+                                                        <div class="small text-muted item-unit-price" data-id="@item.MaGioHang">@item.Gia.ToString("N0") ₫ / sp</div>
+                                                    }
+                                                </td>
+                                                <td class="text-center">
+                                                    @if (item.CoTheMua)
+                                                    {
+                                                        <div class="input-group input-group-sm justify-content-center" style="width: 105px; margin: 0 auto;">
+                                                            <button type="button" class="btn btn-outline-secondary cart-qty-btn" data-id="@item.MaGioHang" data-delta="-1" aria-label="Giảm">−</button>
+                                                            <input type="number" class="form-control text-center px-1 fw-semibold cart-qty-input"
+                                                                   data-id="@item.MaGioHang" data-price="@item.Gia"
+                                                                   value="@item.SoLuong" min="1" max="@item.SoLuongTon" />
+                                                            <button type="button" class="btn btn-outline-secondary cart-qty-btn" data-id="@item.MaGioHang" data-delta="1" aria-label="Tăng">+</button>
+                                                        </div>
+                                                        <div class="small text-muted mt-1">@HienThi.Chon($"Còn {item.SoLuongTon}", $"{item.SoLuongTon} left")</div>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge bg-light text-dark border px-2 py-1">@item.SoLuong</span>
+                                                    }
+                                                    <div class="text-muted small" style="font-size: 10px;">@L["Cart_UniqueItem"]</div>
+                                                </td>
+                                                <td class="text-end pe-4">
+                                                    <form asp-area="User" asp-controller="Cart" asp-action="Xoa" method="post" class="d-inline"
+                                                          onsubmit="return confirm('@L["Cart_ConfirmRemove"].Value');">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="maGioHang" value="@item.MaGioHang" />
+                                                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-circle p-1" style="width: 28px; height: 28px; line-height: 1;" title="@L["Cart_ColRemove"]">
+                                                            &times;
+                                                        </button>
+                                                    </form>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- Tóm tắt đơn hàng & Checkout -->
+            <div class="col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4 bg-white rm-sticky-summary p-4">
+                    <h5 class="fw-bold text-dark mb-3 pb-2 border-bottom">@L["Cart_SummaryTitle"]</h5>
+
+                    <div class="d-flex justify-content-between mb-2 small">
+                        <span class="text-muted">@L["Cart_SelectedItems"]</span>
+                        <strong class="text-dark" id="lbl-tong-mon">@Model.TongSoMonChon @L["Cart_ItemCountSuffix"]</strong>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-baseline mb-3">
+                        <span class="text-muted">@L["Cart_Subtotal"]</span>
+                        <span class="h4 fw-bold text-success mb-0" id="lbl-tong-tien">@Model.TongTienTamTinh.ToString("N0") ₫</span>
+                    </div>
+
+                    <div class="p-3 bg-light rounded-3 border small mb-4">
+                        <i class="bi bi-info-circle text-success me-1"></i>
+                        <strong>@L["Cart_NoteTitle"]</strong> @L["Cart_NoteContent"]
+                    </div>
+
+                    <div class="d-grid gap-2">
+                        <a asp-area="User" asp-controller="Orders" asp-action="Checkout" id="btn-checkout"
+                           class="btn btn-rm-primary py-2 fw-semibold rounded-pill @(Model.TongSoMonChon == 0 ? "disabled" : "")">
+                            @L["Cart_ProceedCheckout"] &rarr;
+                        </a>
+                        <a asp-area="" asp-controller="Products" asp-action="Index" class="btn btn-rm-outline py-2 rounded-pill small">
+                            @L["Cart_FindMore"]
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const itemSuffix = '@Html.Raw(L["Cart_ItemCountSuffix"].Value)';
+            // Checkbox từng sản phẩm
+            const afToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+            document.querySelectorAll('.item-checkbox').forEach(function (chk) {
+                chk.addEventListener('change', function () {
+                    const id = this.getAttribute('data-id');
+                    const daChon = this.checked;
+
+                    fetch('@Url.Action("ChuyenTrangThaiChon", "Cart", new { area = "User" })', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': afToken },
+                        body: 'maGioHang=' + encodeURIComponent(id) + '&daChon=' + encodeURIComponent(daChon) + '&__RequestVerificationToken=' + encodeURIComponent(afToken)
+                    }).then(res => res.json()).then(data => {
+                        capNhatGiaoDien();
+                    }).catch(() => {
+                        capNhatGiaoDien();
+                    });
+                });
+            });
+
+            // Checkbox chọn tất cả theo từng Shop
+            document.querySelectorAll('.shop-select-all').forEach(function (chkShop) {
+                chkShop.addEventListener('change', function () {
+                    const shopId = this.getAttribute('data-shop-id');
+                    const daChon = this.checked;
+
+                    document.querySelectorAll('.item-checkbox[data-shop-id="' + shopId + '"]').forEach(function (c) {
+                        c.checked = daChon;
+                    });
+
+                    fetch('@Url.Action("ChonTatCaShop", "Cart", new { area = "User" })', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': afToken },
+                        body: 'maCuaHang=' + encodeURIComponent(shopId) + '&daChon=' + encodeURIComponent(daChon) + '&__RequestVerificationToken=' + encodeURIComponent(afToken)
+                    }).then(res => res.json()).then(data => {
+                        capNhatGiaoDien();
+                    }).catch(() => {
+                        capNhatGiaoDien();
+                    });
+                });
+            });
+
+            // Cập nhật số lượng sản phẩm trong giỏ
+            function capNhatSoLuong(id, newQty) {
+                const input = document.querySelector('.cart-qty-input[data-id="' + id + '"]');
+                const chk = document.querySelector('.item-checkbox[data-id="' + id + '"]');
+                if (!input) return;
+                const max = parseInt(input.max, 10) || 1;
+                const clamped = Math.min(max, Math.max(1, parseInt(newQty, 10) || 1));
+                input.value = clamped;
+
+                fetch('@Url.Action("CapNhatSoLuong", "Cart", new { area = "User" })', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'RequestVerificationToken': afToken,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: 'maGioHang=' + encodeURIComponent(id) + '&soLuong=' + encodeURIComponent(clamped) + '&__RequestVerificationToken=' + encodeURIComponent(afToken)
+                }).then(res => res.json()).then(data => {
+                    const finalQty = (data && data.soLuong) ? data.soLuong : clamped;
+                    input.value = finalQty;
+                    if (chk) chk.setAttribute('data-qty', finalQty);
+                    const price = parseFloat(input.getAttribute('data-price') || 0);
+                    const lblSub = document.querySelector('.item-subtotal[data-id="' + id + '"]');
+                    if (lblSub) lblSub.innerText = new Intl.NumberFormat('vi-VN').format(price * finalQty) + ' ₫';
+                    capNhatGiaoDien();
+                }).catch(() => {
+                    capNhatGiaoDien();
+                });
+            }
+
+            document.querySelectorAll('.cart-qty-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    const id = this.getAttribute('data-id');
+                    const delta = parseInt(this.getAttribute('data-delta'), 10) || 0;
+                    const input = document.querySelector('.cart-qty-input[data-id="' + id + '"]');
+                    if (!input) return;
+                    capNhatSoLuong(id, (parseInt(input.value, 10) || 1) + delta);
+                });
+            });
+
+            document.querySelectorAll('.cart-qty-input').forEach(function (inp) {
+                inp.addEventListener('change', function () {
+                    const id = this.getAttribute('data-id');
+                    capNhatSoLuong(id, this.value);
+                });
+            });
+
+            function capNhatGiaoDien() {
+                let tongTien = 0;
+                let tongMon = 0;
+
+                document.querySelectorAll('.item-checkbox:checked').forEach(function (chk) {
+                    const qty = Math.max(1, parseInt(chk.getAttribute('data-qty') || '1', 10));
+                    const price = parseFloat(chk.getAttribute('data-price') || 0);
+                    tongMon += qty;
+                    tongTien += price * qty;
+                });
+
+                document.querySelectorAll('.shop-select-all').forEach(function (chkShop) {
+                    const shopId = chkShop.getAttribute('data-shop-id');
+                    const items = document.querySelectorAll('.item-checkbox[data-shop-id="' + shopId + '"]');
+                    chkShop.checked = items.length > 0 && Array.from(items).every(function (c) { return c.checked; });
+                });
+
+                document.getElementById('lbl-tong-mon').innerText = tongMon + ' ' + itemSuffix;
+                document.getElementById('lbl-tong-tien').innerText = new Intl.NumberFormat('vi-VN').format(tongTien) + ' ₫';
+
+                const btnCheckout = document.getElementById('btn-checkout');
+                if (btnCheckout) {
+                    if (tongMon === 0) {
+                        btnCheckout.classList.add('disabled');
+                    } else {
+                        btnCheckout.classList.remove('disabled');
+                    }
+                }
+            }
+        });
+    </script>
+}

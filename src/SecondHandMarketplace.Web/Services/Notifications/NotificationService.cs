@@ -1,0 +1,227 @@
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using SecondHandMarketplace.Web.Data;
+using SecondHandMarketplace.Web.Models.Entities;
+
+namespace SecondHandMarketplace.Web.Services.Notifications;
+
+public sealed class NotificationService(
+    AppDbContext db,
+    Microsoft.AspNetCore.SignalR.IHubContext<SecondHandMarketplace.Web.Hubs.NotificationHub>? hubContext = null) : INotificationService
+{
+    private const int MaxTitleLength = 200;    // ThongBao.TieuDe nvarchar(200)
+    private const int MaxContentLength = 1000; // ThongBao.NoiDung nvarchar(1000)
+
+    public async Task<(bool Success, string? Error)> CreateAsync(int userId, string type, string title, string content,
+        int? referenceId = null, CancellationToken cancellationToken = default)
+    {
+        var error = Validate(type, title, content);
+        if (error is not null) return (false, error);
+        EnsureNoPendingChanges();
+
+        if (!await db.NguoiDungs.AnyAsync(x => x.MaNguoiDung == userId, cancellationToken))
+            return (false, "Không tìm thấy người nhận thông báo.");
+
+        var entity = NewEntity(userId, type, title, content, referenceId);
+        db.ThongBaos.Add(entity);
+        error = await TrySaveAsync(new[] { entity }, cancellationToken);
+        if (error is null)
+        {
+            if (hubContext is not null)
+            {
+                try
+                {
+                    _ = hubContext.Clients.Group($"user-{userId}").SendAsync("ReceiveNotification", new
+                    {
+                        id = entity.MaThongBao,
+                        type,
+                        title,
+                        content,
+                        referenceId,
+                        createdAt = entity.NgayTao
+                    }, cancellationToken);
+                }
+                catch { }
+            }
+            return (true, null);
+        }
+        return (false, error);
+    }
+
+    public async Task<(bool Success, string? Error, int SentCount)> CreateForAllUsersAsync(string type, string title,
+        string content, int? referenceId = null, CancellationToken cancellationToken = default)
+    {
+        var error = Validate(type, title, content);
+        if (error is not null) return (false, error, 0);
+        EnsureNoPendingChanges();
+
+        var userIds = await db.NguoiDungs.AsNoTracking()
+            .Where(x => x.TrangThai == "ACTIVE")
+            .Select(x => x.MaNguoiDung)
+            .ToListAsync(cancellationToken);
+        if (userIds.Count == 0) return (false, "Không có người dùng nào để nhận thông báo.", 0);
+
+        // Một lần SaveChanges = một transaction: gửi đủ tất cả hoặc không gửi ai.
+        var entities = userIds.Select(id => NewEntity(id, type, title, content, referenceId)).ToList();
+        db.ThongBaos.AddRange(entities);
+        error = await TrySaveAsync(entities, cancellationToken);
+        if (error is null)
+        {
+            if (hubContext is not null)
+            {
+                try
+                {
+                    _ = hubContext.Clients.All.SendAsync("ReceiveNotification", new
+                    {
+                        type,
+                        title,
+                        content,
+                        referenceId,
+                        createdAt = DateTime.UtcNow
+                    }, cancellationToken);
+                }
+                catch { }
+            }
+            return (true, null, entities.Count);
+        }
+        return (false, error, 0);
+    }
+
+    public async Task<NotificationPage> GetForUserAsync(int userId, int page = 1, int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = db.ThongBaos.AsNoTracking().Where(x => x.MaNguoiDung == userId);
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(x => x.NgayTao).ThenByDescending(x => x.MaThongBao)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .ToListAsync(cancellationToken);
+        return new NotificationPage(items, total);
+    }
+
+    public Task<int> CountUnreadAsync(int userId, CancellationToken cancellationToken = default) =>
+        db.ThongBaos.AsNoTracking().CountAsync(x => x.MaNguoiDung == userId && !x.DaDoc, cancellationToken);
+
+    public async Task<bool> MarkAsReadAsync(int userId, int notificationId, CancellationToken cancellationToken = default)
+    {
+        EnsureNoPendingChanges();
+
+        // Lọc theo cả MaNguoiDung: thông báo của người khác không bao giờ được nạp, nên không thể bị sửa.
+        var notification = await db.ThongBaos
+            .SingleOrDefaultAsync(x => x.MaThongBao == notificationId && x.MaNguoiDung == userId, cancellationToken);
+        if (notification is null) return false;
+
+        if (!notification.DaDoc)
+        {
+            notification.DaDoc = true;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        return true;
+    }
+
+    public async Task<int> MarkAllAsReadAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        EnsureNoPendingChanges();
+
+        var unread = await db.ThongBaos
+            .Where(x => x.MaNguoiDung == userId && !x.DaDoc)
+            .ToListAsync(cancellationToken);
+
+        if (unread.Count == 0) return 0;
+
+        foreach (var item in unread)
+        {
+            item.DaDoc = true;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return unread.Count;
+    }
+
+    public async Task<string> ResolveTargetUrlAsync(int userId, int notificationId, CancellationToken cancellationToken = default)
+    {
+        var n = await db.ThongBaos
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.MaThongBao == notificationId && x.MaNguoiDung == userId, cancellationToken);
+
+        if (n is null || !n.MaThamChieu.HasValue)
+            return "/User/Notifications";
+
+        if (n.Loai == NotificationTypes.Order)
+        {
+            var orderId = n.MaThamChieu.Value;
+            var order = await db.DonHangs
+                .AsNoTracking()
+                .Include(x => x.CuaHang)
+                .FirstOrDefaultAsync(x => x.MaDonHang == orderId, cancellationToken);
+
+            if (order is null)
+                return "/User/Orders";
+
+            // Nếu người nhận thông báo là chủ shop (người bán) của đơn hàng này
+            if (order.CuaHang != null && order.CuaHang.MaNguoiDung == userId)
+                return $"/User/SellerOrders/Details/{orderId}";
+
+            // Ngược lại, người nhận là người mua
+            return $"/User/Orders/ChiTiet/{orderId}";
+        }
+
+        if (n.Loai == NotificationTypes.Product)
+        {
+            var productId = n.MaThamChieu.Value;
+            return $"/Products/Details/{productId}";
+        }
+
+        return "/User/Notifications";
+    }
+
+    // SaveChanges lưu mọi thay đổi đang chờ trong AppDbContext dùng chung (scoped). Nếu nơi gọi còn thay đổi chưa lưu,
+    // service sẽ vô tình lưu dở dang nghiệp vụ của họ nên báo lỗi ngay thay vì âm thầm lưu.
+    private void EnsureNoPendingChanges()
+    {
+        if (db.ChangeTracker.HasChanges())
+            throw new InvalidOperationException(
+                "AppDbContext đang có thay đổi chưa lưu của nơi gọi. Hãy SaveChanges nghiệp vụ chính trước khi gọi INotificationService.");
+    }
+
+    // Không tự mở transaction: nếu nơi gọi đang có transaction trên cùng DbContext thì lệnh lưu nằm trong transaction đó.
+    // Khi lưu lỗi phải gỡ các dòng vừa thêm khỏi ChangeTracker, nếu không lần SaveChanges tiếp theo của nơi gọi sẽ lưu lại và lỗi theo.
+    private async Task<string?> TrySaveAsync(IReadOnlyCollection<ThongBao> entities, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+        catch (DbUpdateException)
+        {
+            foreach (var entity in entities) db.Entry(entity).State = EntityState.Detached;
+            return "Không lưu được thông báo.";
+        }
+    }
+
+    private static string? Validate(string type, string title, string content)
+    {
+        if (!NotificationTypes.IsValid(type)) return "Loại thông báo không hợp lệ.";
+        if (string.IsNullOrWhiteSpace(title) || title.Trim().Length > MaxTitleLength)
+            return $"Tiêu đề bắt buộc và tối đa {MaxTitleLength} ký tự.";
+        if (string.IsNullOrWhiteSpace(content) || content.Trim().Length > MaxContentLength)
+            return $"Nội dung bắt buộc và tối đa {MaxContentLength} ký tự.";
+        return null;
+    }
+
+    // NgayTao phải đặt tay: entity không khai báo default SQL nên EF sẽ gửi 0001-01-01 nếu để trống.
+    private static ThongBao NewEntity(int userId, string type, string title, string content, int? referenceId) => new()
+    {
+        MaNguoiDung = userId,
+        Loai = type,
+        TieuDe = title.Trim(),
+        NoiDung = content.Trim(),
+        MaThamChieu = referenceId,
+        DaDoc = false,
+        NgayTao = DateTime.UtcNow
+    };
+}

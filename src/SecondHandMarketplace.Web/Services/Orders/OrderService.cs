@@ -1,0 +1,1201 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using SecondHandMarketplace.Web.Common;
+using SecondHandMarketplace.Web.Data;
+using SecondHandMarketplace.Web.Models.Entities;
+using SecondHandMarketplace.Web.Models.ViewModels.Cart;
+using SecondHandMarketplace.Web.Models.ViewModels.Orders;
+using SecondHandMarketplace.Web.Services.Carts;
+using SecondHandMarketplace.Web.Services.Notifications;
+
+namespace SecondHandMarketplace.Web.Services.Orders;
+
+public class OrderService : IOrderService
+{
+    private readonly AppDbContext _db;
+    private readonly ICartService _cartService;
+    private readonly INotificationService? _notifications;
+
+    public OrderService(AppDbContext db, ICartService cartService, INotificationService? notifications = null)
+    {
+        _db = db;
+        _cartService = cartService;
+        _notifications = notifications;
+    }
+
+    public async Task<CheckoutViewModel> ChuanBiCheckoutTuGioAsync(int maNguoiDung)
+    {
+        var user = await _db.NguoiDungs.FindAsync(maNguoiDung);
+        var cartVm = await _cartService.LayGioHangAsync(maNguoiDung);
+
+        // Chỉ lấy các món được chọn và có thể mua
+        cartVm.DanhSachNhomShop = cartVm.DanhSachNhomShop
+            .Where(g => g.Items.Any(i => i.DaChon && i.CoTheMua))
+            .Select(g => new CartShopGroupViewModel
+            {
+                MaCuaHang = g.MaCuaHang,
+                TenShop = g.TenShop,
+                Items = g.Items.Where(i => i.DaChon && i.CoTheMua).ToList()
+            })
+            .ToList();
+
+        var shopIds = cartVm.DanhSachNhomShop.Select(g => g.MaCuaHang).Distinct().ToArray();
+        var thanhToanTheoShop = await _db.CuaHangs.AsNoTracking()
+            .Where(c => shopIds.Contains(c.MaCuaHang))
+            .Select(c => new ThongTinThanhToanShopVm
+            {
+                MaCuaHang = c.MaCuaHang,
+                TenShop = c.TenShop,
+                NganHang = c.NganHang,
+                MaNganHang = c.MaNganHang,
+                SoTaiKhoan = c.SoTaiKhoan,
+                TenChuTaiKhoan = c.TenChuTaiKhoan
+            })
+            .ToListAsync();
+
+        var tienHang = cartVm.TongTienTamTinh;
+
+        var (tenNguoiNhan, sdtNguoiNhan, diaChiNhan) = LayThongTinNguoiNhanKhoiTao(user);
+
+        return new CheckoutViewModel
+        {
+            TenNguoiNhan = tenNguoiNhan,
+            SoDienThoaiNhan = sdtNguoiNhan,
+            DiaChiNhan = diaChiNhan,
+            KhungGioNhan = string.Empty,
+            GioHang = cartVm,
+            ThanhToanTheoShop = thanhToanTheoShop,
+            TienHang = tienHang,
+            PhiVanChuyen = 0,
+            PhuongThucThanhToan = "COD",
+            HinhThucNhan = "GIAO_HANG"
+        };
+    }
+
+    public async Task<CheckoutViewModel?> ChuanBiCheckoutMuaNgayAsync(int maNguoiDung, int maSanPham, int soLuong = 1)
+    {
+        var user = await _db.NguoiDungs.FindAsync(maNguoiDung);
+        var sp = await _db.SanPhams
+            .Include(x => x.CuaHang)
+                .ThenInclude(c => c.NguoiDung)
+            .Include(x => x.Anh)
+            .FirstOrDefaultAsync(x => x.MaSanPham == maSanPham && !x.DaXoa);
+
+        if (sp == null || sp.TrangThai != "ACTIVE" || sp.SoLuong <= 0 || sp.CuaHang.TrangThai != "ACTIVE" || (sp.CuaHang.NguoiDung != null && sp.CuaHang.NguoiDung.TrangThai != "ACTIVE"))
+        {
+            return null;
+        }
+
+        if (sp.CuaHang.MaNguoiDung == maNguoiDung)
+        {
+            return null; // Không thể mua sản phẩm của shop mình
+        }
+
+        var sl = Math.Clamp(soLuong, 1, sp.SoLuong);
+
+        var itemVm = new CartItemViewModel
+        {
+            MaGioHang = 0,
+            MaSanPham = sp.MaSanPham,
+            TenSanPham = sp.Ten,
+            Gia = sp.Gia ?? 0,
+            SoLuong = sl,
+            SoLuongTon = sp.SoLuong,
+            DaChon = true,
+            CoTheMua = true,
+            TrangThaiSanPham = sp.TrangThai,
+            MaCuaHang = sp.MaCuaHang,
+            TenShop = sp.CuaHang.TenShop,
+            AnhDaiDien = sp.Anh.Where(a => a.LaAnhChinh).Select(a => a.DuongDan).FirstOrDefault()
+                         ?? sp.Anh.Select(a => a.DuongDan).FirstOrDefault()
+        };
+
+        var (tenNguoiNhan, sdtNguoiNhan, diaChiNhan) = LayThongTinNguoiNhanKhoiTao(user);
+
+        return new CheckoutViewModel
+        {
+            TenNguoiNhan = tenNguoiNhan,
+            SoDienThoaiNhan = sdtNguoiNhan,
+            DiaChiNhan = diaChiNhan,
+            KhungGioNhan = string.Empty,
+            MaSanPhamMuaNgay = maSanPham,
+            SoLuongMuaNgay = sl,
+            SanPhamMuaNgay = itemVm,
+            ThanhToanTheoShop = new List<ThongTinThanhToanShopVm>
+            {
+                new()
+                {
+                    MaCuaHang = sp.CuaHang.MaCuaHang,
+                    TenShop = sp.CuaHang.TenShop,
+                    NganHang = sp.CuaHang.NganHang,
+                    MaNganHang = sp.CuaHang.MaNganHang,
+                    SoTaiKhoan = sp.CuaHang.SoTaiKhoan,
+                    TenChuTaiKhoan = sp.CuaHang.TenChuTaiKhoan
+                }
+            },
+            TienHang = itemVm.ThanhTien,
+            PhiVanChuyen = 0,
+            PhuongThucThanhToan = "COD",
+            HinhThucNhan = "GIAO_HANG"
+        };
+    }
+
+    public async Task<DatHangResultViewModel> DatHangTuGioAsync(int maNguoiDung, CheckoutViewModel model)
+    {
+        var danhSachMaDon = new List<string>();
+
+        try
+        {
+            // Fix #4: Tự động bỏ chọn các sản phẩm trong giỏ không còn khả dụng hoặc không đủ tồn kho
+            var itemsKhongKhaDung = await _db.GioHangs
+                .Include(g => g.SanPham)
+                .ThenInclude(s => s.CuaHang)
+                .ThenInclude(c => c.NguoiDung)
+                .Where(g => g.MaNguoiDung == maNguoiDung && g.DaChon &&
+                            (g.SanPham.TrangThai != "ACTIVE" || g.SanPham.DaXoa || g.SanPham.SoLuong < g.SoLuong ||
+                             g.SanPham.CuaHang.TrangThai != "ACTIVE" || g.SanPham.CuaHang.NguoiDung.TrangThai != "ACTIVE"))
+                .ToListAsync();
+
+            if (itemsKhongKhaDung.Any())
+            {
+                foreach (var item in itemsKhongKhaDung)
+                {
+                    item.DaChon = false;
+                }
+                await _db.SaveChangesAsync();
+            }
+
+            var coSanPhamChon = await _db.GioHangs.AnyAsync(g => g.MaNguoiDung == maNguoiDung && g.DaChon);
+            if (!coSanPhamChon)
+            {
+                return new DatHangResultViewModel
+                {
+                    ThanhCong = false,
+                    ThongBao = "Không có sản phẩm khả dụng (hoặc đủ tồn kho) nào được chọn trong giỏ hàng."
+                };
+            }
+            // Kiến trúc: Stored procedure sp_DatHangTuGio đã tự động
+            // tạo thông báo (NotificationTypes.Order) cho chủ cửa hàng (người bán), đồng thời ghi nhận bản ghi ThanhToan với trạng thái tương ứng, đảm bảo tính toàn vẹn (ACID).
+            if (_db.Database.IsRelational())
+            {
+                var conn = _db.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "sp_DatHangTuGio";
+                cmd.CommandType = CommandType.StoredProcedure;
+
+                cmd.Parameters.Add(new SqlParameter("@MaNguoiDung", maNguoiDung));
+                var phiVcMoiDon = (model.HinhThucNhan == "GAP_TRUC_TIEP") ? 0 : (model.PhiVanChuyen < 0 ? 0 : model.PhiVanChuyen);
+                cmd.Parameters.Add(new SqlParameter("@TenNguoiNhan", model.TenNguoiNhan.Trim()));
+                cmd.Parameters.Add(new SqlParameter("@SoDienThoaiNhan", model.SoDienThoaiNhan.Trim()));
+                cmd.Parameters.Add(new SqlParameter("@DiaChiNhan", model.DiaChiNhan.Trim()));
+                cmd.Parameters.Add(new SqlParameter("@KhungGioNhan", (object?)model.KhungGioNhan?.Trim() ?? DBNull.Value));
+                cmd.Parameters.Add(new SqlParameter("@PhiVanChuyenMoiDon", phiVcMoiDon));
+                cmd.Parameters.Add(new SqlParameter("@PhuongThucThanhToan", model.PhuongThucThanhToan));
+                cmd.Parameters.Add(new SqlParameter("@HinhThucNhan", model.HinhThucNhan ?? "GIAO_HANG"));
+
+                using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    var maDon = reader["MaDon"]?.ToString();
+                    if (!string.IsNullOrEmpty(maDon))
+                    {
+                        danhSachMaDon.Add(maDon);
+                    }
+                }
+            }
+            else
+            {
+                // Fallback phục vụ test môi trường In-Memory: mô phỏng trung thực sp_DatHangTuGio
+                var cartItems = await _db.GioHangs
+                    .Include(g => g.SanPham)
+                        .ThenInclude(s => s.CuaHang)
+                    .Where(g => g.MaNguoiDung == maNguoiDung && g.DaChon)
+                    .ToListAsync();
+
+                if (!cartItems.Any())
+                {
+                    return new DatHangResultViewModel
+                    {
+                        ThanhCong = false,
+                        ThongBao = "Không có sản phẩm nào được chọn trong giỏ hàng."
+                    };
+                }
+
+                if (cartItems.Any(g => g.SanPham.CuaHang.MaNguoiDung == maNguoiDung))
+                {
+                    return new DatHangResultViewModel
+                    {
+                        ThanhCong = false,
+                        ThongBao = "Bạn không thể đặt mua sản phẩm của chính cửa hàng mình."
+                    };
+                }
+
+                if (cartItems.Any(g => g.SanPham.TrangThai != "ACTIVE" || g.SanPham.DaXoa || g.SanPham.SoLuong < g.SoLuong || g.SanPham.CuaHang.TrangThai != "ACTIVE"))
+                {
+                    return new DatHangResultViewModel
+                    {
+                        ThanhCong = false,
+                        ThongBao = "Có sản phẩm không còn bán, hết tồn kho hoặc không thuộc cửa hàng này."
+                    };
+                }
+
+                var shopGroups = cartItems.GroupBy(g => g.SanPham.MaCuaHang).ToList();
+                var phiMoiDon = (model.HinhThucNhan == "GAP_TRUC_TIEP") ? 0 : model.PhiVanChuyen;
+                var counter = 0;
+
+                foreach (var group in shopGroups)
+                {
+                    var shopId = group.Key;
+                    var itemsInShop = group.ToList();
+                    var tienHangShop = itemsInShop.Sum(i => (i.SanPham.Gia ?? 0) * Math.Max(1, i.SoLuong));
+                    var tongTienShop = tienHangShop + phiMoiDon;
+                    var maDonCode = $"DH{DateTime.UtcNow.Ticks.ToString()[^6..]}_{shopId}_{++counter}";
+
+                    var don = new DonHang
+                    {
+                        MaDon = maDonCode,
+                        MaNguoiDung = maNguoiDung,
+                        MaCuaHang = shopId,
+                        TienHang = tienHangShop,
+                        PhiVanChuyen = phiMoiDon,
+                        TongTien = tongTienShop,
+                        TrangThai = "PENDING",
+                        TrangThaiThanhToan = "UNPAID",
+                        PhuongThucThanhToan = model.PhuongThucThanhToan,
+                        HinhThucNhan = model.HinhThucNhan ?? "GIAO_HANG",
+                        TenNguoiNhan = model.TenNguoiNhan.Trim(),
+                        SoDienThoaiNhan = model.SoDienThoaiNhan.Trim(),
+                        DiaChiNhan = model.DiaChiNhan.Trim(),
+                        KhungGioNhan = model.KhungGioNhan?.Trim(),
+                        NgayTao = DateTime.UtcNow
+                    };
+                    _db.DonHangs.Add(don);
+                    await _db.SaveChangesAsync();
+
+                    foreach (var item in itemsInShop)
+                    {
+                        var sl = Math.Max(1, item.SoLuong);
+                        _db.ChiTietDonHangs.Add(new ChiTietDonHang
+                        {
+                            MaDonHang = don.MaDonHang,
+                            MaSanPham = item.MaSanPham,
+                            TenSanPham = item.SanPham.Ten,
+                            Gia = item.SanPham.Gia ?? 0,
+                            SoLuong = sl,
+                            DangGiuCho = true
+                        });
+
+                        item.SanPham.SoLuong = Math.Max(0, item.SanPham.SoLuong - sl);
+                        if (item.SanPham.SoLuong <= 0)
+                        {
+                            item.SanPham.TrangThai = "RESERVED";
+                        }
+                        item.SanPham.NgayCapNhat = DateTime.UtcNow;
+                    }
+
+                    var tt = new ThanhToan
+                    {
+                        MaDonHang = don.MaDonHang,
+                        MaGiaoDich = "TXN_" + don.MaDon,
+                        PhuongThucThanhToan = model.PhuongThucThanhToan,
+                        SoTien = don.TongTien,
+                        TrangThaiThanhToan = "PENDING",
+                        ThoiGianThanhToan = null,
+                        NgayTao = DateTime.UtcNow
+                    };
+                    _db.ThanhToans.Add(tt);
+                    await _db.SaveChangesAsync();
+
+                    // Gửi thông báo cho người bán trong môi trường In-Memory
+                    var sellerId = itemsInShop.First().SanPham.CuaHang?.MaNguoiDung;
+                    if (sellerId.HasValue && sellerId.Value > 0)
+                    {
+                        _db.ThongBaos.Add(new ThongBao
+                        {
+                            MaNguoiDung = sellerId.Value,
+                            Loai = "ORDER",
+                            TieuDe = "Bạn có đơn hàng mới",
+                            NoiDung = $"Bạn vừa nhận được đơn hàng #{don.MaDon}.",
+                            MaThamChieu = don.MaDonHang,
+                            NgayTao = DateTime.UtcNow
+                        });
+                    }
+
+                    _db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+                    {
+                        MaDonHang = don.MaDonHang,
+                        TrangThaiCu = null,
+                        TrangThaiMoi = "PENDING",
+                        LoaiNguoiThucHien = "BUYER",
+                        NguoiThucHienId = maNguoiDung,
+                        LyDo = "Khách hàng đặt hàng từ giỏ hàng",
+                        ThoiGian = DateTime.UtcNow
+                    });
+
+                    danhSachMaDon.Add(don.MaDon);
+                }
+
+                _db.GioHangs.RemoveRange(cartItems);
+                await _db.SaveChangesAsync();
+            }
+
+            if (!danhSachMaDon.Any())
+            {
+                return new DatHangResultViewModel
+                {
+                    ThanhCong = false,
+                    ThongBao = "Không có đơn hàng nào được tạo (sản phẩm không còn bán hoặc thuộc cửa hàng của chính bạn)."
+                };
+            }
+
+            return new DatHangResultViewModel
+            {
+                ThanhCong = true,
+                ThongBao = "Đặt hàng thành công!",
+                DanhSachMaDon = danhSachMaDon
+            };
+        }
+        catch (Exception ex)
+        {
+            return new DatHangResultViewModel
+            {
+                ThanhCong = false,
+                ThongBao = LayThongBaoLoi(ex)
+            };
+        }
+    }
+
+    public async Task<DatHangResultViewModel> MuaNgayAsync(int maNguoiDung, int maSanPham, CheckoutViewModel model)
+    {
+        var phiVcMua = model.HinhThucNhan == "GAP_TRUC_TIEP" ? 0 : Math.Max(0, model.PhiVanChuyen);
+        var soLuongMua = Math.Clamp(model.SoLuongMuaNgay, 1, 9999);
+        try
+        {
+            if (_db.Database.IsRelational())
+            {
+                var conn = _db.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "sp_TaoDonHang";
+                cmd.CommandType = CommandType.StoredProcedure;
+
+                cmd.Parameters.Add(new SqlParameter("@MaNguoiDung", maNguoiDung));
+                cmd.Parameters.Add(new SqlParameter("@MaSanPham", maSanPham));
+                cmd.Parameters.Add(new SqlParameter("@TenNguoiNhan", model.TenNguoiNhan.Trim()));
+                cmd.Parameters.Add(new SqlParameter("@SoDienThoaiNhan", model.SoDienThoaiNhan.Trim()));
+                cmd.Parameters.Add(new SqlParameter("@DiaChiNhan", model.DiaChiNhan.Trim()));
+                cmd.Parameters.Add(new SqlParameter("@KhungGioNhan", (object?)model.KhungGioNhan?.Trim() ?? DBNull.Value));
+                cmd.Parameters.Add(new SqlParameter("@PhiVanChuyen", phiVcMua));
+                cmd.Parameters.Add(new SqlParameter("@PhuongThucThanhToan", model.PhuongThucThanhToan));
+                cmd.Parameters.Add(new SqlParameter("@HinhThucNhan", model.HinhThucNhan ?? "GIAO_HANG"));
+                cmd.Parameters.Add(new SqlParameter("@SoLuong", soLuongMua));
+
+                var outParam = new SqlParameter("@MaDonHangMoi", SqlDbType.Int)
+                {
+                    Direction = ParameterDirection.Output
+                };
+                cmd.Parameters.Add(outParam);
+
+                await cmd.ExecuteNonQueryAsync();
+
+                var maDonHangMoi = (int)outParam.Value;
+                var don = await _db.DonHangs.FindAsync(maDonHangMoi);
+
+                return new DatHangResultViewModel
+                {
+                    ThanhCong = true,
+                    ThongBao = "Đặt mua sản phẩm thành công!",
+                    DanhSachMaDon = don != null ? new List<string> { don.MaDon } : new()
+                };
+            }
+            else
+            {
+                // In-Memory fallback phục vụ Unit Test logic và concurrency/race condition
+                var sp = await _db.SanPhams.Include(s => s.CuaHang).FirstOrDefaultAsync(s => s.MaSanPham == maSanPham && !s.DaXoa);
+                if (sp == null || sp.TrangThai != "ACTIVE" || sp.SoLuong <= 0 || sp.CuaHang?.TrangThai != "ACTIVE")
+                {
+                    return new DatHangResultViewModel
+                    {
+                        ThanhCong = false,
+                        ThongBao = "Sản phẩm không tồn tại hoặc đã được bán hết."
+                    };
+                }
+                if (sp.SoLuong < soLuongMua)
+                {
+                    return new DatHangResultViewModel
+                    {
+                        ThanhCong = false,
+                        ThongBao = $"Số lượng tồn kho không đủ (chỉ còn {sp.SoLuong} sản phẩm)."
+                    };
+                }
+                if (sp.CuaHang.MaNguoiDung == maNguoiDung)
+                {
+                    return new DatHangResultViewModel
+                    {
+                        ThanhCong = false,
+                        ThongBao = "Bạn không thể đặt mua sản phẩm của chính cửa hàng mình."
+                    };
+                }
+
+                sp.SoLuong = Math.Max(0, sp.SoLuong - soLuongMua);
+                if (sp.SoLuong <= 0)
+                {
+                    sp.TrangThai = "RESERVED";
+                }
+                sp.NgayCapNhat = DateTime.UtcNow;
+                var phiVc = phiVcMua;
+                var tienHang = (sp.Gia ?? 0) * soLuongMua;
+                var don = new DonHang
+                {
+                    MaDon = "DH" + DateTime.UtcNow.Ticks.ToString()[^8..],
+                    MaNguoiDung = maNguoiDung,
+                    MaCuaHang = sp.MaCuaHang,
+                    TienHang = tienHang,
+                    TongTien = tienHang + phiVc,
+                    PhiVanChuyen = phiVc,
+                    TrangThai = "PENDING",
+                    TrangThaiThanhToan = "UNPAID",
+                    PhuongThucThanhToan = model.PhuongThucThanhToan,
+                    HinhThucNhan = model.HinhThucNhan ?? "GIAO_HANG",
+                    TenNguoiNhan = model.TenNguoiNhan.Trim(),
+                    SoDienThoaiNhan = model.SoDienThoaiNhan.Trim(),
+                    DiaChiNhan = model.DiaChiNhan.Trim(),
+                    KhungGioNhan = model.KhungGioNhan?.Trim(),
+                    NgayTao = DateTime.UtcNow
+                };
+                _db.DonHangs.Add(don);
+                await _db.SaveChangesAsync();
+
+                _db.ChiTietDonHangs.Add(new ChiTietDonHang
+                {
+                    MaDonHang = don.MaDonHang,
+                    MaSanPham = sp.MaSanPham,
+                    TenSanPham = sp.Ten,
+                    Gia = sp.Gia ?? 0,
+                    SoLuong = soLuongMua,
+                    DangGiuCho = true
+                });
+
+                var tt = new ThanhToan
+                {
+                    MaDonHang = don.MaDonHang,
+                    MaGiaoDich = "TXN_" + don.MaDon,
+                    PhuongThucThanhToan = model.PhuongThucThanhToan,
+                    SoTien = don.TongTien,
+                    TrangThaiThanhToan = "PENDING",
+                    ThoiGianThanhToan = null,
+                    NgayTao = DateTime.UtcNow
+                };
+                _db.ThanhToans.Add(tt);
+
+                var sellerId = sp.CuaHang?.MaNguoiDung;
+                if (sellerId.HasValue && sellerId.Value > 0)
+                {
+                    _db.ThongBaos.Add(new ThongBao
+                    {
+                        MaNguoiDung = sellerId.Value,
+                        Loai = "ORDER",
+                        TieuDe = "Bạn có đơn hàng mới",
+                        NoiDung = $"Bạn vừa nhận được đơn hàng #{don.MaDon}.",
+                        MaThamChieu = don.MaDonHang,
+                        NgayTao = DateTime.UtcNow
+                    });
+                }
+
+                _db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+                {
+                    MaDonHang = don.MaDonHang,
+                    TrangThaiCu = null,
+                    TrangThaiMoi = "PENDING",
+                    LoaiNguoiThucHien = "BUYER",
+                    NguoiThucHienId = maNguoiDung,
+                    LyDo = "Khách hàng mua ngay sản phẩm",
+                    ThoiGian = DateTime.UtcNow
+                });
+
+                await _db.SaveChangesAsync();
+
+                return new DatHangResultViewModel
+                {
+                    ThanhCong = true,
+                    ThongBao = "Đặt mua sản phẩm thành công!",
+                    DanhSachMaDon = new List<string> { don.MaDon }
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            return new DatHangResultViewModel
+            {
+                ThanhCong = false,
+                ThongBao = LayThongBaoLoi(ex)
+            };
+        }
+    }
+
+    public async Task<List<DonHangItemViewModel>> LayDanhSachDonMuaAsync(int maNguoiDung, string? trangThai)
+    {
+        // Kiến trúc: Sử dụng EF Core LINQ trên _db.DonHangs (tương đương logic vw_DonHangTongQuan)
+        // để hỗ trợ cả truy vấn quan hệ và môi trường kiểm thử tự động.
+        var query = _db.DonHangs
+            .Include(d => d.CuaHang)
+            .Include(d => d.ChiTiet)
+            .Where(d => d.MaNguoiDung == maNguoiDung);
+
+        var ttChuan = trangThai?.Trim().ToUpperInvariant();
+        if (ttChuan is "PENDING" or "CONFIRMED" or "SHIPPING" or "DELIVERED" or "COMPLETED" or "CANCELLED")
+        {
+            query = query.Where(d => d.TrangThai == ttChuan);
+        }
+
+        var list = await query.OrderByDescending(d => d.NgayTao).ToListAsync();
+
+        return list.Select(d => new DonHangItemViewModel
+        {
+            MaDonHang = d.MaDonHang,
+            MaDon = d.MaDon,
+            MaCuaHang = d.MaCuaHang,
+            TenShop = d.CuaHang.TenShop,
+            ThanhToanShop = TaoThongTinThanhToanShop(d.CuaHang),
+            TienHang = d.TienHang,
+            PhiVanChuyen = d.PhiVanChuyen,
+            TongTien = d.TongTien,
+            TrangThai = d.TrangThai,
+            TrangThaiThanhToan = d.TrangThaiThanhToan,
+            PhuongThucThanhToan = d.PhuongThucThanhToan,
+            HinhThucNhan = d.HinhThucNhan,
+            TenNguoiNhan = d.TenNguoiNhan,
+            SoDienThoaiNhan = d.SoDienThoaiNhan,
+            DiaChiNhan = d.DiaChiNhan,
+            KhungGioNhan = d.KhungGioNhan,
+            NgayTao = d.NgayTao,
+            NguoiHuy = d.NguoiHuy,
+            LyDoHuy = d.LyDoHuy,
+            ChiTiet = d.ChiTiet.Select(ct => new ChiTietDonHangItemViewModel
+            {
+                MaChiTietDonHang = ct.MaChiTietDonHang,
+                MaSanPham = ct.MaSanPham,
+                TenSanPham = ct.TenSanPham,
+                AnhDaiDien = ct.AnhDaiDien,
+                Gia = ct.Gia,
+                SoLuong = ct.SoLuong
+            }).ToList()
+        }).ToList();
+    }
+
+    public async Task<DonHangChiTietViewModel?> LayChiTietDonMuaAsync(int maNguoiDung, int maDonHang)
+    {
+        // Kiến trúc: Sử dụng EF Core LINQ trên _db.DonHangs tương đương vw_ChiTietDonHang.
+        var d = await _db.DonHangs
+            .Include(x => x.CuaHang)
+            .Include(x => x.ChiTiet)
+            .Include(x => x.LichSu)
+            .FirstOrDefaultAsync(x => x.MaDonHang == maDonHang && x.MaNguoiDung == maNguoiDung);
+
+        if (d == null) return null;
+
+        var maTranhChap = await _db.TranhChaps
+            .Where(t => t.MaDonHang == maDonHang)
+            .OrderByDescending(t => t.NgayTao)
+            .Select(t => (int?)t.MaTranhChap)
+            .FirstOrDefaultAsync();
+
+        return new DonHangChiTietViewModel
+        {
+            MaDonHang = d.MaDonHang,
+            MaDon = d.MaDon,
+            MaCuaHang = d.MaCuaHang,
+            TenShop = d.CuaHang.TenShop,
+            ThanhToanShop = TaoThongTinThanhToanShop(d.CuaHang),
+            TenNguoiNhan = d.TenNguoiNhan,
+            SoDienThoaiNhan = d.SoDienThoaiNhan,
+            DiaChiNhan = d.DiaChiNhan,
+            KhungGioNhan = d.KhungGioNhan,
+            TienHang = d.TienHang,
+            PhiVanChuyen = d.PhiVanChuyen,
+            TongTien = d.TongTien,
+            PhuongThucThanhToan = d.PhuongThucThanhToan,
+            HinhThucNhan = d.HinhThucNhan,
+            TrangThaiThanhToan = d.TrangThaiThanhToan,
+            TrangThai = d.TrangThai,
+            NgayTao = d.NgayTao,
+            ThoiGianXacNhan = d.ThoiGianXacNhan,
+            ThoiGianBatDauGiao = d.ThoiGianBatDauGiao,
+            ThoiGianDaGiao = d.ThoiGianDaGiao,
+            ThoiGianHoanTat = d.ThoiGianHoanTat,
+            NguoiHuy = d.NguoiHuy,
+            LyDoHuy = d.LyDoHuy,
+            ThoiGianHuy = d.ThoiGianHuy,
+            DanhSachSanPham = d.ChiTiet.Select(ct => new ChiTietDonHangItemViewModel
+            {
+                MaChiTietDonHang = ct.MaChiTietDonHang,
+                MaSanPham = ct.MaSanPham,
+                TenSanPham = ct.TenSanPham,
+                AnhDaiDien = ct.AnhDaiDien,
+                Gia = ct.Gia,
+                SoLuong = ct.SoLuong
+            }).ToList(),
+            LichSuTrangThai = d.LichSu.OrderBy(ls => ls.ThoiGian).ThenBy(ls => ls.MaLichSuTrangThaiDonHang).Select(ls => new LichSuTrangThaiDonViewModel
+            {
+                TrangThaiCu = ls.TrangThaiCu,
+                TrangThaiMoi = ls.TrangThaiMoi,
+                LoaiNguoiThucHien = ls.LoaiNguoiThucHien,
+                LyDo = ls.LyDo,
+                ThoiGian = ls.ThoiGian
+            }).ToList(),
+            MaTranhChap = maTranhChap
+        };
+    }
+
+    public async Task<(bool ThanhCong, string? ThongBao)> HuyDonMuaAsync(int maNguoiDung, int maDonHang, string lyDo)
+    {
+        if (string.IsNullOrWhiteSpace(lyDo))
+        {
+            return (false, "Vui lòng nhập lý do hủy đơn.");
+        }
+
+        // Fix #2: Kiểm tra trạng thái đơn hàng phía Buyer trước khi xử lý
+        var donHang = await _db.DonHangs.FirstOrDefaultAsync(d => d.MaDonHang == maDonHang && d.MaNguoiDung == maNguoiDung);
+        if (donHang == null) return (false, "Đơn hàng không tồn tại hoặc không thuộc quyền sở hữu của bạn.");
+        if (donHang.TrangThai != "PENDING" && donHang.TrangThai != "CONFIRMED")
+        {
+            return (false, "Chỉ có thể hủy đơn hàng khi đơn ở trạng thái chờ duyệt hoặc đã xác nhận (shop chưa giao hàng).");
+        }
+
+        try
+        {
+            if (_db.Database.IsRelational())
+            {
+                await _db.Database.ExecuteSqlInterpolatedAsync(
+                    $"EXEC sp_CapNhatTrangThaiDon @MaDonHang={maDonHang}, @TrangThaiMoi={"CANCELLED"}, @MaNguoiDung={maNguoiDung}, @LyDo={lyDo.Trim()}");
+            }
+            else
+            {
+                donHang.TrangThai = "CANCELLED";
+                donHang.LyDoHuy = lyDo.Trim();
+                donHang.NguoiHuy = "BUYER";
+                donHang.ThoiGianHuy = DateTime.UtcNow;
+                if (donHang.TrangThaiThanhToan == "PAID")
+                {
+                    donHang.TrangThaiThanhToan = "REFUNDED";
+                    var tt = await _db.ThanhToans.FirstOrDefaultAsync(t => t.MaDonHang == maDonHang);
+                    if (tt != null)
+                    {
+                        tt.TrangThaiThanhToan = "REFUNDED";
+                    }
+                }
+
+                var chiTiets = await _db.ChiTietDonHangs
+                    .Include(c => c.SanPham)
+                    .Where(c => c.MaDonHang == maDonHang).ToListAsync();
+                foreach (var ct in chiTiets)
+                {
+                    ct.DangGiuCho = false;
+                    if (ct.SanPham != null)
+                    {
+                        ct.SanPham.SoLuong += Math.Max(1, ct.SoLuong);
+                        if (ct.SanPham.TrangThai is "RESERVED" or "SOLD")
+                        {
+                            ct.SanPham.TrangThai = "ACTIVE";
+                        }
+                    }
+                }
+
+                await _db.SaveChangesAsync();
+            }
+
+            return (true, "Hủy đơn hàng thành công.");
+        }
+        catch (Exception ex)
+        {
+            return (false, LayThongBaoLoi(ex));
+        }
+    }
+
+    public async Task<(bool ThanhCong, string? ThongBao)> XacNhanDaNhanHangAsync(int maNguoiDung, int maDonHang)
+    {
+        try
+        {
+            var donHang = await _db.DonHangs.FirstOrDefaultAsync(d => d.MaDonHang == maDonHang && d.MaNguoiDung == maNguoiDung);
+            if (donHang == null) return (false, "Đơn hàng không tồn tại hoặc không thuộc quyền sở hữu của bạn.");
+
+            bool hopLe = donHang.TrangThai == "DELIVERED" || (donHang.HinhThucNhan == "GAP_TRUC_TIEP" && donHang.TrangThai == "SHIPPING");
+            if (!hopLe)
+            {
+                return (false, "Chỉ có thể xác nhận khi đơn hàng đã được giao đến bạn (hoặc đang hẹn gặp trực tiếp).");
+            }
+
+            if (_db.Database.IsRelational())
+            {
+                await _db.Database.ExecuteSqlInterpolatedAsync(
+                    $"EXEC sp_CapNhatTrangThaiDon @MaDonHang={maDonHang}, @TrangThaiMoi={"COMPLETED"}, @MaNguoiDung={maNguoiDung}, @LyDo={"Người mua đã nhận được hàng"}");
+            }
+            else
+            {
+                var trangThaiCu = donHang.TrangThai;
+                donHang.TrangThai = "COMPLETED";
+                donHang.ThoiGianHoanTat = DateTime.UtcNow;
+                if (donHang.PhuongThucThanhToan == "COD") donHang.TrangThaiThanhToan = "PAID";
+
+                var chiTiets = await _db.ChiTietDonHangs.Where(c => c.MaDonHang == donHang.MaDonHang).ToListAsync();
+                foreach (var ct in chiTiets)
+                {
+                    ct.DangGiuCho = false;
+                    var sp = await _db.SanPhams.FindAsync(ct.MaSanPham);
+                    if (sp != null && sp.SoLuong <= 0)
+                    {
+                        sp.TrangThai = "SOLD";
+                        sp.NgayCapNhat = DateTime.UtcNow;
+                    }
+                }
+
+                _db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+                {
+                    MaDonHang = donHang.MaDonHang,
+                    TrangThaiCu = trangThaiCu,
+                    TrangThaiMoi = "COMPLETED",
+                    LoaiNguoiThucHien = "BUYER",
+                    NguoiThucHienId = maNguoiDung,
+                    LyDo = "Người mua đã nhận được hàng",
+                    ThoiGian = DateTime.UtcNow
+                });
+
+                await _db.SaveChangesAsync();
+            }
+
+            return (true, "Đã xác nhận nhận hàng và hoàn tất đơn thành công.");
+        }
+        catch (Exception ex)
+        {
+            return (false, LayThongBaoLoi(ex));
+        }
+    }
+
+    public async Task<List<DonHangItemViewModel>> LayDanhSachDonTheoMaAsync(int maNguoiDung, List<string> danhSachMaDon)
+    {
+        if (danhSachMaDon == null || danhSachMaDon.Count == 0) return new();
+
+        var query = _db.DonHangs.AsNoTracking()
+            .Include(d => d.CuaHang)
+            .Include(d => d.ChiTiet)
+            .Where(d => d.MaNguoiDung == maNguoiDung && danhSachMaDon.Contains(d.MaDon));
+
+        var list = await query.ToListAsync();
+        return list.Select(d => new DonHangItemViewModel
+        {
+            MaDonHang = d.MaDonHang,
+            MaDon = d.MaDon,
+            MaCuaHang = d.MaCuaHang,
+            TenShop = d.CuaHang?.TenShop ?? "",
+            ThanhToanShop = d.CuaHang is null ? null : TaoThongTinThanhToanShop(d.CuaHang),
+            TienHang = d.TienHang,
+            PhiVanChuyen = d.PhiVanChuyen,
+            TongTien = d.TongTien,
+            TrangThai = d.TrangThai,
+            TrangThaiThanhToan = d.TrangThaiThanhToan,
+            PhuongThucThanhToan = d.PhuongThucThanhToan,
+            HinhThucNhan = d.HinhThucNhan,
+            NgayTao = d.NgayTao,
+            ChiTiet = d.ChiTiet.Select(c => new ChiTietDonHangItemViewModel
+            {
+                MaChiTietDonHang = c.MaChiTietDonHang,
+                MaSanPham = c.MaSanPham,
+                TenSanPham = c.TenSanPham,
+                AnhDaiDien = c.AnhDaiDien,
+                Gia = c.Gia,
+                SoLuong = c.SoLuong
+            }).ToList()
+        }).ToList();
+    }
+
+    private static ThongTinThanhToanShopVm TaoThongTinThanhToanShop(CuaHang shop) => new()
+    {
+        MaCuaHang = shop.MaCuaHang,
+        TenShop = shop.TenShop,
+        NganHang = shop.NganHang,
+        MaNganHang = shop.MaNganHang,
+        SoTaiKhoan = shop.SoTaiKhoan,
+        TenChuTaiKhoan = shop.TenChuTaiKhoan
+    };
+
+    public async Task<(bool ThanhCong, string? ThongBao)> XacNhanThanhToanChuyenKhoanAsync(int maNguoiDung, int maDonHang)
+    {
+        var don = await _db.DonHangs.FirstOrDefaultAsync(d => d.MaDonHang == maDonHang && d.MaNguoiDung == maNguoiDung);
+
+        if (don == null) return (false, "Đơn hàng không tồn tại.");
+        if (don.TrangThai == "CANCELLED") return (false, "Không thể xác nhận thanh toán cho đơn hàng đã hủy.");
+        if (don.PhuongThucThanhToan != "BANK_TRANSFER") return (false, "Chỉ có thể xác nhận thanh toán chuyển khoản cho đơn hàng chọn phương thức BANK_TRANSFER.");
+        if (don.TrangThaiThanhToan == "PAID") return (true, "Shop đã xác nhận đơn hàng này đã thanh toán.");
+        if (don.TrangThaiThanhToan == "REFUNDED") return (false, "Đơn hàng đã được hoàn tiền, chỉ người bán mới được xác nhận.");
+
+        // Chống spam: Kiểm tra xem người mua đã xác nhận trong vòng 5 phút trước chưa
+        var ganDay = DateTime.UtcNow.AddMinutes(-5);
+        var daXacNhanGanDay = await _db.LichSuTrangThaiDonHangs.AnyAsync(l =>
+            l.MaDonHang == don.MaDonHang &&
+            l.LoaiNguoiThucHien == "BUYER" &&
+            l.ThoiGian >= ganDay &&
+            l.LyDo != null && l.LyDo.Contains("xác nhận chuyển khoản"));
+
+        if (daXacNhanGanDay)
+        {
+            return (true, "Bạn đã gửi thông báo xác nhận chuyển khoản cho đơn hàng này rồi. Vui lòng chờ người bán kiểm tra tài khoản.");
+        }
+
+        // Ghi lại lịch sử xác nhận đã chuyển khoản
+        _db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+        {
+            MaDonHang = don.MaDonHang,
+            TrangThaiCu = don.TrangThai,
+            TrangThaiMoi = don.TrangThai,
+            LoaiNguoiThucHien = "BUYER",
+            NguoiThucHienId = maNguoiDung,
+            LyDo = "Người mua đã bấm xác nhận chuyển khoản ngân hàng qua VietQR.",
+            ThoiGian = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync();
+
+        // Gửi thông báo đến chủ shop
+        if (_notifications != null)
+        {
+            var shop = await _db.CuaHangs.FirstOrDefaultAsync(c => c.MaCuaHang == don.MaCuaHang);
+            if (shop != null)
+            {
+                try
+                {
+                    await _notifications.CreateAsync(
+                        shop.MaNguoiDung,
+                        NotificationTypes.Order,
+                        "Người mua đã xác nhận chuyển khoản",
+                        $"Người mua đơn hàng #{don.MaDon} ({don.TongTien:N0}₫) đã bấm xác nhận chuyển khoản. Vui lòng kiểm tra tài khoản ngân hàng và xác nhận nhận tiền.",
+                        don.MaDonHang
+                    );
+                }
+                catch { /* Best effort */ }
+            }
+        }
+
+        return (true, "Đã gửi thông báo xác nhận chuyển khoản đến người bán. Shop sẽ kiểm tra tài khoản ngân hàng và xác nhận đơn hàng.");
+    }
+
+    public async Task<(bool ThanhCong, string? ThongBao)> XacNhanThanhToanTatCaChuyenKhoanAsync(int maNguoiDung, IEnumerable<int> maDonHangs)
+    {
+        var idList = maDonHangs.Distinct().ToList();
+        if (idList.Count == 0) return (false, "Không có đơn hàng nào.");
+
+        // Kiểm tra tất cả đơn hàng phải thuộc tài khoản maNguoiDung (chống IDOR)
+        var ownedOrders = await _db.DonHangs
+            .Where(d => idList.Contains(d.MaDonHang) && d.MaNguoiDung == maNguoiDung)
+            .ToListAsync();
+
+        if (ownedOrders.Count != idList.Count)
+        {
+            return (false, "Một số đơn hàng không thuộc tài khoản của bạn hoặc không tồn tại.");
+        }
+
+        int countNotified = 0;
+        var ganDayBatch = DateTime.UtcNow.AddMinutes(-5);
+        foreach (var don in ownedOrders)
+        {
+            if (don.TrangThai != "CANCELLED" && don.PhuongThucThanhToan == "BANK_TRANSFER" && don.TrangThaiThanhToan != "PAID" && don.TrangThaiThanhToan != "REFUNDED")
+            {
+                var daXacNhanGanDay = await _db.LichSuTrangThaiDonHangs.AnyAsync(l =>
+                    l.MaDonHang == don.MaDonHang &&
+                    l.LoaiNguoiThucHien == "BUYER" &&
+                    l.ThoiGian >= ganDayBatch &&
+                    l.LyDo != null && l.LyDo.Contains("xác nhận chuyển khoản"));
+                if (daXacNhanGanDay) continue;
+
+                _db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+                {
+                    MaDonHang = don.MaDonHang,
+                    TrangThaiCu = don.TrangThai,
+                    TrangThaiMoi = don.TrangThai,
+                    LoaiNguoiThucHien = "BUYER",
+                    NguoiThucHienId = maNguoiDung,
+                    LyDo = "Người mua đã bấm xác nhận chuyển khoản ngân hàng qua VietQR.",
+                    ThoiGian = DateTime.UtcNow
+                });
+
+                if (_notifications != null)
+                {
+                    var shop = await _db.CuaHangs.FirstOrDefaultAsync(c => c.MaCuaHang == don.MaCuaHang);
+                    if (shop != null)
+                    {
+                        try
+                        {
+                            await _notifications.CreateAsync(
+                                shop.MaNguoiDung,
+                                NotificationTypes.Order,
+                                "Người mua đã xác nhận chuyển khoản",
+                                $"Người mua đơn hàng #{don.MaDon} ({don.TongTien:N0}₫) đã bấm xác nhận chuyển khoản. Vui lòng kiểm tra tài khoản ngân hàng và xác nhận nhận tiền.",
+                                don.MaDonHang
+                            );
+                        }
+                        catch { /* Best effort */ }
+                    }
+                }
+                countNotified++;
+            }
+        }
+
+        if (countNotified > 0)
+        {
+            await _db.SaveChangesAsync();
+            return (true, $"Đã gửi thông báo xác nhận chuyển khoản cho {countNotified} đơn hàng đến các người bán.");
+        }
+
+        return (false, "Không có đơn hàng chuyển khoản nào cần thông báo.");
+    }
+
+    public async Task<(bool ThanhCong, string? ThongBao)> XacNhanDaNhanTienShopAsync(int chuShopId, int maDonHang)
+    {
+        var don = await _db.DonHangs
+            .Include(d => d.CuaHang)
+            .FirstOrDefaultAsync(d => d.MaDonHang == maDonHang && d.CuaHang.MaNguoiDung == chuShopId);
+
+        if (don == null) return (false, "Đơn hàng không tồn tại hoặc không thuộc cửa hàng của bạn.");
+        if (don.TrangThai == "CANCELLED") return (false, "Không thể xác nhận nhận tiền cho đơn hàng đã hủy.");
+        var trangThaiHopLe = new[] { "CONFIRMED", "SHIPPING", "DELIVERED", "COMPLETED" };
+        if (!trangThaiHopLe.Contains(don.TrangThai))
+        {
+            return (false, "Chỉ có thể xác nhận nhận tiền cho đơn hàng đã được xác nhận hoặc đang thực hiện.");
+        }
+        if (don.TrangThaiThanhToan == "REFUNDED") return (false, "Đơn hàng đã được hoàn tiền.");
+        if (don.TrangThaiThanhToan == "PAID") return (true, "Đơn hàng này đã được xác nhận thanh toán trước đó.");
+
+        don.TrangThaiThanhToan = "PAID";
+        don.NgayCapNhat = DateTime.UtcNow;
+
+        var tt = await _db.ThanhToans.FirstOrDefaultAsync(t => t.MaDonHang == maDonHang);
+        if (tt != null)
+        {
+            tt.TrangThaiThanhToan = "SUCCESS";
+            tt.ThoiGianThanhToan = DateTime.UtcNow;
+        }
+        else
+        {
+            _db.ThanhToans.Add(new ThanhToan
+            {
+                MaDonHang = don.MaDonHang,
+                MaGiaoDich = "TXN_" + don.MaDon,
+                PhuongThucThanhToan = don.PhuongThucThanhToan,
+                SoTien = don.TongTien,
+                TrangThaiThanhToan = "SUCCESS",
+                ThoiGianThanhToan = DateTime.UtcNow,
+                NgayTao = DateTime.UtcNow
+            });
+        }
+
+        _db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+        {
+            MaDonHang = don.MaDonHang,
+            TrangThaiCu = don.TrangThai,
+            TrangThaiMoi = don.TrangThai,
+            LoaiNguoiThucHien = "SELLER",
+            NguoiThucHienId = chuShopId,
+            LyDo = "Người bán xác nhận đã nhận đủ tiền thanh toán.",
+            ThoiGian = DateTime.UtcNow
+        });
+
+        await _db.SaveChangesAsync();
+        return (true, "Đã xác nhận nhận tiền thành công!");
+    }
+
+    public async Task<(bool ThanhCong, string? ThongBao)> MoPhongThanhToanDemoAsync(int maNguoiDung, int maDonHang)
+    {
+        var don = await _db.DonHangs
+            .Include(d => d.CuaHang)
+            .FirstOrDefaultAsync(d => d.MaDonHang == maDonHang && d.MaNguoiDung == maNguoiDung);
+
+        if (don == null) return (false, "Đơn hàng không tồn tại hoặc không thuộc tài khoản của bạn.");
+        if (don.TrangThai == "CANCELLED") return (false, "Không thể thanh toán cho đơn hàng đã hủy.");
+
+        var now = DateTime.UtcNow;
+        var trangThaiCu = don.TrangThai;
+
+        don.TrangThaiThanhToan = "PAID";
+        if (don.TrangThai == "PENDING")
+        {
+            don.TrangThai = "CONFIRMED";
+            don.ThoiGianXacNhan = now;
+        }
+        don.NgayCapNhat = now;
+
+        var tt = await _db.ThanhToans.FirstOrDefaultAsync(t => t.MaDonHang == maDonHang);
+        if (tt != null)
+        {
+            tt.TrangThaiThanhToan = "SUCCESS";
+            tt.ThoiGianThanhToan = now;
+        }
+        else
+        {
+            _db.ThanhToans.Add(new ThanhToan
+            {
+                MaDonHang = don.MaDonHang,
+                MaGiaoDich = "TXN_DEMO_" + don.MaDon + "_" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                PhuongThucThanhToan = don.PhuongThucThanhToan,
+                SoTien = don.TongTien,
+                TrangThaiThanhToan = "SUCCESS",
+                ThoiGianThanhToan = now,
+                NgayTao = now
+            });
+        }
+
+        _db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+        {
+            MaDonHang = don.MaDonHang,
+            TrangThaiCu = trangThaiCu,
+            TrangThaiMoi = don.TrangThai,
+            LoaiNguoiThucHien = "SYSTEM",
+            NguoiThucHienId = maNguoiDung,
+            LyDo = "Mô phỏng thanh toán VietQR thành công (Chế độ Demo BTL).",
+            ThoiGian = now
+        });
+
+        _db.ThongBaos.Add(new ThongBao
+        {
+            MaNguoiDung = don.MaNguoiDung,
+            Loai = "ORDER",
+            TieuDe = "Thanh toán thành công (Demo)",
+            NoiDung = $"Đơn hàng #{don.MaDon} đã thanh toán thành công qua VietQR (Demo) và chuyển sang trạng thái Đã xác nhận.",
+            MaThamChieu = don.MaDonHang,
+            DaDoc = false,
+            NgayTao = now
+        });
+
+        if (don.CuaHang != null && don.CuaHang.MaNguoiDung != maNguoiDung)
+        {
+            _db.ThongBaos.Add(new ThongBao
+            {
+                MaNguoiDung = don.CuaHang.MaNguoiDung,
+                Loai = "ORDER",
+                TieuDe = "Đơn hàng đã được thanh toán (Demo)",
+                NoiDung = $"Đơn hàng #{don.MaDon} đã được thanh toán qua VietQR (Mô phỏng Demo) và tự động xác nhận.",
+                MaThamChieu = don.MaDonHang,
+                DaDoc = false,
+                NgayTao = now
+            });
+        }
+
+        await _db.SaveChangesAsync();
+        return (true, $"Mô phỏng thanh toán đơn #{don.MaDon} thành công! Đơn hàng đã chuyển sang trạng thái ĐÃ XÁC NHẬN & ĐÃ THANH TOÁN.");
+    }
+
+    public async Task<(bool ThanhCong, string? ThongBao)> MoPhongThanhToanTatCaDemoAsync(int maNguoiDung, IEnumerable<int> maDonHangs)
+    {
+        var idList = maDonHangs.Distinct().ToList();
+        if (idList.Count == 0) return (false, "Không có đơn hàng nào.");
+
+        var dons = await _db.DonHangs
+            .Include(d => d.CuaHang)
+            .Where(d => idList.Contains(d.MaDonHang) && d.MaNguoiDung == maNguoiDung)
+            .ToListAsync();
+
+        if (dons.Count == 0) return (false, "Không tìm thấy đơn hàng thuộc tài khoản của bạn.");
+
+        var now = DateTime.UtcNow;
+        var daCapNhat = 0;
+
+        foreach (var don in dons)
+        {
+            if (don.TrangThai == "CANCELLED") continue;
+
+            var trangThaiCu = don.TrangThai;
+            don.TrangThaiThanhToan = "PAID";
+            if (don.TrangThai == "PENDING")
+            {
+                don.TrangThai = "CONFIRMED";
+                don.ThoiGianXacNhan = now;
+            }
+            don.NgayCapNhat = now;
+
+            var tt = await _db.ThanhToans.FirstOrDefaultAsync(t => t.MaDonHang == don.MaDonHang);
+            if (tt != null)
+            {
+                tt.TrangThaiThanhToan = "SUCCESS";
+                tt.ThoiGianThanhToan = now;
+            }
+            else
+            {
+                _db.ThanhToans.Add(new ThanhToan
+                {
+                    MaDonHang = don.MaDonHang,
+                    MaGiaoDich = "TXN_DEMO_" + don.MaDon + "_" + DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                    PhuongThucThanhToan = don.PhuongThucThanhToan,
+                    SoTien = don.TongTien,
+                    TrangThaiThanhToan = "SUCCESS",
+                    ThoiGianThanhToan = now,
+                    NgayTao = now
+                });
+            }
+
+            _db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+            {
+                MaDonHang = don.MaDonHang,
+                TrangThaiCu = trangThaiCu,
+                TrangThaiMoi = don.TrangThai,
+                LoaiNguoiThucHien = "SYSTEM",
+                NguoiThucHienId = maNguoiDung,
+                LyDo = "Mô phỏng thanh toán VietQR thành công (Chế độ Demo BTL).",
+                ThoiGian = now
+            });
+
+            _db.ThongBaos.Add(new ThongBao
+            {
+                MaNguoiDung = don.MaNguoiDung,
+                Loai = "ORDER",
+                TieuDe = "Thanh toán thành công (Demo)",
+                NoiDung = $"Đơn hàng #{don.MaDon} đã thanh toán thành công qua VietQR (Demo) và chuyển sang trạng thái Đã xác nhận.",
+                MaThamChieu = don.MaDonHang,
+                DaDoc = false,
+                NgayTao = now
+            });
+
+            if (don.CuaHang != null && don.CuaHang.MaNguoiDung != maNguoiDung)
+            {
+                _db.ThongBaos.Add(new ThongBao
+                {
+                    MaNguoiDung = don.CuaHang.MaNguoiDung,
+                    Loai = "ORDER",
+                    TieuDe = "Đơn hàng đã được thanh toán (Demo)",
+                    NoiDung = $"Đơn hàng #{don.MaDon} đã được thanh toán qua VietQR (Mô phỏng Demo) và tự động xác nhận.",
+                    MaThamChieu = don.MaDonHang,
+                    DaDoc = false,
+                    NgayTao = now
+                });
+            }
+
+            daCapNhat++;
+        }
+
+        if (daCapNhat == 0) return (false, "Không có đơn hàng nào hợp lệ để cập nhật.");
+
+        await _db.SaveChangesAsync();
+        return (true, $"Đã mô phỏng thanh toán thành công cho {daCapNhat} đơn hàng! Tất cả đơn đã chuyển sang trạng thái ĐÃ XÁC NHẬN & ĐÃ THANH TOÁN.");
+    }
+
+    private static string LayThongBaoLoi(Exception ex) => SqlLoi.ThongBao(ex);
+
+    private static (string ten, string sdt, string diaChi) LayThongTinNguoiNhanKhoiTao(NguoiDung? user)
+    {
+        var hoTen = (user?.HoTen ?? string.Empty).Trim();
+        if (hoTen.StartsWith("Người dùng Google", StringComparison.OrdinalIgnoreCase) ||
+            hoTen.StartsWith("Người dùng Facebook", StringComparison.OrdinalIgnoreCase))
+        {
+            hoTen = string.Empty;
+        }
+
+        var sdt = (user?.SoDienThoai ?? string.Empty).Trim();
+        if (sdt == "0988888888" || sdt == "0977777777")
+        {
+            sdt = string.Empty;
+        }
+
+        var diaChi = (user?.DiaChiMacDinh ?? string.Empty).Trim();
+        return (hoTen, sdt, diaChi);
+    }
+}

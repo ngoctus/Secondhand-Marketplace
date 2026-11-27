@@ -1,0 +1,61 @@
+@model SecondHandMarketplace.Web.Models.ViewModels.Ai.AiSettingsVm
+@{
+    ViewData["Title"] = L["AdminAi_Title"].Value;
+}
+<div class="container py-4" style="max-width:860px">
+    <div class="mb-4">
+        <h2 class="h4 fw-bold mb-1"><i class="bi bi-robot me-2 text-primary"></i>@L["AdminAi_Title"]</h2>
+        <p class="text-muted small mb-0">@L["AdminAi_Subtitle"]</p>
+    </div>
+
+    @if (!Model.IsPersisted)
+    {
+        <div class="alert alert-warning rounded-4 border-0 shadow-sm mb-4" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>@L["AdminAi_NotPersistedWarn"]
+        </div>
+    }
+
+    <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
+        <form asp-action="Save" method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+            <div class="form-check form-switch mb-4">
+                <input class="form-check-input" type="checkbox" role="switch" asp-for="Enabled" />
+                <label class="form-check-label fw-semibold" asp-for="Enabled">@L["AdminAi_EnabledLabel"]</label>
+                <div class="form-text">@L["AdminAi_EnabledHint"]</div>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="ModelName" class="form-label fw-semibold">@L["AdminAi_ModelLabel"]</label>
+                <select asp-for="ModelName" class="form-select">
+                    @foreach (var name in Model.AllowedModels)
+                    {
+                        <option value="@name" selected="@(name == Model.ModelName)">@name</option>
+                    }
+                </select>
+                <span asp-validation-for="ModelName" class="text-danger small"></span>
+            </div>
+
+            <div class="mb-4">
+                <label asp-for="SystemPrompt" class="form-label fw-semibold">@L["AdminAi_PromptLabel"]</label>
+                <textarea asp-for="SystemPrompt" class="form-control font-monospace small" rows="10" maxlength="4000"></textarea>
+                <div class="form-text">@L["AdminAi_PromptHint"]</div>
+                <span asp-validation-for="SystemPrompt" class="text-danger small"></span>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+                <button type="submit" class="btn btn-primary px-4 fw-semibold">
+                    <i class="bi bi-check-lg me-1"></i>@L["AdminAi_SaveBtn"]
+                </button>
+                @if (Model.UpdatedAtUtc is { } updated)
+                {
+                    <span class="text-muted small">@L["AdminAi_LastUpdated", HienThi.NgayGio(updated)]</span>
+                }
+            </div>
+        </form>
+    </div>
+
+    <p class="text-muted small mt-3 mb-0">
+        <i class="bi bi-shield-lock me-1"></i>@L["AdminAi_ApiKeyNote"]
+    </p>
+</div>

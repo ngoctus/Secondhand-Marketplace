@@ -1,0 +1,327 @@
+using Microsoft.AspNetCore.Mvc;
+using SecondHandMarketplace.Web.Common;
+using SecondHandMarketplace.Web.Models.ViewModels.Areas;
+using SecondHandMarketplace.Web.Models.ViewModels.Disputes;
+using SecondHandMarketplace.Web.Models.ViewModels.Orders;
+using SecondHandMarketplace.Web.Services.Areas;
+using SecondHandMarketplace.Web.Services.Disputes;
+using SecondHandMarketplace.Web.Services.Orders;
+
+namespace SecondHandMarketplace.Web.Areas.User.Controllers;
+
+public class OrdersController : UserBaseController
+{
+    private readonly IOrderService _orderService;
+    private readonly IDisputeService _disputeService;
+    private readonly IKhuVucService _khuVucService;
+    private readonly IWebHostEnvironment _env;
+
+    public OrdersController(
+        IOrderService orderService, 
+        IDisputeService disputeService, 
+        IKhuVucService khuVucService,
+        IWebHostEnvironment env)
+    {
+        _orderService = orderService;
+        _disputeService = disputeService;
+        _khuVucService = khuVucService;
+        _env = env;
+    }
+
+    /// <summary>Danh sách đơn mua của người dùng.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Index(string? trangThai = null)
+    {
+        var userId = User.LayNguoiDungId()!.Value;
+        ViewBag.TrangThaiHienTai = trangThai;
+        var list = await _orderService.LayDanhSachDonMuaAsync(userId, trangThai);
+        return View(list);
+    }
+
+    /// <summary>Xem chi tiết một đơn mua.</summary>
+    [HttpGet]
+    public async Task<IActionResult> ChiTiet(int id)
+    {
+        var userId = User.LayNguoiDungId()!.Value;
+        var vm = await _orderService.LayChiTietDonMuaAsync(userId, id);
+        if (vm == null)
+        {
+            this.ThongBaoLoi("Không tìm thấy đơn hàng.");
+            return RedirectToAction(nameof(Index));
+        }
+        return View(vm);
+    }
+
+    /// <summary>Màn hình thanh toán (Checkout từ giỏ hoặc Mua ngay).</summary>
+    [HttpGet]
+    public async Task<IActionResult> Checkout(int? maSanPham = null, int soLuong = 1)
+    {
+        var userId = User.LayNguoiDungId()!.Value;
+        CheckoutViewModel vm;
+
+        if (maSanPham.HasValue && maSanPham.Value > 0)
+        {
+            var muaNgayVm = await _orderService.ChuanBiCheckoutMuaNgayAsync(userId, maSanPham.Value, soLuong);
+            if (muaNgayVm == null)
+            {
+                this.ThongBaoLoi("Sản phẩm không khả dụng hoặc bạn không thể mua sản phẩm của chính mình.");
+                return RedirectToAction("Index", "Cart");
+            }
+            vm = muaNgayVm;
+        }
+        else
+        {
+            vm = await _orderService.ChuanBiCheckoutTuGioAsync(userId);
+            if (vm.GioHang == null || !vm.GioHang.DanhSachNhomShop.Any())
+            {
+                this.ThongBaoLoi("Bạn chưa chọn món đồ nào trong giỏ hàng để thanh toán.");
+                return RedirectToAction("Index", "Cart");
+            }
+        }
+
+        await NapKhuVucChoCheckoutAsync(vm);
+        return View(vm);
+    }
+
+    /// <summary>Xử lý đặt hàng.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DatHang(CheckoutViewModel model)
+    {
+        var userId = User.LayNguoiDungId()!.Value;
+
+        // Xử lý địa chỉ: Nếu khách hàng chọn qua 2 dropdown API (Tỉnh/Thành & Phường/Xã)
+        if (model.MaTinhThanh.HasValue && model.MaPhuongXa.HasValue)
+        {
+            var hopLe = await _khuVucService.PhuongXaThuocTinhAsync(model.MaTinhThanh.Value, model.MaPhuongXa.Value);
+            if (!hopLe)
+            {
+                ModelState.AddModelError(nameof(model.MaPhuongXa), "Phường/Xã đã chọn không thuộc Tỉnh/Thành phố.");
+            }
+            else
+            {
+                var tinhs = await _khuVucService.GetTinhThanhAsync();
+                var tenTinh = tinhs.FirstOrDefault(t => t.Ma == model.MaTinhThanh.Value)?.Ten ?? "";
+                var xas = await _khuVucService.GetPhuongXaTheoTinhAsync(model.MaTinhThanh.Value);
+                var tenXa = xas.FirstOrDefault(x => x.Ma == model.MaPhuongXa.Value)?.Ten ?? "";
+
+                var chiTiet = (model.DiaChiChiTiet ?? "").Trim();
+                model.DiaChiNhan = !string.IsNullOrWhiteSpace(chiTiet)
+                    ? $"{chiTiet}, {tenXa}, {tenTinh}"
+                    : $"{tenXa}, {tenTinh}";
+                ModelState.Remove(nameof(model.DiaChiNhan));
+            }
+        }
+
+        CheckoutViewModel? checkoutData = null;
+        if (model.PhuongThucThanhToan == "BANK_TRANSFER")
+        {
+            checkoutData = model.MaSanPhamMuaNgay is int productId && productId > 0
+                ? await _orderService.ChuanBiCheckoutMuaNgayAsync(userId, productId, model.SoLuongMuaNgay)
+                : await _orderService.ChuanBiCheckoutTuGioAsync(userId);
+            if (checkoutData?.CoTheChuyenKhoan != true)
+            {
+                this.ThongBaoLoi("Một hoặc nhiều cửa hàng chưa có đủ thông tin nhận chuyển khoản. Vui lòng chọn COD hoặc liên hệ cửa hàng.");
+                return RedirectToAction(nameof(Checkout), new { maSanPham = model.MaSanPhamMuaNgay, soLuong = model.SoLuongMuaNgay });
+            }
+        }
+
+        // Khóa phí vận chuyển phía server: Gặp mặt trực tiếp luôn là 0đ;
+        // Giao hàng tận nơi áp dụng chính sách Freeship (0đ) toàn sàn, khóa chặt server-side chống client can thiệp qua hidden input
+        model.PhiVanChuyen = 0;
+        ModelState.Remove(nameof(model.PhiVanChuyen));
+
+        if (!ModelState.IsValid)
+        {
+            await NapKhuVucChoCheckoutAsync(model);
+            if (model.MaSanPhamMuaNgay.HasValue)
+            {
+                var prep = await _orderService.ChuanBiCheckoutMuaNgayAsync(userId, model.MaSanPhamMuaNgay.Value, model.SoLuongMuaNgay);
+                model.SanPhamMuaNgay = prep?.SanPhamMuaNgay;
+                model.ThanhToanTheoShop = prep?.ThanhToanTheoShop ?? new();
+                model.TienHang = prep?.TienHang ?? model.TienHang;
+            }
+            else
+            {
+                var prep = await _orderService.ChuanBiCheckoutTuGioAsync(userId);
+                model.GioHang = prep.GioHang;
+                model.ThanhToanTheoShop = prep.ThanhToanTheoShop;
+            }
+            return View("Checkout", model);
+        }
+
+        DatHangResultViewModel result;
+        if (model.MaSanPhamMuaNgay.HasValue && model.MaSanPhamMuaNgay.Value > 0)
+        {
+            result = await _orderService.MuaNgayAsync(userId, model.MaSanPhamMuaNgay.Value, model);
+        }
+        else
+        {
+            result = await _orderService.DatHangTuGioAsync(userId, model);
+        }
+
+        if (result.ThanhCong)
+        {
+            this.ThongBaoThanhCong(result.ThongBao ?? "Đặt hàng thành công!");
+            return RedirectToAction(nameof(XacNhan), new { maDon = string.Join(",", result.DanhSachMaDon) });
+        }
+
+        this.ThongBaoLoi(result.ThongBao ?? "Không thể đặt hàng. Sản phẩm có thể đã được người khác mua trước.");
+        return RedirectToAction(nameof(Checkout), new { maSanPham = model.MaSanPhamMuaNgay });
+    }
+
+    /// <summary>Màn hình xác nhận đặt hàng thành công.</summary>
+    [HttpGet]
+    public async Task<IActionResult> XacNhan(string? maDon)
+    {
+        var userId = User.LayNguoiDungId()!.Value;
+        var listMa = (maDon ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
+        ViewBag.DanhSachMaDon = listMa.ToArray();
+
+        var donHangs = await _orderService.LayDanhSachDonTheoMaAsync(userId, listMa);
+        return View(donHangs);
+    }
+
+    /// <summary>Xác nhận thanh toán chuyển khoản giả lập.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> XacNhanThanhToan(int? maDonHang, string? dsMaDonHang, string? returnUrl = null)
+    {
+        var userId = User.LayNguoiDungId()!.Value;
+        if (!string.IsNullOrEmpty(dsMaDonHang))
+        {
+            var ids = dsMaDonHang.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                                 .Select(s => int.TryParse(s.Trim(), out var id) ? id : 0)
+                                 .Where(id => id > 0)
+                                 .ToList();
+            if (ids.Count > 0)
+            {
+                var (okAll, msgAll) = await _orderService.XacNhanThanhToanTatCaChuyenKhoanAsync(userId, ids);
+                if (okAll) this.ThongBaoThanhCong(msgAll ?? "Đã xác nhận thanh toán chuyển khoản.");
+                else this.ThongBaoLoi(msgAll ?? "Không thể xác nhận thanh toán.");
+
+                if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+                return RedirectToAction(nameof(Index));
+            }
+        }
+
+        if (maDonHang.HasValue)
+        {
+            var (ok, msg) = await _orderService.XacNhanThanhToanChuyenKhoanAsync(userId, maDonHang.Value);
+            if (ok) this.ThongBaoThanhCong(msg ?? "Đã xác nhận thanh toán chuyển khoản.");
+            else this.ThongBaoLoi(msg ?? "Không thể xác nhận thanh toán.");
+
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+            return RedirectToAction(nameof(ChiTiet), new { id = maDonHang.Value });
+        }
+
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>
+    /// Task E-01: Mô phỏng thanh toán chuyển khoản VietQR thành công ngay lập tức (Chỉ dùng trong môi trường Development).
+    /// </summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> MoPhongThanhToanDemo(int? maDonHang, string? dsMaDonHang, string? returnUrl = null)
+    {
+        if (!_env.IsDevelopment())
+        {
+            this.ThongBaoLoi("Tính năng mô phỏng thanh toán chỉ được phép hoạt động trong môi trường Development.");
+            return RedirectToAction(nameof(Index));
+        }
+
+        var userId = User.LayNguoiDungId()!.Value;
+        if (!string.IsNullOrEmpty(dsMaDonHang))
+        {
+            var ids = dsMaDonHang.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                                 .Select(s => int.TryParse(s.Trim(), out var id) ? id : 0)
+                                 .Where(id => id > 0)
+                                 .ToList();
+            if (ids.Count > 0)
+            {
+                var (okAll, msgAll) = await _orderService.MoPhongThanhToanTatCaDemoAsync(userId, ids);
+                if (okAll) this.ThongBaoThanhCong(msgAll ?? "Đã mô phỏng thanh toán VietQR thành công!");
+                else this.ThongBaoLoi(msgAll ?? "Không thể mô phỏng thanh toán.");
+
+                if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+                return RedirectToAction(nameof(XacNhan), new { maDon = string.Join(",", ids) });
+            }
+        }
+
+        if (maDonHang.HasValue)
+        {
+            var (ok, msg) = await _orderService.MoPhongThanhToanDemoAsync(userId, maDonHang.Value);
+            if (ok) this.ThongBaoThanhCong(msg ?? "Đã mô phỏng thanh toán VietQR thành công!");
+            else this.ThongBaoLoi(msg ?? "Không thể mô phỏng thanh toán.");
+
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+            return RedirectToAction(nameof(ChiTiet), new { id = maDonHang.Value });
+        }
+
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>Người mua yêu cầu hủy đơn.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> HuyDon(int maDonHang, string lyDo)
+    {
+        var userId = User.LayNguoiDungId()!.Value;
+        var (thanhCong, thongBao) = await _orderService.HuyDonMuaAsync(userId, maDonHang, lyDo);
+
+        if (thanhCong)
+        {
+            this.ThongBaoThanhCong(thongBao ?? "Đã hủy đơn hàng thành công.");
+        }
+        else
+        {
+            this.ThongBaoLoi(thongBao ?? "Không thể hủy đơn hàng.");
+        }
+
+        return RedirectToAction(nameof(ChiTiet), new { id = maDonHang });
+    }
+
+    /// <summary>Người mua xác nhận đã nhận được hàng.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> XacNhanDaNhanHang(int maDonHang)
+    {
+        var userId = User.LayNguoiDungId()!.Value;
+        var (thanhCong, thongBao) = await _orderService.XacNhanDaNhanHangAsync(userId, maDonHang);
+
+        if (thanhCong)
+        {
+            this.ThongBaoThanhCong(thongBao ?? "Xác nhận nhận hàng thành công. Cảm ơn bạn!");
+        }
+        else
+        {
+            this.ThongBaoLoi(thongBao ?? "Không thể xác nhận nhận hàng.");
+        }
+
+        return RedirectToAction(nameof(ChiTiet), new { id = maDonHang });
+    }
+
+    private async Task NapKhuVucChoCheckoutAsync(CheckoutViewModel vm, CancellationToken cancellationToken = default)
+    {
+        var tinhThanhs = await _khuVucService.GetTinhThanhAsync(cancellationToken);
+        IReadOnlyList<PhuongXaItem> phuongXas = Array.Empty<PhuongXaItem>();
+        if (vm.MaTinhThanh.HasValue)
+        {
+            phuongXas = await _khuVucService.GetPhuongXaTheoTinhAsync(vm.MaTinhThanh.Value, cancellationToken);
+        }
+
+        vm.KhuVuc = new ChonKhuVucVm
+        {
+            TenFieldTinh = nameof(vm.MaTinhThanh),
+            TenFieldXa = nameof(vm.MaPhuongXa),
+            MaTinh = vm.MaTinhThanh,
+            MaXa = vm.MaPhuongXa,
+            TinhThanhs = tinhThanhs,
+            PhuongXas = phuongXas,
+            ChoPhepTatCa = false,
+            NhanTinh = "Tỉnh/Thành phố *",
+            NhanXa = "Phường/Xã *"
+        };
+    }
+}
