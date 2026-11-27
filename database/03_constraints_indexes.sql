@@ -191,7 +191,7 @@ ALTER TABLE AnhSanPham ADD
 ALTER TABLE DonHang ADD
     CONSTRAINT CK_DonHang_SoTien        CHECK (TienHang >= 0 AND PhiVanChuyen >= 0 AND TongTien = TienHang + PhiVanChuyen),
     CONSTRAINT CK_DonHang_PhuongThucTT  CHECK (PhuongThucThanhToan IN ('COD','BANK_TRANSFER','ONLINE')),
-    CONSTRAINT CK_DonHang_TrangThaiTT   CHECK (TrangThaiThanhToan IN ('UNPAID','PENDING','PAID','REFUNDED','FAILED')),
+    CONSTRAINT CK_DonHang_TrangThaiTT   CHECK (TrangThaiThanhToan IN ('UNPAID','PENDING','PAID','REFUND_DUE','REFUNDED','FAILED')),
     CONSTRAINT CK_DonHang_TrangThai     CHECK (TrangThai IN ('PENDING','CONFIRMED','SHIPPING','DELIVERED','COMPLETED','CANCELLED')),
     CONSTRAINT CK_DonHang_SDT           CHECK (SoDienThoaiNhan NOT LIKE '%[^0-9]%' AND LEN(SoDienThoaiNhan) BETWEEN 9 AND 15),
     CONSTRAINT CK_DonHang_NguoiNhan     CHECK (LEN(LTRIM(RTRIM(TenNguoiNhan))) > 0),
@@ -211,7 +211,7 @@ ALTER TABLE LichSuTrangThaiDonHang ADD
 
 ALTER TABLE ThanhToan ADD
     CONSTRAINT CK_ThanhToan_PhuongThuc CHECK (PhuongThucThanhToan IN ('COD','BANK_TRANSFER','ONLINE')),
-    CONSTRAINT CK_ThanhToan_TrangThai  CHECK (TrangThaiThanhToan IN ('PENDING','SUCCESS','FAILED','REFUNDED')),
+    CONSTRAINT CK_ThanhToan_TrangThai  CHECK (TrangThaiThanhToan IN ('PENDING','SUCCESS','FAILED','REFUND_DUE','REFUNDED')),
     CONSTRAINT CK_ThanhToan_SoTien     CHECK (SoTien > 0);
 
 ALTER TABLE LichSuTrangThaiSanPham ADD
@@ -362,13 +362,17 @@ ALTER TABLE dbo.TinNhan ADD CONSTRAINT FK_TinNhan_NguoiDung FOREIGN KEY (MaNguoi
 GO
 ALTER TABLE dbo.TinNhan ADD CONSTRAINT CK_TinNhan_NoiDung CHECK (LEN(LTRIM(RTRIM(NoiDung))) > 0);
 GO
-ALTER TABLE dbo.CauHinhAI ADD CONSTRAINT CK_CauHinhAI_MotDong       CHECK (MaCauHinhAI = 1);
+ALTER TABLE dbo.CauHinhAI ADD CONSTRAINT CK_CauHinhAI_MotDong             CHECK (MaCauHinhAI = 1);
 GO
-ALTER TABLE dbo.CauHinhAI ADD CONSTRAINT CK_CauHinhAI_TenModel      CHECK (LEN(LTRIM(RTRIM(TenModel))) > 0);
+ALTER TABLE dbo.CauHinhAI ADD CONSTRAINT CK_CauHinhAI_TenModel            CHECK (LEN(LTRIM(RTRIM(TenModel))) > 0);
 GO
-ALTER TABLE dbo.CauHinhAI ADD CONSTRAINT CK_CauHinhAI_SystemPrompt  CHECK (LEN(LTRIM(RTRIM(SystemPrompt))) > 0);
+ALTER TABLE dbo.CauHinhAI ADD CONSTRAINT CK_CauHinhAI_SystemPrompt        CHECK (LEN(LTRIM(RTRIM(SystemPrompt))) > 0);
 GO
-ALTER TABLE dbo.CauHinhAI ADD CONSTRAINT FK_CauHinhAI_NguoiDung     FOREIGN KEY (MaNguoiCapNhat) REFERENCES dbo.NguoiDung (MaNguoiDung);
+ALTER TABLE dbo.CauHinhAI ADD CONSTRAINT CK_CauHinhAI_KiemDuyetTenModel   CHECK (LEN(LTRIM(RTRIM(KiemDuyetTenModel))) > 0);
+GO
+ALTER TABLE dbo.CauHinhAI ADD CONSTRAINT CK_CauHinhAI_KiemDuyetSoAnhToiDa CHECK (KiemDuyetSoAnhToiDa BETWEEN 0 AND 4);
+GO
+ALTER TABLE dbo.CauHinhAI ADD CONSTRAINT FK_CauHinhAI_NguoiDung           FOREIGN KEY (MaNguoiCapNhat) REFERENCES dbo.NguoiDung (MaNguoiDung);
 GO
 ALTER TABLE dbo.PhuongXa ADD CONSTRAINT FK_PhuongXa_TinhThanh FOREIGN KEY (MaTinhThanh) REFERENCES dbo.TinhThanh (MaTinhThanh);
 GO
