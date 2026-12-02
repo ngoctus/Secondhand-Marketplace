@@ -60,6 +60,9 @@
                 <a class="admin-nav-item" asp-area="Admin" asp-controller="Disputes" asp-action="Index">
                     <i class="bi bi-exclamation-octagon"></i> <span>@L["Admin_Disputes"]</span>
                 </a>
+                <a class="admin-nav-item" asp-area="Admin" asp-controller="Meetups" asp-action="Index">
+                    <i class="bi bi-shield-check"></i> <span>@(HienThi.LaTiengAnh ? "In-Person Meetups" : "Hẹn gặp trực tiếp")</span>
+                </a>
                 <a class="admin-nav-item" asp-area="Admin" asp-controller="Violations" asp-action="Index">
                     <i class="bi bi-shield-exclamation"></i> <span>@L["Admin_Violations"]</span>
                 </a>

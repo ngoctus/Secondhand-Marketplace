@@ -44,7 +44,7 @@ public class OrdersController : UserBaseController
 
     /// <summary>Xem chi tiết một đơn mua.</summary>
     [HttpGet]
-    public async Task<IActionResult> ChiTiet(int id)
+    public async Task<IActionResult> ChiTiet(int id, [FromServices] SecondHandMarketplace.Web.Services.Meetup.IMeetupAssuranceService? meetupService = null)
     {
         var userId = User.LayNguoiDungId()!.Value;
         var vm = await _orderService.LayChiTietDonMuaAsync(userId, id);
@@ -52,6 +52,10 @@ public class OrdersController : UserBaseController
         {
             this.ThongBaoLoi("Không tìm thấy đơn hàng.");
             return RedirectToAction(nameof(Index));
+        }
+        if (vm.HinhThucNhan == "GAP_TRUC_TIEP" && meetupService is not null)
+        {
+            ViewBag.MeetupAssurance = await meetupService.GetForUserAsync(id, userId);
         }
         return View(vm);
     }
@@ -90,7 +94,7 @@ public class OrdersController : UserBaseController
     /// <summary>Xử lý đặt hàng.</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DatHang(CheckoutViewModel model)
+    public async Task<IActionResult> DatHang(CheckoutViewModel model, [FromServices] SecondHandMarketplace.Web.Services.Meetup.IMeetupAssuranceService? meetupService = null)
     {
         var userId = User.LayNguoiDungId()!.Value;
 
@@ -167,6 +171,14 @@ public class OrdersController : UserBaseController
 
         if (result.ThanhCong)
         {
+            if (model.HinhThucNhan == "GAP_TRUC_TIEP" && meetupService is not null && result.DanhSachMaDon.Count > 0)
+            {
+                var createdOrders = await _orderService.LayDanhSachDonTheoMaAsync(userId, result.DanhSachMaDon);
+                foreach (var created in createdOrders)
+                {
+                    await meetupService.EnsureForOrderAsync(created.MaDonHang, model.ThoiGianHenGap, model.GhiChuAnToanHen);
+                }
+            }
             this.ThongBaoThanhCong(result.ThongBao ?? "Đặt hàng thành công!");
             return RedirectToAction(nameof(XacNhan), new { maDon = string.Join(",", result.DanhSachMaDon) });
         }

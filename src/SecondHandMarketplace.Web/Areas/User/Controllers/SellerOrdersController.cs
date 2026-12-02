@@ -29,12 +29,17 @@ public sealed class SellerOrdersController(IOrderManagementService orders) : Use
     }
 
     [HttpGet]
-    public async Task<IActionResult> Details(int id, CancellationToken ct)
+    public async Task<IActionResult> Details(int id, CancellationToken ct, [FromServices] SecondHandMarketplace.Web.Services.Meetup.IMeetupAssuranceService? meetupService = null)
     {
         var userId = User.LayNguoiDungId();
         if (userId is null) return Challenge();
         var vm = await orders.GetSellerOrderAsync(userId.Value, id, ct);
-        return vm is null ? NotFound() : View(vm);
+        if (vm is null) return NotFound();
+        if (vm.HinhThucNhan == "GAP_TRUC_TIEP" && meetupService is not null)
+        {
+            ViewBag.MeetupAssurance = await meetupService.GetForUserAsync(id, userId.Value, ct);
+        }
+        return View(vm);
     }
 
     [HttpPost, ValidateAntiForgeryToken]

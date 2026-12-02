@@ -42,6 +42,12 @@ public class CheckoutViewModel : IValidatableObject
     [StringLength(200)]
     public string? KhungGioNhan { get; set; }
 
+    /// <summary>Ngày giờ hẹn gặp trực tiếp dự kiến (giờ Việt Nam) khi chọn GAP_TRUC_TIEP.</summary>
+    public DateTime? ThoiGianHenGap { get; set; }
+
+    [StringLength(500)]
+    public string? GhiChuAnToanHen { get; set; }
+
 
 
     [RegularExpression("^(COD|BANK_TRANSFER)$", ErrorMessage = "Phương thức thanh toán hiện chưa được hỗ trợ.")]

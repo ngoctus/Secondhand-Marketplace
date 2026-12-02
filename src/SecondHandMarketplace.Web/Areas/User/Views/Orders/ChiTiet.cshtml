@@ -146,6 +146,11 @@
         </div>
     </div>
 
+    @if (ViewBag.MeetupAssurance is SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupAssuranceVm meetupVm)
+    {
+        <partial name="_MeetupAssuranceCard" model="meetupVm" />
+    }
+
     @if (danhGiaHienTai != null)
     {
         <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-4 border-start border-warning border-4">

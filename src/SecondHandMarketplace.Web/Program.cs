@@ -363,6 +363,8 @@ public class Program
         }
 
         var app = builder.Build();
+        EnsureAccountAppealSchema(app);
+        EnsureGapTrucTiepSchema(app);
         var forwardedHeaders = new ForwardedHeadersOptions
         {
             ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
@@ -489,6 +491,79 @@ public class Program
         }
 
         return true;
+    }
+
+    private static void EnsureAccountAppealSchema(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = """
+                IF OBJECT_ID(N'dbo.NguoiDung', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.NguoiDung', N'MocTinhViPham') IS NULL
+                        EXEC(N'ALTER TABLE dbo.NguoiDung ADD MocTinhViPham datetime2(3) NULL;');
+
+                    IF COL_LENGTH(N'dbo.NguoiDung', N'SoLanBiKhoa') IS NULL
+                    BEGIN
+                        EXEC(N'ALTER TABLE dbo.NguoiDung ADD SoLanBiKhoa int NOT NULL CONSTRAINT DF_NguoiDung_SoLanBiKhoa DEFAULT (0);');
+                        EXEC(N'UPDATE dbo.NguoiDung SET SoLanBiKhoa = 1 WHERE TrangThai = ''LOCKED'' AND SoLanBiKhoa = 0;');
+                    END;
+                END;
+                """;
+            db.Database.ExecuteSqlRaw(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema Khiếu nại tài khoản khi khởi động.");
+        }
+    }
+
+    private static void EnsureGapTrucTiepSchema(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = """
+                IF OBJECT_ID(N'dbo.DonHangGapTrucTiep', N'U') IS NULL AND OBJECT_ID(N'dbo.DonHang', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.DonHangGapTrucTiep (
+                        MaDonHang               int            NOT NULL,
+                        ThoiGianHenUtc          datetime2(3)   NULL,
+                        DiaDiemHen              nvarchar(500)  NOT NULL,
+                        GhiChuAnToan            nvarchar(500)  NULL,
+                        TienCocYeuCau           decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangGTT_TienCoc DEFAULT (0),
+                        TrangThaiCoc            varchar(25)    NOT NULL CONSTRAINT DF_DonHangGTT_TrangThaiCoc DEFAULT ('KHONG_COC'),
+                        MaXacNhanNguoiMua       varchar(12)    NOT NULL,
+                        MaXacNhanNguoiBan       varchar(12)    NOT NULL,
+                        NguoiMuaDaDenLuc        datetime2(3)   NULL,
+                        NguoiBanDaDenLuc        datetime2(3)   NULL,
+                        ThoiGianXacNhanHaiChieu datetime2(3)   NULL,
+                        TrangThaiHen            varchar(30)    NOT NULL CONSTRAINT DF_DonHangGTT_TrangThaiHen DEFAULT ('CHO_XAC_NHAN'),
+                        NguoiBaoNoShow          varchar(10)    NULL,
+                        LyDoNoShow              nvarchar(500)  NULL,
+                        BaoCaoNoShowLuc         datetime2(3)   NULL,
+                        GhiChuAdmin             nvarchar(500)  NULL,
+                        NgayTao                 datetime2(3)   NOT NULL CONSTRAINT DF_DonHangGTT_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayCapNhat             datetime2(3)   NOT NULL CONSTRAINT DF_DonHangGTT_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_DonHangGapTrucTiep PRIMARY KEY CLUSTERED (MaDonHang),
+                        CONSTRAINT FK_DonHangGapTrucTiep_DonHang FOREIGN KEY (MaDonHang) REFERENCES dbo.DonHang (MaDonHang)
+                    );
+                    CREATE NONCLUSTERED INDEX IX_DonHangGTT_TrangThaiHen_ThoiGian ON dbo.DonHangGapTrucTiep (TrangThaiHen, ThoiGianHenUtc);
+                END;
+                """;
+            db.Database.ExecuteSqlRaw(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema DonHangGapTrucTiep khi khởi động.");
+        }
     }
 
 }

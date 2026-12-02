@@ -8,6 +8,7 @@
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="Categories" asp-action="Index">@L["Admin_Categories"]</a>
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="Banners" asp-action="Index">@L["Admin_Banners"]</a>
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="Disputes" asp-action="Index">@L["Admin_Disputes"]</a>
+<a class="rm-dropdown-item" asp-area="Admin" asp-controller="Meetups" asp-action="Index">@(HienThi.LaTiengAnh ? "In-Person Meetups" : "Hẹn gặp trực tiếp")</a>
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="Reports" asp-action="Index">@L["Admin_Reports"]</a>
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="Reports" asp-action="Technical">@(HienThi.LaTiengAnh ? "Technical Reports" : "Báo cáo kỹ thuật")</a>
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="Violations" asp-action="Index">@L["Admin_Violations"]</a>

@@ -30,6 +30,10 @@
 
 <div class="row g-4">
     <div class="col-lg-8">
+        @if (ViewBag.MeetupAssurance is SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupAssuranceVm meetupVm)
+        {
+            <partial name="_MeetupAssuranceCard" model="meetupVm" />
+        }
         <partial name="_ChiTietDon" model="Model" />
     </div>
     <div class="col-lg-4">

@@ -111,6 +111,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuctionService, AuctionService>();
         services.AddHostedService<AuctionBackgroundService>();
         services.AddHostedService<OrderCleanupBackgroundService>();
+        services.AddGapTrucTiepServices();
 
         return services;
     }

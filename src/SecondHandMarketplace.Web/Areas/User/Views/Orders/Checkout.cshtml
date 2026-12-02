@@ -173,6 +173,49 @@
                         <input asp-for="KhungGioNhan" class="form-control rounded-3" maxlength="200" placeholder="@L["Checkout_DeliveryTimePlaceholder"].Value" />
                         <span asp-validation-for="KhungGioNhan" class="text-danger small mt-1 d-block"></span>
                     </div>
+
+                    <!-- Khối cơ chế đảm bảo khi chọn Gặp mặt trực tiếp -->
+                    <div id="meetupAssuranceBox" class="mt-3 p-3 rounded-3 border border-success-subtle bg-success-subtle bg-opacity-10" style="display: @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? "block" : "none");">
+                        <div class="fw-bold text-success mb-2 d-flex align-items-center gap-2">
+                            <i class="bi bi-shield-check fs-5"></i>
+                            <span>@HienThi.Chon("Cơ chế bảo vệ Gặp mặt trực tiếp", "In-Person Meetup Protection")</span>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <label asp-for="ThoiGianHenGap" class="form-label small fw-semibold text-dark">@HienThi.Chon("Ngày & giờ hẹn dự kiến", "Preferred Meetup Date & Time")</label>
+                                <input asp-for="ThoiGianHenGap" type="datetime-local" class="form-control form-control-sm rounded-3" />
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="GhiChuAnToanHen" class="form-label small fw-semibold text-dark">@HienThi.Chon("Ghi chú điểm nhận diện / an toàn", "Safety / Landmark Note")</label>
+                                <input asp-for="GhiChuAnToanHen" class="form-control form-control-sm rounded-3" maxlength="500"
+                                       placeholder="@HienThi.Chon("VD: Mặc áo xanh, đứng gần cổng bảo vệ...", "e.g., Near security gate...")" />
+                            </div>
+                        </div>
+                        <div class="mb-2 d-flex flex-wrap align-items-center gap-1">
+                            <span class="small text-muted me-1">@HienThi.Chon("Gợi ý điểm hẹn an toàn:", "Safe presets:")</span>
+                            @foreach (var s in SecondHandMarketplace.Web.Services.Meetup.MeetupRules.GetSafePlaceSuggestions())
+                            {
+                                <button type="button" class="btn btn-sm btn-light border py-0 px-2 small meetup-preset-btn" data-place="@s">@s</button>
+                            }
+                        </div>
+                        @{
+                            var cocDeXuat = SecondHandMarketplace.Web.Services.Meetup.MeetupRules.TinhTienCocDeXuat(Model.TienHang);
+                        }
+                        <ul class="small text-secondary mb-0 ps-3">
+                            <li>@HienThi.Chon("Hệ thống cấp mã PIN 6 số riêng cho Người mua & Người bán để xác nhận 2 chiều tại chỗ.", "Both parties receive unique 6-digit PINs for 2-way verification at handover.")</li>
+                            <li>@HienThi.Chon("Có nút điểm danh 'Tôi đã đến điểm hẹn' làm bằng chứng chống bùng kèo (No-Show).", "Includes 'I Have Arrived' check-in as anti-no-show evidence.")</li>
+                            <li>
+                                @if (cocDeXuat > 0)
+                                {
+                                    @Html.Raw(HienThi.Chon($"Đơn từ 500.000đ trở lên áp dụng mức cọc giữ chỗ đề xuất <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) để bảo vệ 2 bên.", $"Orders from 500,000 VND apply a recommended <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) holding deposit."))
+                                }
+                                else
+                                {
+                                    @HienThi.Chon("Đơn dưới 500.000đ: Miễn phí cọc giữ chỗ (0đ).", "Orders under 500,000 VND: No deposit required (0 VND).")
+                                }
+                            </li>
+                        </ul>
+                    </div>
                 </div>
 
                 <!-- 2. Phương thức thanh toán -->
@@ -444,13 +487,16 @@
             const totalTxt = document.getElementById('tongThanhToanTxt');
             const inputPhiVc = document.getElementById('PhiVanChuyen');
 
+            const meetupAssuranceBox = document.getElementById('meetupAssuranceBox');
             if (selectedVal === 'GAP_TRUC_TIEP') {
+                if (meetupAssuranceBox) meetupAssuranceBox.style.display = 'block';
                 if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = meetupLocationText;
                 if (txtDiaChiChiTiet) txtDiaChiChiTiet.placeholder = meetupPlaceholderText;
                 if (phiVcTxt) phiVcTxt.textContent = freeShippingZeroText;
                 if (totalTxt) totalTxt.textContent = tienHang.toLocaleString('vi-VN') + ' ₫';
                 if (inputPhiVc) inputPhiVc.value = '0';
             } else {
+                if (meetupAssuranceBox) meetupAssuranceBox.style.display = 'none';
                 if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = deliveryAddressText;
                 if (txtDiaChiChiTiet) txtDiaChiChiTiet.placeholder = addressPlaceholderText;
                 if (phiVcTxt) phiVcTxt.textContent = (originalPhiVc === 0 ? freeShippingText : originalPhiVc.toLocaleString('vi-VN') + ' ₫');
@@ -458,6 +504,12 @@
                 if (inputPhiVc) inputPhiVc.value = originalPhiVc;
             }
         }
+
+        document.querySelectorAll('.meetup-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (txtDiaChiChiTiet) txtDiaChiChiTiet.value = btn.dataset.place || '';
+            });
+        });
 
         deliveryRadios.forEach(radio => {
             radio.addEventListener('change', updateDeliveryUI);

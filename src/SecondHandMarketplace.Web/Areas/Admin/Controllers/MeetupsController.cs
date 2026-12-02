@@ -1,0 +1,29 @@
+using Microsoft.AspNetCore.Mvc;
+using SecondHandMarketplace.Web.Common;
+using SecondHandMarketplace.Web.Services.Meetup;
+
+namespace SecondHandMarketplace.Web.Areas.Admin.Controllers;
+
+public sealed class MeetupsController(IMeetupAssuranceService meetupService) : AdminBaseController
+{
+    [HttpGet]
+    public async Task<IActionResult> Index(string? status, string? q, int page = 1, CancellationToken ct = default)
+    {
+        var vm = await meetupService.SearchAdminAsync(status, q, page, 15, ct);
+        return View(vm);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Resolve(int maDonHang, string trangThaiCoc, string? ghiChuAdmin, CancellationToken ct)
+    {
+        var adminId = User.LayNguoiDungId();
+        if (adminId is null) return Challenge();
+
+        var (ok, err) = await meetupService.AdminResolveAsync(maDonHang, adminId.Value, trangThaiCoc, ghiChuAdmin, ct);
+        if (ok) this.ThongBaoThanhCong(HienThi.Chon("Đã cập nhật phân xử cọc / ghi chú hẹn gặp.", "Meetup deposit resolution updated."));
+        else this.ThongBaoLoi(err ?? HienThi.Chon("Không thể cập nhật.", "Update failed."));
+
+        return RedirectToAction(nameof(Index));
+    }
+}
+
