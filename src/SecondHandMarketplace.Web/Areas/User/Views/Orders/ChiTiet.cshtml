@@ -1,5 +1,7 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Orders.DonHangChiTietViewModel
 @inject SecondHandMarketplace.Web.Services.Reviews.IReviewService ReviewService
+@inject SecondHandMarketplace.Web.Services.BankAccounts.IUserBankAccountService UserBankAccountService
+@using SecondHandMarketplace.Web.Security
 
 @{
     ViewData["Title"] = string.Format(L["OrderDetail_Title"].Value, Model.MaDon);
@@ -149,6 +151,17 @@
     @if (ViewBag.MeetupAssurance is SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupAssuranceVm meetupVm)
     {
         <partial name="_MeetupAssuranceCard" model="meetupVm" />
+    }
+
+    @{
+        var currentUserIdForRefund = User.LayNguoiDungId();
+        var refundCardVm = currentUserIdForRefund.HasValue
+            ? await UserBankAccountService.GetOrderRefundCardAsync(currentUserIdForRefund.Value, Model.MaDonHang)
+            : null;
+    }
+    @if (refundCardVm is not null)
+    {
+        <partial name="_OrderRefundCard" model="refundCardVm" />
     }
 
     @if (danhGiaHienTai != null)

@@ -39,6 +39,9 @@
         <a class="rm-user-nav-item" asp-area="" asp-controller="Account" asp-action="Profile">
             <i class="bi bi-person"></i> <span>@L["Nav_Profile"]</span>
         </a>
+        <a class="rm-user-nav-item" asp-area="User" asp-controller="BankAccounts" asp-action="Index">
+            <i class="bi bi-bank"></i> <span>@HienThi.Chon("Tài khoản ngân hàng", "Bank Accounts")</span>
+        </a>
         <a class="rm-user-nav-item" asp-area="" asp-controller="Account" asp-action="ChangePassword">
             <i class="bi bi-shield-lock"></i> <span>@L["Nav_ChangePassword"]</span>
         </a>

@@ -2,8 +2,20 @@
 @{
     ViewData["Title"] = L["E_OrderDetailTitle", Model.MaDon];
     var tiep = OrderRules.TiepTheoChoAdmin(Model.Status);
+    var returnUrl = ViewBag.ReturnUrl as string;
+    var fromBannedShops = !string.IsNullOrEmpty(returnUrl)
+        && returnUrl.Contains("/Admin/BannedShopOrders", StringComparison.OrdinalIgnoreCase);
 }
-<p class="muted mt-3"><a asp-action="Index">← @L["E_OrderBackToList"]</a></p>
+<p class="muted mt-3">
+    @if (!string.IsNullOrEmpty(returnUrl))
+    {
+        <a href="@returnUrl">← @(fromBannedShops ? HienThi.Chon("Quay lại đơn shop bị khóa", "Back to banned shop orders") : L["E_OrderBackToList"].Value)</a>
+    }
+    else
+    {
+        <a asp-action="Index">← @L["E_OrderBackToList"]</a>
+    }
+</p>
 <div class="page-head">
     <div>
         <h2>@L["E_OrderDetailTitle", Model.MaDon]</h2>
@@ -34,6 +46,10 @@
             {
                 <form asp-action="UpdateStatus" method="post" onsubmit="return confirm('@L["E_OrderStatusConfirm"]');">
                     <input type="hidden" name="id" value="@Model.Id" />
+                    @if (!string.IsNullOrEmpty(returnUrl))
+                    {
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                    }
                     <label>@L["E_OrderChangeStatus"]
                         <select name="status" class="form-select">
                             @foreach (var s in tiep) { <option value="@s">@OrderRules.NhanHanhDong(s) → @HienThi.TrangThaiDon(s)</option> }

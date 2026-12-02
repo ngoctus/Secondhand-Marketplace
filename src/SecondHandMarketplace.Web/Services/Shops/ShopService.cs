@@ -8,10 +8,15 @@ using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Models.ViewModels.Products;
 using SecondHandMarketplace.Web.Models.ViewModels.Shop;
 using SecondHandMarketplace.Web.Services.AuditLogs;
+using SecondHandMarketplace.Web.Services.ShopBan;
 
 namespace SecondHandMarketplace.Web.Services.Shops;
 
-public sealed class ShopService(AppDbContext db, IAuditLogService auditLog, IDistributedCache? distributedCache = null) : IShopService
+public sealed class ShopService(
+    AppDbContext db,
+    IAuditLogService auditLog,
+    IDistributedCache? distributedCache = null,
+    IShopBanOrderService? shopBanOrderService = null) : IShopService
 {
     public Task<CuaHang?> GetByOwnerAsync(int userId, CancellationToken cancellationToken = default) =>
         db.CuaHangs.AsNoTracking().SingleOrDefaultAsync(x => x.MaNguoiDung == userId, cancellationToken);
@@ -204,6 +209,8 @@ public sealed class ShopService(AppDbContext db, IAuditLogService auditLog, IDis
         shop.ThoiGianKhoa = DateTime.UtcNow;
         shop.NgayCapNhat = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
+        if (shopBanOrderService is not null)
+            await shopBanOrderService.HandleOrdersOnShopBannedAsync(shopId, actorId, reason, cancellationToken);
         await auditLog.LogAsync(actorId, "LOCK_SHOP", "CuaHang", shopId, "SUCCESS", reason);
         await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, cancellationToken);
         return (true, null);
