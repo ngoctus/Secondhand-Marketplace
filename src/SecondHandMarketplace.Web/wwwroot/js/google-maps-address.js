@@ -25,6 +25,8 @@
 
     let activeModalInput = null;
     let selectedAddressText = '';
+    let selectedMaTinh = null;
+    let selectedMaXa = null;
     let modalEl = null;
 
     // Google Maps state
@@ -74,6 +76,35 @@
         input.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
+    function applyAreaToForm(input, maTinh, maXa) {
+        if (!input || !maTinh) return;
+        const container = input.closest('fieldset, form, .card-body') || document;
+        const box = container.querySelector('[data-khuvuc]');
+        if (!box) return;
+        const tinh = document.querySelector(box.dataset.tinh);
+        const xa = document.querySelector(box.dataset.xa);
+        const url = box.dataset.url;
+        if (!tinh || !xa) return;
+
+        const tinhVal = String(maTinh);
+        const xaVal = maXa ? String(maXa) : '';
+        if (tinh.value !== tinhVal) {
+            tinh.value = tinhVal;
+            tinh.dispatchEvent(new Event('change', { bubbles: true }));
+            if (xaVal && url) {
+                setTimeout(() => {
+                    if (Array.from(xa.options).some(o => o.value === xaVal)) {
+                        xa.value = xaVal;
+                        xa.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }, 650);
+            }
+        } else if (xaVal && Array.from(xa.options).some(o => o.value === xaVal)) {
+            xa.value = xaVal;
+            xa.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+
     function getContextRegionText(input) {
         const container = input.closest('fieldset, form, .card-body') || document;
         const selects = Array.from(container.querySelectorAll('select'));
@@ -121,13 +152,37 @@
     }
 
     function locateCurrentAddress(input, btn, useGoogle) {
-        if (!navigator.geolocation) {
-            alert(T.gpsDenied);
-            return;
-        }
         const origHtml = btn.innerHTML;
+        const resetBtn = () => {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        };
+
+        const fallbackByIp = async () => {
+            try {
+                const resp = await fetch('/KhuVuc/LocateByIp', { headers: { 'Accept': 'application/json' } });
+                if (resp.ok) {
+                    const data = await resp.json();
+                    if (data && data.ok) {
+                        if (data.maTinh) applyAreaToForm(input, data.maTinh, data.maXa);
+                        const hint = [data.city, data.region].filter(Boolean).join(', ');
+                        if (hint && !input.value.trim()) setInputAddress(input, hint);
+                        resetBtn();
+                        return;
+                    }
+                }
+            } catch { }
+            resetBtn();
+            alert(T.gpsDenied);
+        };
+
         btn.disabled = true;
         btn.innerHTML = `<i class="bi bi-hourglass-split"></i> <span>${T.locating}</span>`;
+
+        if (!navigator.geolocation) {
+            fallbackByIp();
+            return;
+        }
 
         navigator.geolocation.getCurrentPosition(
             async (pos) => {
@@ -139,31 +194,29 @@
                             if (status === 'OK' && results && results[0]) {
                                 setInputAddress(input, extractStreetFromGooglePlace(results[0]));
                             }
-                            btn.disabled = false;
-                            btn.innerHTML = origHtml;
+                            resetBtn();
                         });
                         return;
                     }
-                    const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&accept-language=vi`);
+                    const resp = await fetch(`/KhuVuc/ReverseGeocode?lat=${encodeURIComponent(latitude)}&lng=${encodeURIComponent(longitude)}`, {
+                        headers: { 'Accept': 'application/json' }
+                    });
                     if (resp.ok) {
                         const data = await resp.json();
-                        setInputAddress(input, extractStreetFromOsm(data));
+                        if (data && data.ok) {
+                            if (data.street) setInputAddress(input, data.street);
+                            if (data.maTinh) applyAreaToForm(input, data.maTinh, data.maXa);
+                            resetBtn();
+                            return;
+                        }
                     }
-                } catch {
-                    // Best-effort
-                } finally {
-                    if (!useGoogle || !window.google?.maps) {
-                        btn.disabled = false;
-                        btn.innerHTML = origHtml;
-                    }
-                }
+                } catch { }
+                await fallbackByIp();
             },
             () => {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
-                alert(T.gpsDenied);
+                fallbackByIp();
             },
-            { enableHighAccuracy: true, timeout: 10000 }
+            { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
         );
     }
 
@@ -202,6 +255,7 @@
         modalEl.querySelector('#rmGmapsConfirmBtn').addEventListener('click', () => {
             if (activeModalInput && selectedAddressText) {
                 setInputAddress(activeModalInput, selectedAddressText);
+                if (selectedMaTinh) applyAreaToForm(activeModalInput, selectedMaTinh, selectedMaXa);
             }
             modalEl.hidden = true;
         });
@@ -309,12 +363,18 @@
         const pickedEl = modalEl?.querySelector('#rmGmapsPickedText');
         if (pickedEl) pickedEl.textContent = T.locating;
         try {
-            const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=vi`);
+            const resp = await fetch(`/KhuVuc/ReverseGeocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`, {
+                headers: { 'Accept': 'application/json' }
+            });
             if (resp.ok) {
                 const data = await resp.json();
-                selectedAddressText = extractStreetFromOsm(data);
-                if (pickedEl) pickedEl.textContent = data.display_name || selectedAddressText || T.noResult;
-                return;
+                if (data && data.ok) {
+                    selectedAddressText = data.street || data.displayName || '';
+                    selectedMaTinh = data.maTinh || null;
+                    selectedMaXa = data.maXa || null;
+                    if (pickedEl) pickedEl.textContent = data.displayName || selectedAddressText || T.noResult;
+                    return;
+                }
             }
         } catch { }
         if (pickedEl) pickedEl.textContent = T.noResult;
@@ -324,20 +384,22 @@
         const pickedEl = modalEl?.querySelector('#rmGmapsPickedText');
         if (pickedEl) pickedEl.textContent = T.locating;
         try {
-            const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=vn&limit=1&accept-language=vi&q=${encodeURIComponent(queryText)}`;
-            const resp = await fetch(url);
+            const url = `/KhuVuc/SearchAddress?q=${encodeURIComponent(queryText)}`;
+            const resp = await fetch(url, { headers: { 'Accept': 'application/json' } });
             if (resp.ok) {
                 const arr = await resp.json();
                 if (Array.isArray(arr) && arr.length > 0) {
                     const hit = arr[0];
                     const lat = parseFloat(hit.lat);
-                    const lng = parseFloat(hit.lon);
+                    const lng = parseFloat(hit.lng);
                     if (leafletMap && leafletMarker) {
                         leafletMap.setView([lat, lng], 16);
                         leafletMarker.setLatLng([lat, lng]);
                     }
-                    selectedAddressText = extractStreetFromOsm(hit);
-                    if (pickedEl) pickedEl.textContent = hit.display_name || selectedAddressText;
+                    selectedAddressText = hit.street || hit.displayName || '';
+                    selectedMaTinh = hit.maTinh || null;
+                    selectedMaXa = hit.maXa || null;
+                    if (pickedEl) pickedEl.textContent = hit.displayName || selectedAddressText;
                     return;
                 }
             }
@@ -415,8 +477,8 @@
                     const region = getContextRegionText(input);
                     const fullQ = region ? `${q}, ${region}, Vietnam` : `${q}, Vietnam`;
                     try {
-                        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=vn&limit=5&accept-language=vi&q=${encodeURIComponent(fullQ)}`;
-                        const resp = await fetch(url, { signal: ctrl.signal });
+                        const url = `/KhuVuc/SearchAddress?q=${encodeURIComponent(fullQ)}`;
+                        const resp = await fetch(url, { signal: ctrl.signal, headers: { 'Accept': 'application/json' } });
                         if (!resp.ok) return;
                         const data = await resp.json();
                         list.innerHTML = '';
@@ -425,14 +487,15 @@
                             return;
                         }
                         data.forEach(item => {
-                            const street = extractStreetFromOsm(item);
+                            const street = item.street || '';
                             const btn = document.createElement('button');
                             btn.type = 'button';
                             btn.className = 'rm-gmaps-suggest-item';
-                            btn.innerHTML = `<i class="bi bi-geo-alt text-primary"></i><span><strong>${street || item.name || q}</strong><small>${item.display_name}</small></span>`;
+                            btn.innerHTML = `<i class="bi bi-geo-alt text-primary"></i><span><strong>${street || item.name || q}</strong><small>${item.displayName || ''}</small></span>`;
                             btn.addEventListener('mousedown', (e) => {
                                 e.preventDefault();
-                                setInputAddress(input, street || item.display_name);
+                                setInputAddress(input, street || item.displayName);
+                                if (item.maTinh) applyAreaToForm(input, item.maTinh, item.maXa);
                                 list.hidden = true;
                             });
                             list.appendChild(btn);

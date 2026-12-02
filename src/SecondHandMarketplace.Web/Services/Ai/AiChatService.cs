@@ -1107,10 +1107,13 @@ public sealed class AiChatService : IAiChatService
 
     private IReadOnlyList<string> GetCandidateGeminiModels(string primaryModel)
     {
-        var list = new List<string>(2) { primaryModel };
-        const string stableFallback = "gemini-3.5-flash-lite";
-        if (!string.Equals(primaryModel, stableFallback, StringComparison.OrdinalIgnoreCase))
-            list.Add(stableFallback);
+        var list = new List<string>(5) { primaryModel };
+        var fallbacks = new[] { "gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash" };
+        foreach (var candidate in fallbacks)
+        {
+            if (!list.Any(m => string.Equals(m, candidate, StringComparison.OrdinalIgnoreCase)))
+                list.Add(candidate);
+        }
         return list;
     }
 

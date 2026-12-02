@@ -140,21 +140,21 @@ public static class MeetupRules
 
     public static string TenPhanLoaiKhoangCach(string s) => s switch
     {
-        DistanceDirectMeetup => HienThi.Chon("Direct Meet-up (0–15 km • Điểm hẹn công cộng gần)", "Direct Meet-up (0–15 km • Nearby Public Spot)"),
-        DistanceFlexibleMeetup => HienThi.Chon("Flexible Meet-up (15–50 km • Linh hoạt 2 chiều)", "Flexible Meet-up (15–50 km • Flexible Point)"),
-        DistanceSecureDelivery => HienThi.Chon("Khác tỉnh (> 50 km • Khuyên dùng Giao hàng an toàn)", "Cross-province (> 50 km • Secure Delivery Recommended)"),
+        DistanceDirectMeetup => HienThi.Chon("Gặp gần nhau (0–15 km • Điểm công cộng)", "Nearby Meetup (0–15 km • Public Spot)"),
+        DistanceFlexibleMeetup => HienThi.Chon("Hẹn điểm trung gian (15–50 km • Linh hoạt)", "Flexible Midpoint (15–50 km)"),
+        DistanceSecureDelivery => HienThi.Chon("Khoảng cách xa (> 50 km • Khuyên dùng Giao hàng)", "Long Distance (> 50 km • Delivery Advised)"),
         _ => s
     };
 
     public static string TenTrangThaiEscrow(string s) => s switch
     {
-        EscrowUnpaid => HienThi.Chon("Chưa thanh toán Escrow", "Unpaid (No Escrow)"),
-        EscrowHeld => HienThi.Chon("Đang giữ tiền trung gian (Escrow)", "Payment Held in Escrow"),
-        EscrowReleasePending => HienThi.Chon("Đủ điều kiện • Chờ giải ngân cho Shop", "Ready • Release Pending"),
-        EscrowReleased => HienThi.Chon("Đã giải ngân cho Shop", "Funds Released to Shop"),
-        EscrowRefundPending => HienThi.Chon("Chờ hoàn tiền cho Người mua", "Refund Pending"),
-        EscrowRefunded => HienThi.Chon("Đã hoàn tiền cho Người mua", "Refunded to Buyer"),
-        EscrowDisputed => HienThi.Chon("Tạm giữ do tranh chấp", "Frozen (Disputed)"),
+        EscrowUnpaid => HienThi.Chon("Thanh toán trực tiếp khi gặp (Chưa giữ tiền qua Sàn)", "Pay at Meetup (Not Pre-held)"),
+        EscrowHeld => HienThi.Chon("Tiền đang được Sàn giữ hộ an toàn", "Payment Safely Held by Platform"),
+        EscrowReleasePending => HienThi.Chon("Đã xong • Chờ chuyển tiền cho Người bán", "Completed • Payout Pending"),
+        EscrowReleased => HienThi.Chon("Đã hoàn tất thanh toán cho Người bán", "Payment Completed to Seller"),
+        EscrowRefundPending => HienThi.Chon("Đang xử lý hoàn tiền lại cho Người mua", "Refund in Progress for Buyer"),
+        EscrowRefunded => HienThi.Chon("Đã hoàn tiền về cho Người mua", "Refunded to Buyer"),
+        EscrowDisputed => HienThi.Chon("Đang tạm giữ để xử lý khiếu nại", "On Hold for Dispute Review"),
         _ => s
     };
 
