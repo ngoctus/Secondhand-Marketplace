@@ -114,7 +114,7 @@ public sealed class PaymentGatewayService(
             {
                 MaDonHang = order.MaDonHang,
                 MaGiaoDich = txnRef,
-                PhuongThucThanhToan = provider.ProviderCode,
+                PhuongThucThanhToan = "ONLINE",
                 SoTien = amount,
                 TrangThaiThanhToan = "PENDING",
                 NgayTao = now
@@ -123,7 +123,7 @@ public sealed class PaymentGatewayService(
         else
         {
             pendingPayment.MaGiaoDich = txnRef;
-            pendingPayment.PhuongThucThanhToan = provider.ProviderCode;
+            pendingPayment.PhuongThucThanhToan = "ONLINE";
             pendingPayment.SoTien = amount;
         }
 
@@ -451,7 +451,7 @@ public sealed class PaymentGatewayService(
             paymentRow = new ThanhToan
             {
                 MaDonHang = order.MaDonHang,
-                PhuongThucThanhToan = tx.NhaCungCap,
+                PhuongThucThanhToan = "ONLINE",
                 SoTien = tx.SoTien,
                 NgayTao = now
             };

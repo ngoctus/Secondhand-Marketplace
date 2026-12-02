@@ -52,7 +52,7 @@ public sealed class PaymentsController(
         if (!result.Success || result.Transaction is null)
         {
             TempData["Loi"] = result.Error ?? "Không thể khởi tạo phiên thanh toán.";
-            return RedirectToAction("Details", "Orders", new { area = "User", id = order.MaDonHang });
+            return RedirectToAction("ChiTiet", "Orders", new { area = "User", id = order.MaDonHang });
         }
 
         ViewBag.Order = order;
@@ -146,11 +146,28 @@ public sealed class PaymentsController(
             .OrderByDescending(g => g.NgayTao)
             .FirstOrDefaultAsync(ct);
 
-        // Nếu webhook chưa kịp về lúc redirect, gọi QueryDR đối soát server-to-server ngay
+        // Trên localhost / VNPay Sandbox, IPN không gọi ngược vào localhost được:
+        // nếu ReturnURL có đủ chữ ký HMAC-SHA512 (vnp_SecureHash) hợp lệ từ VNPay Sandbox thì chốt ngay qua ProcessWebhookAsync.
         if (latestTx is not null && string.Equals(latestTx.TrangThai, "INITIATED", StringComparison.Ordinal))
         {
-            var clientIp = HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "127.0.0.1";
-            await paymentGatewayService.SyncTransactionStatusAsync(latestTx.MaGiaoDichNH, clientIp, ct);
+            var isVnPaySandboxReturn = Request.Query.ContainsKey("vnp_SecureHash")
+                && options.Value.VnPay.BaseUrl.Contains("sandbox", StringComparison.OrdinalIgnoreCase);
+
+            if (isVnPaySandboxReturn)
+            {
+                var queryDict = Request.Query.ToDictionary(
+                    k => k.Key,
+                    v => v.Value.ToString(),
+                    StringComparer.Ordinal);
+                await paymentGatewayService.ProcessWebhookAsync("VNPAY", queryDict, null, null, ct);
+            }
+            else
+            {
+                // Nếu webhook chưa kịp về lúc redirect, gọi QueryDR đối soát server-to-server ngay
+                var clientIp = HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "127.0.0.1";
+                await paymentGatewayService.SyncTransactionStatusAsync(latestTx.MaGiaoDichNH, clientIp, ct);
+            }
+
             await db.Entry(order).ReloadAsync(ct);
             await db.Entry(latestTx).ReloadAsync(ct);
         }

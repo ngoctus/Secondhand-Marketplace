@@ -94,8 +94,17 @@ public class OrdersController : UserBaseController
     {
         var userId = User.LayNguoiDungId()!.Value;
 
-        // Xử lý địa chỉ: Nếu khách hàng chọn qua 2 dropdown API (Tỉnh/Thành & Phường/Xã)
-        if (model.MaTinhThanh.HasValue && model.MaPhuongXa.HasValue)
+        var laGiaoHang = !string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase);
+
+        // Xử lý địa chỉ: Bắt buộc chọn Tỉnh/Thành phố & Phường/Xã khi Giao hàng tận nơi
+        if (laGiaoHang && (!model.MaTinhThanh.HasValue || !model.MaPhuongXa.HasValue))
+        {
+            if (!model.MaTinhThanh.HasValue)
+                ModelState.AddModelError(nameof(model.MaTinhThanh), "Vui lòng chọn Tỉnh/Thành phố nhận hàng.");
+            if (!model.MaPhuongXa.HasValue)
+                ModelState.AddModelError(nameof(model.MaPhuongXa), "Vui lòng chọn Phường/Xã nhận hàng.");
+        }
+        else if (model.MaTinhThanh.HasValue && model.MaPhuongXa.HasValue)
         {
             var hopLe = await _khuVucService.PhuongXaThuocTinhAsync(model.MaTinhThanh.Value, model.MaPhuongXa.Value);
             if (!hopLe)
@@ -167,6 +176,22 @@ public class OrdersController : UserBaseController
 
         if (result.ThanhCong)
         {
+            var isOnlinePayment = string.Equals(model.PhuongThucThanhToan, "BANK_TRANSFER", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(model.PhuongThucThanhToan, "ONLINE", StringComparison.OrdinalIgnoreCase);
+
+            if (isOnlinePayment)
+            {
+                var createdOrders = await _orderService.LayDanhSachDonTheoMaAsync(userId, result.DanhSachMaDon);
+                if (createdOrders.Count == 1)
+                {
+                    TempData["ThongBao"] = "Đơn hàng đã được khởi tạo và giữ chỗ trong 15 phút. Vui lòng hoàn tất thanh toán để xác nhận đơn.";
+                    return RedirectToAction("Checkout", "Payments", new { area = "User", orderId = createdOrders[0].MaDonHang });
+                }
+
+                TempData["ThongBao"] = "Các đơn hàng đã được tạo ở trạng thái Chờ thanh toán. Vui lòng hoàn tất thanh toán trong vòng 15 phút.";
+                return RedirectToAction(nameof(XacNhan), new { maDon = string.Join(",", result.DanhSachMaDon) });
+            }
+
             this.ThongBaoThanhCong(result.ThongBao ?? "Đặt hàng thành công!");
             return RedirectToAction(nameof(XacNhan), new { maDon = string.Join(",", result.DanhSachMaDon) });
         }
