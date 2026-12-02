@@ -281,7 +281,7 @@
                     </div>
                     <div class="text-muted small" style="font-size: 11px;">@HienThi.Chon($"Số lượng: {sp.SoLuong} × {sp.Gia:N0} ₫", $"Qty: {sp.SoLuong} × {sp.Gia:N0} ₫")</div>
                 </div>
-                <div class="fw-bold text-success text-nowrap">@sp.ThanhTien.ToString("N0") ₫</div>
+                <div class="fw-bold text-success text-nowrap">@HienThi.Tien(sp.ThanhTien)</div>
             </div>
         }
 
@@ -290,7 +290,7 @@
             <div class="col-md-5">
                 <div class="d-flex justify-content-between mb-1 small">
                     <span class="text-muted">@L["OrderDetail_ItemsSubtotal"]</span>
-                    <strong class="text-dark">@Model.TienHang.ToString("N0") ₫</strong>
+                    <strong class="text-dark">@HienThi.Tien(Model.TienHang)</strong>
                 </div>
                 <div class="d-flex justify-content-between mb-1 small">
                     <span class="text-muted">@L["OrderDetail_ShippingFeeLabel"]</span>
@@ -298,7 +298,7 @@
                 </div>
                 <div class="d-flex justify-content-between align-items-baseline pt-2 border-top">
                     <span class="fw-bold text-dark">@L["OrderDetail_TotalAmount"]</span>
-                    <span class="h5 fw-bold text-success mb-0">@Model.TongTien.ToString("N0") ₫</span>
+                    <span class="h5 fw-bold text-success mb-0">@HienThi.Tien(Model.TongTien)</span>
                 </div>
             </div>
         </div>

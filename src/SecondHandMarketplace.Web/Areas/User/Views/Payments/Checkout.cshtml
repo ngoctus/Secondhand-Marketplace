@@ -69,7 +69,13 @@
     <div class="rm-pay-card">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <h2 class="h6 fw-bold mb-0">2. Thực hiện thanh toán</h2>
-            <div class="fs-4 fw-bold text-primary">@Model.SoTien.ToString("N0")₫</div>
+            <div class="fs-4 fw-bold text-primary">
+                @HienThi.Tien(Model.SoTien)
+                @if (HienThi.LaTiengAnh)
+                {
+                    <span class="small text-muted fw-normal">(@HienThi.TienVnd(Model.SoTien))</span>
+                }
+            </div>
         </div>
 
         @if (!string.IsNullOrWhiteSpace(Model.PayUrl))

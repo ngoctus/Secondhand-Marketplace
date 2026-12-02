@@ -269,7 +269,7 @@
                                     <div class="badge bg-white text-secondary border mt-1" style="font-size: 10px;">@HienThi.Chon($"Số lượng: {Model.SanPhamMuaNgay.SoLuong}", $"Qty: {Model.SanPhamMuaNgay.SoLuong}")</div>
                                 </div>
                                 <div class="fw-bold text-success text-nowrap small">
-                                    @Model.SanPhamMuaNgay.ThanhTien.ToString("N0") ₫
+                                    @HienThi.Tien(Model.SanPhamMuaNgay.ThanhTien)
                                 </div>
                             </div>
                         }
@@ -295,7 +295,7 @@
                                                 <div class="badge bg-white text-secondary border mt-1" style="font-size: 10px;">@HienThi.Chon($"Số lượng: {it.SoLuong}", $"Qty: {it.SoLuong}")</div>
                                             </div>
                                             <div class="fw-bold text-success text-nowrap small">
-                                                @it.ThanhTien.ToString("N0") ₫
+                                                @HienThi.Tien(it.ThanhTien)
                                             </div>
                                         </div>
                                     }
@@ -308,7 +308,7 @@
                     <div class="border-top pt-3 mb-4">
                         <div class="d-flex justify-content-between mb-2 small">
                             <span class="text-muted">@L["Checkout_GoodsAmount"]</span>
-                            <span class="fw-semibold text-dark">@Model.TienHang.ToString("N0") ₫</span>
+                            <span class="fw-semibold text-dark">@HienThi.Tien(Model.TienHang)</span>
                         </div>
                         <div class="d-flex justify-content-between mb-2 small">
                             <span class="text-muted">@L["Checkout_ShippingFee"]</span>
@@ -319,7 +319,7 @@
                         <div class="d-flex justify-content-between align-items-baseline pt-2 border-top">
                             <span class="fw-bold text-dark fs-6">@L["Checkout_TotalPayment"]</span>
                             <span class="h4 fw-bold text-success mb-0" id="tongThanhToanTxt">
-                                @Model.TongThanhToan.ToString("N0") ₫
+                                @HienThi.Tien(Model.TongThanhToan)
                             </span>
                         </div>
                     </div>
