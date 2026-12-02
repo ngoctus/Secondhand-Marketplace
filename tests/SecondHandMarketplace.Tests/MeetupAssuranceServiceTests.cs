@@ -124,5 +124,60 @@ public class MeetupAssuranceServiceTests
         Assert.Equal(1, updatedSp.SoLuong);
         Assert.Equal("ACTIVE", updatedSp.TrangThai);
     }
+
+    [Fact]
+    public async Task SmartSuggestions_AndMutualAgreement_AndQualityRejection_WorksEndToEnd()
+    {
+        using var db = NewDb(nameof(SmartSuggestions_AndMutualAgreement_AndQualityRejection_WorksEndToEnd));
+        var (_, _, _, sp, order) = SeedOrder(db, tongTien: 900_000m, orderStatus: "PENDING");
+        order.TrangThaiThanhToan = "PAID";
+        await db.SaveChangesAsync();
+
+        var svc = new MeetupAssuranceService(db);
+
+        // 1. Nhập khung giờ rảnh của Buyer (14:00-18:00) & Seller (15:00-19:00) -> giao nhau 15:00-18:00
+        var (prefOk1, _) = await svc.SavePreferencesAndGenerateSuggestionsAsync(order.MaDonHang, 10, "TP. Thủ Đức", "14:00-18:00", 6, MeetupRules.TransportMotorbike);
+        var (prefOk2, _) = await svc.SavePreferencesAndGenerateSuggestionsAsync(order.MaDonHang, 20, "Quận 9", "15:00-19:00", 5, MeetupRules.TransportCar);
+        Assert.True(prefOk1);
+        Assert.True(prefOk2);
+
+        var vm = await svc.GetForUserAsync(order.MaDonHang, 10);
+        Assert.NotNull(vm);
+        Assert.Equal(5, vm!.DeXuats.Count);
+        Assert.All(vm.DeXuats, d => Assert.Equal("15:00-18:00", d.KhungGioDeXuat));
+        Assert.Equal(MeetupRules.EscrowHeld, vm.TrangThaiEscrow);
+
+        // 2. Buyer chọn phương án #1 -> vẫn chờ Seller đồng ý
+        var chosenId = vm.DeXuats[0].Id;
+        await svc.SelectSuggestionAsync(order.MaDonHang, 10, chosenId);
+        var afterBuyer = await db.DonHangGapTrucTieps.SingleAsync(x => x.MaDonHang == order.MaDonHang);
+        Assert.True(afterBuyer.NguoiMuaDongYLich);
+        Assert.False(afterBuyer.NguoiBanDongYLich);
+        Assert.Equal(MeetupRules.StatusWaitingSchedule, afterBuyer.TrangThaiHen);
+
+        // 3. Seller đồng ý cùng phương án -> Chốt lịch DA_CHOT_LICH
+        await svc.SelectSuggestionAsync(order.MaDonHang, 20, chosenId);
+        var afterSeller = await db.DonHangGapTrucTieps.SingleAsync(x => x.MaDonHang == order.MaDonHang);
+        Assert.True(afterSeller.NguoiBanDongYLich);
+        Assert.Equal(MeetupRules.StatusScheduled, afterSeller.TrangThaiHen);
+
+        // 4. Kiểm tra hàng & Từ chối chất lượng -> Hủy đơn + Hoàn tiền Escrow + Hoàn tồn kho
+        order.TrangThai = "SHIPPING";
+        await db.SaveChangesAsync();
+        await svc.StartInspectionAsync(order.MaDonHang, 10);
+        var (rejOk, rejErr) = await svc.RejectQualityAtMeetupAsync(order.MaDonHang, 10, "Màn hình bị sọc nặng không giống mô tả.", "/uploads/meetups/proof.jpg");
+        Assert.True(rejOk, rejErr);
+
+        var finalOrder = await db.DonHangs.SingleAsync(x => x.MaDonHang == order.MaDonHang);
+        var finalGtt = await db.DonHangGapTrucTieps.SingleAsync(x => x.MaDonHang == order.MaDonHang);
+        var finalSp = await db.SanPhams.SingleAsync(x => x.MaSanPham == sp.MaSanPham);
+
+        Assert.Equal("CANCELLED", finalOrder.TrangThai);
+        Assert.Equal("REFUND_DUE", finalOrder.TrangThaiThanhToan);
+        Assert.Equal(MeetupRules.StatusQualityRejected, finalGtt.TrangThaiHen);
+        Assert.Equal(MeetupRules.EscrowRefundPending, finalGtt.TrangThaiEscrow);
+        Assert.Equal(1, finalSp.SoLuong);
+    }
 }
+
 

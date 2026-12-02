@@ -6,5 +6,5 @@ namespace SecondHandMarketplace.Web.Data;
 public partial class AppDbContext
 {
     public DbSet<DonHangGapTrucTiep> DonHangGapTrucTieps => Set<DonHangGapTrucTiep>();
+    public DbSet<DonHangGapTrucTiepDeXuat> DonHangGapTrucTiepDeXuats => Set<DonHangGapTrucTiepDeXuat>();
 }
-

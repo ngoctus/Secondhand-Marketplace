@@ -202,8 +202,9 @@
                             var cocDeXuat = SecondHandMarketplace.Web.Services.Meetup.MeetupRules.TinhTienCocDeXuat(Model.TienHang);
                         }
                         <ul class="small text-secondary mb-0 ps-3">
-                            <li>@HienThi.Chon("Hệ thống cấp mã PIN 6 số riêng cho Người mua & Người bán để xác nhận 2 chiều tại chỗ.", "Both parties receive unique 6-digit PINs for 2-way verification at handover.")</li>
-                            <li>@HienThi.Chon("Có nút điểm danh 'Tôi đã đến điểm hẹn' làm bằng chứng chống bùng kèo (No-Show).", "Includes 'I Have Arrived' check-in as anti-no-show evidence.")</li>
+                            <li>@HienThi.Chon("Phân loại thông minh theo khoảng cách: Direct Meet-up (0–15 km), Flexible Meet-up (15–50 km), hoặc gợi ý Giao hàng an toàn (> 50 km).", "Smart distance tiers: Direct Meet-up (0–15 km), Flexible Meet-up (15–50 km), or Secure Delivery (> 50 km).")</li>
+                            <li>@HienThi.Chon("Tự động gợi ý tối đa 5 địa điểm công cộng theo khung giờ rảnh của 2 bên (chỉ chốt khi cả 2 cùng đồng ý).", "Auto-suggests up to 5 public meetup spots matching both schedules (confirmed only when both agree).")</li>
+                            <li>@HienThi.Chon("Kiểm tra hàng tại chỗ (15 phút), lưu biên bản + ảnh bàn giao, mã PIN 6 số 2 chiều và thanh toán trung gian Escrow.", "15-min on-site inspection, handover record + photo, 2-way 6-digit PINs, and Escrow holding protection.")</li>
                             <li>
                                 @if (cocDeXuat > 0)
                                 {

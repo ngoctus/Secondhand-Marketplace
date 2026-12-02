@@ -12,7 +12,8 @@ public sealed class PublicObjectStorageMiddleware(RequestDelegate next)
 
         var path = context.Request.Path.Value ?? string.Empty;
         if (!(path.StartsWith("/uploads/products/", StringComparison.OrdinalIgnoreCase)
-              || path.StartsWith("/uploads/banners/", StringComparison.OrdinalIgnoreCase)))
+              || path.StartsWith("/uploads/banners/", StringComparison.OrdinalIgnoreCase)
+              || path.StartsWith("/uploads/meetups/", StringComparison.OrdinalIgnoreCase)))
         {
             await next(context);
             return;

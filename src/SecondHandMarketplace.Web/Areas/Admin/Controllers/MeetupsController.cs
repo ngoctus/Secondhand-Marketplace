@@ -14,16 +14,15 @@ public sealed class MeetupsController(IMeetupAssuranceService meetupService) : A
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Resolve(int maDonHang, string trangThaiCoc, string? ghiChuAdmin, CancellationToken ct)
+    public async Task<IActionResult> Resolve(int maDonHang, string trangThaiCoc, string? trangThaiEscrow, string? ghiChuAdmin, CancellationToken ct)
     {
         var adminId = User.LayNguoiDungId();
         if (adminId is null) return Challenge();
 
-        var (ok, err) = await meetupService.AdminResolveAsync(maDonHang, adminId.Value, trangThaiCoc, ghiChuAdmin, ct);
-        if (ok) this.ThongBaoThanhCong(HienThi.Chon("Đã cập nhật phân xử cọc / ghi chú hẹn gặp.", "Meetup deposit resolution updated."));
+        var (ok, err) = await meetupService.AdminResolveAsync(maDonHang, adminId.Value, trangThaiCoc, trangThaiEscrow, ghiChuAdmin, ct);
+        if (ok) this.ThongBaoThanhCong(HienThi.Chon("Đã cập nhật phân xử cọc / Escrow hẹn gặp.", "Meetup deposit & escrow resolution updated."));
         else this.ThongBaoLoi(err ?? HienThi.Chon("Không thể cập nhật.", "Update failed."));
 
         return RedirectToAction(nameof(Index));
     }
 }
-

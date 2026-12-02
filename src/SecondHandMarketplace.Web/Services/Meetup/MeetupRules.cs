@@ -4,7 +4,7 @@ using SecondHandMarketplace.Web.Common;
 namespace SecondHandMarketplace.Web.Services.Meetup;
 
 /// <summary>
-/// Quy tắc thuần và nhãn hiển thị cho cơ chế đảm bảo hình thức Gặp mặt trực tiếp (GAP_TRUC_TIEP).
+/// Quy tắc thuần cho Smart Meet-up &amp; Escrow (giao dịch trực tiếp có bảo vệ).
 /// </summary>
 public static class MeetupRules
 {
@@ -12,12 +12,16 @@ public static class MeetupRules
     public const decimal CocToiThieu = 50_000m;
     public const decimal CocToiDa = 500_000m;
     public const int PhutAnHanNoShow = 30;
+    public const int DefaultInspectionMinutes = 15;
+    public const int MaxSuggestions = 5;
 
     // TrangThaiHen
     public const string StatusWaitingSchedule = "CHO_XAC_NHAN";
     public const string StatusScheduled = "DA_CHOT_LICH";
     public const string StatusArriving = "DANG_DEN_DIEM_HEN";
+    public const string StatusInspecting = "DANG_KIEM_TRA";
     public const string StatusCompleted = "DA_GAP_XAC_NHAN";
+    public const string StatusQualityRejected = "TU_CHOI_CHAT_LUONG";
     public const string StatusBuyerNoShow = "NO_SHOW_MUA";
     public const string StatusSellerNoShow = "NO_SHOW_BAN";
     public const string StatusExpired = "QUA_HAN";
@@ -30,6 +34,26 @@ public static class MeetupRules
     public const string DepositRefunded = "HOAN_COC";
     public const string DepositForfeitBuyer = "TICH_THU_COC_MUA";
     public const string DepositForfeitSeller = "TICH_THU_COC_BAN";
+
+    // PhanLoaiKhoangCach (Smart Transaction Protection)
+    public const string DistanceDirectMeetup = "DIRECT_MEETUP";       // 0–15 km
+    public const string DistanceFlexibleMeetup = "FLEXIBLE_MEETUP";   // 15–50 km
+    public const string DistanceSecureDelivery = "SECURE_DELIVERY";   // > 50 km
+
+    // TrangThaiEscrow
+    public const string EscrowUnpaid = "CHUA_THANH_TOAN";
+    public const string EscrowHeld = "DANG_GIU_ESCROW";
+    public const string EscrowReleasePending = "CHO_GIAI_NGAN";
+    public const string EscrowReleased = "DA_GIAI_NGAN";
+    public const string EscrowRefundPending = "CHO_HOAN_TIEN";
+    public const string EscrowRefunded = "DA_HOAN_TIEN";
+    public const string EscrowDisputed = "TAM_GIU_TRANH_CHAP";
+
+    // Phương tiện
+    public const string TransportMotorbike = "XE_MAY";
+    public const string TransportCar = "O_TO";
+    public const string TransportWalk = "DI_BO";
+    public const string TransportBus = "XE_BUYT";
 
     public static readonly IReadOnlyList<string> SafePlaceSuggestionsVi =
     [
@@ -50,11 +74,6 @@ public static class MeetupRules
     public static IReadOnlyList<string> GetSafePlaceSuggestions() =>
         HienThi.LaTiengAnh ? SafePlaceSuggestionsEn : SafePlaceSuggestionsVi;
 
-    /// <summary>
-    /// Tính tiền cọc giữ chỗ khuyến nghị/bảo đảm theo tổng tiền đơn hàng:
-    /// - Dưới 500.000đ: 0đ (không yêu cầu cọc, chỉ dùng Check-in + mã PIN 2 chiều).
-    /// - Từ 500.000đ trở lên: 10% giá trị đơn (tối thiểu 50.000đ, tối đa 500.000đ, làm tròn nghìn).
-    /// </summary>
     public static decimal TinhTienCocDeXuat(decimal tongTienDonHang)
     {
         if (tongTienDonHang < NguongBatBuocCoc) return 0m;
@@ -62,19 +81,99 @@ public static class MeetupRules
         return Math.Clamp(raw, CocToiThieu, CocToiDa);
     }
 
-    /// <summary>Sinh mã PIN 6 chữ số ngẫu nhiên an toàn cho xác nhận 2 chiều tại điểm hẹn.</summary>
     public static string TaoMaPin6So() =>
         RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
 
     public static bool DaKetThuc(string trangThaiHen) =>
-        trangThaiHen is StatusCompleted or StatusBuyerNoShow or StatusSellerNoShow or StatusExpired or StatusCancelled;
+        trangThaiHen is StatusCompleted or StatusQualityRejected or StatusBuyerNoShow or StatusSellerNoShow or StatusExpired or StatusCancelled;
+
+    /// <summary>Phân loại phương thức theo khoảng cách dựa trên Tỉnh/Thành &amp; Phường/Xã hoặc khu vực gần đúng.</summary>
+    public static string PhanLoaiKhoangCach(string? khuVucMua, int? tinhMua, int? xaMua, int? tinhBan, int? xaBan)
+    {
+        if (tinhMua.HasValue && tinhBan.HasValue)
+        {
+            if (tinhMua.Value != tinhBan.Value)
+                return DistanceSecureDelivery;
+            if (xaMua.HasValue && xaBan.HasValue && xaMua.Value == xaBan.Value)
+                return DistanceDirectMeetup;
+            return DistanceFlexibleMeetup;
+        }
+        return string.IsNullOrWhiteSpace(khuVucMua) ? DistanceDirectMeetup : DistanceFlexibleMeetup;
+    }
+
+    /// <summary>Tìm khung giờ giao nhau dạng HH:mm-HH:mm giữa Buyer và Seller.</summary>
+    public static string TimKhungGioGiaoNhau(string? slotMua, string? slotBan)
+    {
+        if (TryParseSlot(slotMua, out var s1, out var e1) && TryParseSlot(slotBan, out var s2, out var e2))
+        {
+            var start = s1 > s2 ? s1 : s2;
+            var end = e1 < e2 ? e1 : e2;
+            if (end > start)
+                return $"{start:hh\\:mm}-{end:hh\\:mm}";
+        }
+        if (!string.IsNullOrWhiteSpace(slotMua)) return slotMua.Trim();
+        if (!string.IsNullOrWhiteSpace(slotBan)) return slotBan.Trim();
+        return "09:00-18:00";
+    }
+
+    private static bool TryParseSlot(string? raw, out TimeSpan start, out TimeSpan end)
+    {
+        start = TimeSpan.Zero;
+        end = TimeSpan.Zero;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var parts = raw.Split('-', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2) return false;
+        return TimeSpan.TryParse(parts[0], out start) && TimeSpan.TryParse(parts[1], out end) && end > start;
+    }
+
+    public static int UocTinhPhutDiChuyen(int km, string? phuongTien)
+    {
+        var speedKmH = phuongTien switch
+        {
+            TransportWalk => 4.5,
+            TransportBus => 16.0,
+            TransportCar => 30.0,
+            _ => 26.0
+        };
+        return Math.Max(3, (int)Math.Ceiling(Math.Max(0.5, km) / speedKmH * 60.0));
+    }
+
+    public static string TenPhanLoaiKhoangCach(string s) => s switch
+    {
+        DistanceDirectMeetup => HienThi.Chon("Direct Meet-up (0–15 km • Điểm hẹn công cộng gần)", "Direct Meet-up (0–15 km • Nearby Public Spot)"),
+        DistanceFlexibleMeetup => HienThi.Chon("Flexible Meet-up (15–50 km • Linh hoạt 2 chiều)", "Flexible Meet-up (15–50 km • Flexible Point)"),
+        DistanceSecureDelivery => HienThi.Chon("Khác tỉnh (> 50 km • Khuyên dùng Giao hàng an toàn)", "Cross-province (> 50 km • Secure Delivery Recommended)"),
+        _ => s
+    };
+
+    public static string TenTrangThaiEscrow(string s) => s switch
+    {
+        EscrowUnpaid => HienThi.Chon("Chưa thanh toán Escrow", "Unpaid (No Escrow)"),
+        EscrowHeld => HienThi.Chon("Đang giữ tiền trung gian (Escrow)", "Payment Held in Escrow"),
+        EscrowReleasePending => HienThi.Chon("Đủ điều kiện • Chờ giải ngân cho Shop", "Ready • Release Pending"),
+        EscrowReleased => HienThi.Chon("Đã giải ngân cho Shop", "Funds Released to Shop"),
+        EscrowRefundPending => HienThi.Chon("Chờ hoàn tiền cho Người mua", "Refund Pending"),
+        EscrowRefunded => HienThi.Chon("Đã hoàn tiền cho Người mua", "Refunded to Buyer"),
+        EscrowDisputed => HienThi.Chon("Tạm giữ do tranh chấp", "Frozen (Disputed)"),
+        _ => s
+    };
+
+    public static string TenPhuongTien(string? s) => s switch
+    {
+        TransportCar => HienThi.Chon("Ô tô", "Car"),
+        TransportWalk => HienThi.Chon("Đi bộ", "Walking"),
+        TransportBus => HienThi.Chon("Xe buýt / Metro", "Bus / Metro"),
+        _ => HienThi.Chon("Xe máy", "Motorbike")
+    };
 
     public static string TenTrangThaiHen(string s) => s switch
     {
         StatusWaitingSchedule => HienThi.Chon("Chờ chốt lịch hẹn", "Pending Schedule"),
-        StatusScheduled => HienThi.Chon("Đã chốt lịch hẹn", "Meetup Scheduled"),
+        StatusScheduled => HienThi.Chon("Đã chốt lịch hẹn (2 bên đồng ý)", "Scheduled (Both Agreed)"),
         StatusArriving => HienThi.Chon("Đang có mặt tại điểm hẹn", "At Meetup Point"),
+        StatusInspecting => HienThi.Chon("Đang kiểm tra sản phẩm tại chỗ", "Inspecting Product"),
         StatusCompleted => HienThi.Chon("Đã gặp & Xác nhận 2 chiều", "Verified & Completed"),
+        StatusQualityRejected => HienThi.Chon("Từ chối nhận do không đạt chất lượng", "Rejected at Handover"),
         StatusBuyerNoShow => HienThi.Chon("Người mua bùng kèo", "Buyer No-Show"),
         StatusSellerNoShow => HienThi.Chon("Người bán bùng kèo", "Seller No-Show"),
         StatusExpired => HienThi.Chon("Quá hạn lịch hẹn", "Schedule Expired"),
@@ -93,4 +192,3 @@ public static class MeetupRules
         _ => s
     };
 }
-

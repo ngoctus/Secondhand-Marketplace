@@ -4,31 +4,33 @@ namespace SecondHandMarketplace.Web.Services.Meetup;
 
 public interface IMeetupAssuranceService
 {
-    /// <summary>Đảm bảo mọi đơn GAP_TRUC_TIEP đều có bản ghi bảo đảm 1-1 trong DonHangGapTrucTiep.</summary>
     Task EnsureForOrderAsync(int maDonHang, DateTime? thoiGianHenVn = null, string? ghiChuAnToan = null, CancellationToken ct = default);
-
-    /// <summary>Lấy thông tin bảng điều khiển Gặp mặt trực tiếp cho Buyer hoặc Seller.</summary>
     Task<MeetupAssuranceVm?> GetForUserAsync(int maDonHang, int userId, CancellationToken ct = default);
-
-    /// <summary>Cập nhật lịch hẹn & địa điểm hẹn an toàn.</summary>
     Task<(bool Ok, string? Error)> UpdateScheduleAsync(int maDonHang, int userId, DateTime? thoiGianHenVn, string diaDiemHen, string? ghiChuAnToan, CancellationToken ct = default);
 
-    /// <summary>Đánh dấu người dùng (Buyer hoặc Seller) đã đến điểm hẹn (Check-in chống bùng kèo).</summary>
+    /// <summary>Cập nhật tiêu chí rảnh/khu vực/bán kính/phương tiện và chạy thuật toán gợi ý tối đa 5 địa điểm công cộng.</summary>
+    Task<(bool Ok, string? Error)> SavePreferencesAndGenerateSuggestionsAsync(
+        int maDonHang, int userId, string? khuVuc, string? khungGioRanh, int banKinhKm, string? phuongTien, CancellationToken ct = default);
+
+    /// <summary>Chọn 1 phương án đề xuất và ghi nhận sự đồng ý của Buyer/Seller. Chỉ chốt DA_CHOT_LICH khi cả 2 cùng đồng ý.</summary>
+    Task<(bool Ok, string? Error)> SelectSuggestionAsync(int maDonHang, int userId, int suggestionId, CancellationToken ct = default);
+
     Task<(bool Ok, string? Error)> MarkArrivedAsync(int maDonHang, int userId, CancellationToken ct = default);
 
-    /// <summary>Xác nhận 2 chiều bằng mã PIN của đối phương -> hoàn tất đơn hàng & giải phóng cọc.</summary>
+    /// <summary>Bắt đầu bước kiểm tra sản phẩm tại điểm hẹn (mặc định 15 phút).</summary>
+    Task<(bool Ok, string? Error)> StartInspectionAsync(int maDonHang, int userId, CancellationToken ct = default);
+
+    /// <summary>Lưu biên bản kiểm tra &amp; ảnh bằng chứng bàn giao tại chỗ.</summary>
+    Task<(bool Ok, string? Error)> SaveHandoverRecordAsync(int maDonHang, int userId, string bienBan, string? anhBanGiaoPath, CancellationToken ct = default);
+
     Task<(bool Ok, string? Error)> ConfirmWithPartnerPinAsync(int maDonHang, int userId, string partnerPin, CancellationToken ct = default);
 
-    /// <summary>Báo cáo đối phương bùng kèo (No-Show) khi đã quá giờ hẹn.</summary>
-    Task<(bool Ok, string? Error)> ReportNoShowAsync(int maDonHang, int userId, string lyDo, CancellationToken ct = default);
+    /// <summary>Người mua từ chối nhận hàng tại điểm hẹn do sai mô tả / không đạt chất lượng -> hủy và khởi tạo hoàn tiền Escrow.</summary>
+    Task<(bool Ok, string? Error)> RejectQualityAtMeetupAsync(int maDonHang, int userId, string lyDo, string? anhBangChungPath, CancellationToken ct = default);
 
-    /// <summary>Xác nhận đã nhận/nộp cọc giữ chỗ.</summary>
+    Task<(bool Ok, string? Error)> ReportNoShowAsync(int maDonHang, int userId, string lyDo, CancellationToken ct = default);
     Task<(bool Ok, string? Error)> ConfirmDepositPaidAsync(int maDonHang, int userId, CancellationToken ct = default);
 
-    /// <summary>Danh sách đơn gặp mặt trực tiếp cho Admin giám sát và xử lý cọc/bùng kèo.</summary>
     Task<AdminMeetupPageVm> SearchAdminAsync(string? status, string? q, int page = 1, int pageSize = 15, CancellationToken ct = default);
-
-    /// <summary>Admin xử lý phân xử trạng thái cọc và ghi chú cho ca gặp mặt có sự cố.</summary>
-    Task<(bool Ok, string? Error)> AdminResolveAsync(int maDonHang, int adminId, string trangThaiCoc, string? ghiChuAdmin, CancellationToken ct = default);
+    Task<(bool Ok, string? Error)> AdminResolveAsync(int maDonHang, int adminId, string trangThaiCoc, string? trangThaiEscrow, string? ghiChuAdmin, CancellationToken ct = default);
 }
-
