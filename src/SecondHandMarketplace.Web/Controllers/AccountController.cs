@@ -692,6 +692,24 @@ public sealed class AccountController(
         }
     }
 
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> ShopAppeal(CancellationToken cancellationToken)
+    {
+        var userId = User.LayNguoiDungId();
+        if (userId is null) return Challenge();
+
+        var overview = await accountAppealUserService.GetLockedAccountOverviewAsync(userId.Value, cancellationToken);
+        if (overview is null || !overview.DangBiKhoa)
+        {
+            TempData["ThongBao"] = "Tài khoản và cửa hàng của bạn hiện đang hoạt động bình thường.";
+            return RedirectToAction("Index", "Shop", new { area = "User" });
+        }
+
+        var token = TaoTokenMoKhoa(userId.Value);
+        return RedirectToAction(nameof(Locked), new { token });
+    }
+
     [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> Locked(string? token, CancellationToken cancellationToken)

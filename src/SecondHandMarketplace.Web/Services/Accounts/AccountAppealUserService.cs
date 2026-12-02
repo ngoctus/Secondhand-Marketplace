@@ -35,8 +35,16 @@ public sealed class AccountAppealUserService : IAccountAppealUserService
 
         if (user is null) return null;
 
-        var isLocked = string.Equals(user.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
+        var shop = await _db.CuaHangs.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.MaNguoiDung == userId, cancellationToken);
+
+        var isAccountLocked = string.Equals(user.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
+        var isShopLocked = shop is not null && string.Equals(shop.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
+        var isLocked = isAccountLocked || isShopLocked;
+        var chiKhoaShop = !isAccountLocked && isShopLocked;
         var effectiveLockCount = AccountAppealRules.NormalizeLockCount(user.SoLanBiKhoa, isLocked);
+        var effectiveLockTime = isAccountLocked ? user.ThoiGianKhoa : shop?.ThoiGianKhoa;
+        var effectiveLockReason = isAccountLocked ? user.LyDoKhoa : shop?.LyDoKhoa;
 
         // Đọc cấu hình khiếu nại (1 dòng)
         var config = await _db.CauHinhKhieuNaiTaiKhoans.AsNoTracking()
@@ -110,7 +118,7 @@ public sealed class AccountAppealUserService : IAccountAppealUserService
         violationItems = violationItems.OrderByDescending(x => x.ThoiGian).ToList();
 
         // Lấy danh sách đơn khiếu nại trong đợt khóa hiện tại
-        var lockStart = user.ThoiGianKhoa ?? DateTime.MinValue;
+        var lockStart = effectiveLockTime ?? DateTime.MinValue;
         var appealsThisLock = await _db.KhieuNaiTaiKhoans.AsNoTracking()
             .Where(k => k.MaNguoiDung == userId && k.NgayTao >= lockStart)
             .OrderByDescending(k => k.NgayTao)
@@ -162,8 +170,8 @@ public sealed class AccountAppealUserService : IAccountAppealUserService
             Email: user.Email,
             DangBiKhoa: isLocked,
             LanKhoaHienTai: effectiveLockCount,
-            LyDoKhoa: user.LyDoKhoa,
-            ThoiGianKhoa: user.ThoiGianKhoa,
+            LyDoKhoa: effectiveLockReason,
+            ThoiGianKhoa: effectiveLockTime,
             SoViPhamHieuLuc: tongViPham,
             NguongKhoa: AccountAppealRules.PermanentLockThreshold,
             ViPhamHieuLuc: violationItems,
@@ -179,7 +187,9 @@ public sealed class AccountAppealUserService : IAccountAppealUserService
             CooldownKetThucUtc: cycleEval.CooldownEndsAtUtc,
             CooldownPhutCauHinh: cooldownMinutes,
             DonGanNhat: donGanNhat,
-            LichSuDonDotNay: appealSummaries
+            LichSuDonDotNay: appealSummaries,
+            ChiKhoaShop: chiKhoaShop,
+            TenShopBiKhoa: isShopLocked ? shop?.TenShop : null
         );
     }
 
@@ -222,26 +232,38 @@ public sealed class AccountAppealUserService : IAccountAppealUserService
             }
         }
 
-        // 4. Kiểm tra tài khoản tồn tại và đang LOCKED
+        // 4. Kiểm tra tài khoản hoặc cửa hàng đang LOCKED (Hướng B: cho phép khiếu nại khi chỉ khóa Shop)
         var user = await _db.NguoiDungs.FirstOrDefaultAsync(u => u.MaNguoiDung == userId, cancellationToken);
         if (user is null)
         {
             return SubmitAccountAppealResult.Fail("Không tìm thấy thông tin tài khoản.");
         }
 
-        if (!string.Equals(user.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase))
+        var shop = await _db.CuaHangs.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.MaNguoiDung == userId, cancellationToken);
+
+        var isAccountLocked = string.Equals(user.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
+        var isShopLocked = shop is not null && string.Equals(shop.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
+
+        if (!isAccountLocked && !isShopLocked)
         {
-            return SubmitAccountAppealResult.Fail("Tài khoản của bạn hiện không ở trạng thái bị khóa.");
+            return SubmitAccountAppealResult.Fail("Tài khoản và cửa hàng của bạn hiện không ở trạng thái bị khóa.");
         }
 
         var lockCount = AccountAppealRules.NormalizeLockCount(user.SoLanBiKhoa, true);
+        var effectiveLockStart = (isAccountLocked ? user.ThoiGianKhoa : shop?.ThoiGianKhoa) ?? DateTime.MinValue;
+        var rawLockReason = isAccountLocked
+            ? (string.IsNullOrWhiteSpace(user.LyDoKhoa) ? "Tài khoản bị khóa do vi phạm quy định sàn" : user.LyDoKhoa.Trim())
+            : $"[Khóa cửa hàng] {(string.IsNullOrWhiteSpace(shop?.LyDoKhoa) ? "Cửa hàng bị khóa do vi phạm quy định sàn" : shop!.LyDoKhoa.Trim())}";
+        if (rawLockReason.Length > 500) rawLockReason = rawLockReason[..500];
 
         // 5. Kiểm tra quyền theo lần khóa
         if (normalizedType == AccountAppealRules.TypeUnlockRequest)
         {
             if (!AccountAppealRules.IsUnlockRequestAllowed(lockCount))
             {
-                return SubmitAccountAppealResult.Fail("Tài khoản đã bị khóa từ 3 lần trở lên, không thể gửi cam kết mở khóa. Vui lòng chọn 'Khiếu nại khóa nhầm / Xem xét đặc biệt'.");
+                var subject = isAccountLocked ? "Tài khoản" : "Cửa hàng";
+                return SubmitAccountAppealResult.Fail($"{subject} đã bị khóa từ 3 lần trở lên, không thể gửi cam kết mở khóa. Vui lòng chọn 'Khiếu nại khóa nhầm / Xem xét đặc biệt'.");
             }
 
             if (AccountAppealRules.RequiresUnlockFee(normalizedType, lockCount) && string.IsNullOrEmpty(trimmedImage))
@@ -251,7 +273,7 @@ public sealed class AccountAppealUserService : IAccountAppealUserService
         }
 
         // 6. Chống gửi trùng đơn PENDING trong đợt khóa hiện tại
-        var lockStart = user.ThoiGianKhoa ?? DateTime.MinValue;
+        var lockStart = effectiveLockStart;
         var coDonPending = await _db.KhieuNaiTaiKhoans.AnyAsync(
             k => k.MaNguoiDung == userId && k.NgayTao >= lockStart && k.TrangThai == AccountAppealRules.StatusPending,
             cancellationToken);
@@ -296,7 +318,7 @@ public sealed class AccountAppealUserService : IAccountAppealUserService
             MaNguoiDung = userId,
             LoaiYeuCau = normalizedType,
             LanKhoaThu = lockCount,
-            LyDoKhoaLucGui = string.IsNullOrWhiteSpace(user.LyDoKhoa) ? "Tài khoản bị khóa do vi phạm quy định sàn" : user.LyDoKhoa.Trim(),
+            LyDoKhoaLucGui = rawLockReason,
             NoiDung = trimmedContent,
             BangChungAnh = string.IsNullOrEmpty(trimmedImage) ? null : trimmedImage,
             YeuCauPhi = yeuCauPhi,

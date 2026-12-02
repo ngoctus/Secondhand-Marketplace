@@ -1,9 +1,30 @@
 @model PagedResult<AuctionCardVm>
-@{ ViewData["Title"] = L["E_SellerAuctionsTitle"]; }
+@inject SecondHandMarketplace.Web.Services.Shops.IShopService ShopService
+@using SecondHandMarketplace.Web.Security
+@{
+    ViewData["Title"] = L["E_SellerAuctionsTitle"];
+    var currentUserId = User.LayNguoiDungId();
+    var currentShop = currentUserId.HasValue ? await ShopService.GetByOwnerAsync(currentUserId.Value) : null;
+    var isShopLocked = currentShop is not null && string.Equals(currentShop.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
+}
+
+@if (isShopLocked)
+{
+    <partial name="_ShopLockedBanner" model="@HienThi.Chon("Cửa hàng đang bị khóa — không thể tạo hoặc hủy phiên đấu giá mới.", "Shop is locked — creating or cancelling auctions is disabled.")" />
+}
 
 <div class="page-head d-flex flex-wrap justify-content-between align-items-center gap-3">
     <div><h2>@L["E_SellerAuctionsTitle"]</h2><p class="muted mb-0">@L["E_SellerAuctionsSubtitle"]</p></div>
-    <a class="btn btn-rm-primary text-decoration-none" asp-action="Create"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["E_AuctionCreate"]</a>
+    @if (isShopLocked)
+    {
+        <button type="button" class="btn btn-secondary" disabled style="opacity: 0.55; cursor: not-allowed;">
+            <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>@L["E_AuctionCreate"]
+        </button>
+    }
+    else
+    {
+        <a class="btn btn-rm-primary text-decoration-none" asp-action="Create"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@L["E_AuctionCreate"]</a>
+    }
 </div>
 
 @if (Model.Items.Count == 0)
@@ -11,7 +32,16 @@
     <div class="empty panel rm-empty-state">
         <i class="bi bi-hammer fs-2 d-block mb-2" aria-hidden="true"></i>
         <p>@L["E_SellerAuctionsEmpty"]</p>
-        <a class="btn btn-rm-outline" asp-action="Create">@L["E_AuctionCreate"]</a>
+        @if (isShopLocked)
+        {
+            <button type="button" class="btn btn-secondary" disabled style="opacity: 0.55; cursor: not-allowed;">
+                <i class="bi bi-lock-fill me-1"></i>@L["E_AuctionCreate"]
+            </button>
+        }
+        else
+        {
+            <a class="btn btn-rm-outline" asp-action="Create">@L["E_AuctionCreate"]</a>
+        }
     </div>
 }
 else
@@ -40,10 +70,19 @@ else
                         <a class="btn btn-rm-outline btn-sm rounded-pill text-decoration-none" asp-controller="PublicAuctions" asp-area="" asp-action="Details" asp-route-id="@a.Id">@L["E_AuctionView"]</a>
                         @if (a.Status is "RUNNING" or "SCHEDULED" && a.BidCount == 0)
                         {
-                            <form asp-action="Cancel" method="post" onsubmit="return confirm('@L["E_AuctionCancelConfirm"].Value');">
-                                <input type="hidden" name="id" value="@a.Id" />
-                                <button class="btn btn-outline-danger btn-sm rounded-pill" type="submit">@L["E_AuctionCancel"]</button>
-                            </form>
+                            @if (isShopLocked)
+                            {
+                                <button class="btn btn-secondary btn-sm rounded-pill" type="button" disabled style="opacity: 0.55; cursor: not-allowed;">
+                                    <i class="bi bi-lock-fill me-1"></i>@L["E_AuctionCancel"]
+                                </button>
+                            }
+                            else
+                            {
+                                <form asp-action="Cancel" method="post" onsubmit="return confirm('@L["E_AuctionCancelConfirm"].Value');">
+                                    <input type="hidden" name="id" value="@a.Id" />
+                                    <button class="btn btn-outline-danger btn-sm rounded-pill" type="submit">@L["E_AuctionCancel"]</button>
+                                </form>
+                            }
                         }
                     </td>
                 </tr>

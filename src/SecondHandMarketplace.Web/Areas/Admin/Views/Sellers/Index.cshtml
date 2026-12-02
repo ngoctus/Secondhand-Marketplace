@@ -49,6 +49,15 @@
                             <td>
                                 @shop.NguoiDung.HoTen<br />
                                 <small class="text-muted">@shop.NguoiDung.Email</small>
+                                @if (shop.NguoiDung.TrangThai == "LOCKED")
+                                {
+                                    <div class="mt-1">
+                                        <a asp-controller="Users" asp-action="Index" asp-route-search="@shop.NguoiDung.Email"
+                                           class="badge bg-danger-subtle text-danger border border-danger-subtle text-decoration-none">
+                                            <i class="bi bi-person-lock me-1"></i>@HienThi.Chon("Tài khoản chủ shop đang bị khóa", "Owner account locked")
+                                        </a>
+                                    </div>
+                                }
                             </td>
                             <td>@shop.SoDienThoaiLienHe</td>
                             <td>
@@ -80,6 +89,14 @@
                                         <input name="reason" class="form-control form-control-sm" placeholder="@L["Admin_Users_LockReasonPlaceholder"]" required maxlength="500" />
                                         <button class="btn btn-sm btn-danger text-nowrap">@L["Btn_Lock"]</button>
                                     </form>
+                                }
+                                else if (shop.NguoiDung.TrangThai == "LOCKED")
+                                {
+                                    <a asp-controller="Users" asp-action="Index" asp-route-search="@shop.NguoiDung.Email"
+                                       class="btn btn-sm btn-outline-danger text-nowrap"
+                                       title="@HienThi.Chon("Tài khoản chủ shop đang bị khóa — mở khóa tại Quản lý người dùng sẽ tự động mở cả shop.", "Owner account is locked — unlock in User Management to unlock both.")">
+                                        <i class="bi bi-person-lock me-1"></i>@HienThi.Chon("Mở khóa ở QL người dùng", "Unlock in Users")
+                                    </a>
                                 }
                                 else
                                 {

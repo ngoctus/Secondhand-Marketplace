@@ -1,5 +1,6 @@
 @{
     var hasShop = (bool)(ViewData["__RmUserHasShop"] ?? false);
+    var isShopLocked = (bool)(ViewData["__RmUserShopLocked"] ?? false);
     var userAvatar = User.FindFirst("avatar")?.Value;
     var userName = User.Identity?.Name ?? "User";
     var userInitial = userName.Length > 0 ? userName.Substring(0, 1).ToUpperInvariant() : "U";
@@ -69,12 +70,31 @@
             <i class="bi bi-exclamation-circle"></i> <span>@L["Nav_Disputes"]</span>
         </a>
 
-        <div class="rm-user-nav-group">@L["Header_GroupSelling"]</div>
+        <div class="rm-user-nav-group d-flex align-items-center justify-content-between">
+            <span>@L["Header_GroupSelling"]</span>
+            @if (isShopLocked)
+            {
+                <span class="badge bg-danger" style="font-size: 10px;">@HienThi.Chon("Đang khóa", "Locked")</span>
+            }
+        </div>
         @if (hasShop)
         {
-            <a class="rm-user-nav-item" asp-area="User" asp-controller="Products" asp-action="Create">
-                <i class="bi bi-plus-circle"></i> <span>@L["Nav_SellNow"]</span>
-            </a>
+            @if (isShopLocked)
+            {
+                <span class="rm-user-nav-item text-muted" style="opacity: 0.5; cursor: not-allowed; pointer-events: none;" aria-disabled="true">
+                    <i class="bi bi-lock-fill"></i> <span>@L["Nav_SellNow"]</span>
+                </span>
+                <a class="btn btn-outline-danger btn-sm rounded-pill w-100 my-1 fw-semibold" style="font-size: 12px;"
+                   asp-area="User" asp-controller="Shop" asp-action="Index">
+                    <i class="bi bi-exclamation-circle me-1"></i> @HienThi.Chon("Xem lý do / Khiếu nại", "View reason / Appeal")
+                </a>
+            }
+            else
+            {
+                <a class="rm-user-nav-item" asp-area="User" asp-controller="Products" asp-action="Create">
+                    <i class="bi bi-plus-circle"></i> <span>@L["Nav_SellNow"]</span>
+                </a>
+            }
             <a class="rm-user-nav-item" asp-area="User" asp-controller="Products" asp-action="Index">
                 <i class="bi bi-box-seam"></i> <span>@L["Nav_ManageProducts"]</span>
             </a>

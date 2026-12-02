@@ -422,10 +422,11 @@ public class ProductReviewWorkflowTests
         Assert.True(result.FollowUp.SellerLocked);
 
         var seller = await SellerAsync(h);
-        Assert.Equal("LOCKED", seller.TrangThai);
-        Assert.False(string.IsNullOrWhiteSpace(seller.LyDoKhoa));
-        Assert.Equal("LOCKED", (await h.Db.CuaHangs.AsNoTracking().SingleAsync(c => c.MaCuaHang == ShopId)).TrangThai);
-        Assert.Contains(h.Audit.Logs, l => l.Action == "LOCK_USER" && l.TargetId == SellerId);
+        var shop = await h.Db.CuaHangs.AsNoTracking().SingleAsync(c => c.MaCuaHang == ShopId);
+        Assert.Equal("ACTIVE", seller.TrangThai); // Hướng B: 3 gậy chỉ khóa Shop, giữ User ACTIVE
+        Assert.Equal("LOCKED", shop.TrangThai);
+        Assert.False(string.IsNullOrWhiteSpace(shop.LyDoKhoa));
+        Assert.Contains(h.Audit.Logs, l => l.Action == "LOCK_SHOP" && l.TargetId == ShopId);
 
         var systemNote = Assert.Single(await h.Db.ThongBaos.AsNoTracking()
             .Where(n => n.MaNguoiDung == SellerId && n.Loai == NotificationTypes.System).ToListAsync());
@@ -443,7 +444,8 @@ public class ProductReviewWorkflowTests
         await h.Moderation.PhanTichSanPhamAsync(105);    // vi phạm thứ 3 do hệ thống tự ghi
 
         Assert.Equal(3, await h.Moderation.GetViolationCountAsync(SellerId));
-        Assert.Equal("LOCKED", (await SellerAsync(h)).TrangThai);
+        Assert.Equal("ACTIVE", (await SellerAsync(h)).TrangThai);
+        Assert.Equal("LOCKED", (await h.Db.CuaHangs.AsNoTracking().SingleAsync(c => c.MaCuaHang == ShopId)).TrangThai);
         Assert.Equal(ModerationPolicy.ProductRejected, (await ProductAsync(h, 105)).TrangThai);
     }
 

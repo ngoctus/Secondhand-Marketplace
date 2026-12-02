@@ -546,6 +546,9 @@ public sealed class ReviewService(AppDbContext db, IAuditLogService? auditLog = 
         if (danhGia.CuaHang.MaNguoiDung != maChuShop)
             return (false, "Bạn không có quyền phản hồi đánh giá này vì không phải là chủ cửa hàng.");
 
+        if (!string.Equals(danhGia.CuaHang.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            return (false, "Cửa hàng đang bị khóa, không thể viết hoặc chỉnh sửa phản hồi đánh giá.");
+
         danhGia.PhanHoiShop = phanHoi;
         danhGia.NgayPhanHoi = DateTime.UtcNow;
 

@@ -1,7 +1,16 @@
 @model OrderListVm
+@inject SecondHandMarketplace.Web.Services.Shops.IShopService ShopService
+@using SecondHandMarketplace.Web.Security
 @{
     ViewData["Title"] = L["SellerOrder_Title"];
     var tatCa = new[] { "PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED" };
+    var currentUserId = User.LayNguoiDungId();
+    var currentShop = currentUserId.HasValue ? await ShopService.GetByOwnerAsync(currentUserId.Value) : null;
+    var isShopLocked = currentShop is not null && string.Equals(currentShop.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
+}
+@if (isShopLocked)
+{
+    <partial name="_ShopLockedBanner" model="@HienThi.Chon("Bạn chỉ có thể theo dõi lịch sử đơn bán; các thao tác xử lý đơn hàng đang tạm khóa.", "Read-only mode: seller order actions are disabled while your shop is locked.")" />
 }
 <div class="page-head d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div><h2>@L["SellerOrder_Title"]</h2><p class="muted">@L["SellerOrder_Subtitle"]</p></div>
