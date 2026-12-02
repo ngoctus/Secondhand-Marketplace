@@ -148,6 +148,7 @@ public class Program
         builder.Services.AddSignalR();
         builder.Services.AddDatabase(builder.Configuration);
         builder.Services.AddAppServices();
+        builder.Services.AddPaymentGatewayModule(builder.Configuration);
         if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(builder.Configuration["Storage:S3:Bucket"]))

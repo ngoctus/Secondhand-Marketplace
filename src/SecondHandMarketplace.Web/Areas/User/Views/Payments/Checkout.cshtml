@@ -1,0 +1,184 @@
+@model SecondHandMarketplace.Web.Models.Entities.GiaoDichNganHang
+@using SecondHandMarketplace.Web.Models.Entities
+@using SecondHandMarketplace.Web.Services.Payments
+@{
+    ViewData["Title"] = "Thanh toán đơn hàng";
+    var order = (DonHang)ViewBag.Order;
+    var isSimulated = ViewBag.IsSimulatedMode as bool? ?? false;
+    var allowSim = ViewBag.AllowDevSimulator as bool? ?? false;
+    var escrow = ViewBag.EscrowAccount as EscrowBankAccountOptions ?? new EscrowBankAccountOptions();
+    var remainingSec = Math.Max(0, (int)Math.Ceiling((Model.HetHanLuc - DateTime.UtcNow).TotalSeconds));
+}
+
+<link rel="stylesheet" href="~/css/features/payment-gateway.css" asp-append-version="true" />
+
+<div class="rm-pay-shell py-2">
+    <div class="rm-pay-card">
+        <div class="rm-pay-header">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rm-pay-icon"><i class="bi bi-credit-card-2-front"></i></div>
+                <div>
+                    <h1 class="h4 mb-0 fw-bold">Thanh toán đơn hàng #@order.MaDon</h1>
+                    <p class="text-muted small mb-0 mt-1">
+                        Mã tham chiếu: <code class="fw-semibold">@Model.MaThamChieu</code>
+                        &middot; Loại: <strong>@(Model.LoaiGiaoDich == "DEPOSIT" ? "Đặt cọc gặp trực tiếp" : "Thanh toán Online")</strong>
+                    </p>
+                </div>
+            </div>
+            <div class="rm-pay-timer" id="payCountdownBox">
+                <i class="bi bi-clock-history text-primary"></i>
+                <span>Còn lại: <strong class="font-monospace" id="payCountdownText">--:--</strong></span>
+            </div>
+        </div>
+
+        <div class="rm-pay-escrow-banner mt-3">
+            <i class="bi bi-shield-check fs-5 flex-shrink-0"></i>
+            <div>
+                <strong>Bảo vệ người mua (Escrow):</strong> Tiền thanh toán được chuyển về tài khoản trung gian của Sàn Re:Market
+                và chỉ giải ngân cho cửa hàng sau khi bạn xác nhận nhận hàng thành công. Nếu có sự cố hoặc shop bị khóa, Sàn chủ động hoàn tiền cho bạn.
+            </div>
+        </div>
+    </div>
+
+    <partial name="_ThongBao" />
+
+    <div class="rm-pay-card">
+        <h2 class="h6 fw-bold mb-3">1. Chọn cổng thanh toán</h2>
+        <div class="rm-pay-providers">
+            <a asp-area="User" asp-controller="Payments" asp-action="Checkout"
+               asp-route-orderId="@order.MaDonHang" asp-route-provider="VNPAY"
+               class="rm-pay-provider-tile @(Model.NhaCungCap == "VNPAY" ? "is-active" : "")">
+                <i class="bi bi-bank fs-3 text-primary"></i>
+                <div>
+                    <div class="fw-bold">VNPay Sandbox</div>
+                    <div class="small text-muted">Thẻ ATM / QR VNPay &middot; Hỗ trợ API Hoàn tiền</div>
+                </div>
+            </a>
+            <a asp-area="User" asp-controller="Payments" asp-action="Checkout"
+               asp-route-orderId="@order.MaDonHang" asp-route-provider="PAYOS"
+               class="rm-pay-provider-tile @(Model.NhaCungCap == "PAYOS" ? "is-active" : "")">
+                <i class="bi bi-qr-code-scan fs-3 text-success"></i>
+                <div>
+                    <div class="fw-bold">Chuyển khoản VietQR (PayOS)</div>
+                    <div class="small text-muted">Quét QR bằng mọi app ngân hàng VN</div>
+                </div>
+            </a>
+        </div>
+    </div>
+
+    <div class="rm-pay-card">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h6 fw-bold mb-0">2. Thực hiện thanh toán</h2>
+            <div class="fs-4 fw-bold text-primary">@Model.SoTien.ToString("N0")₫</div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.PayUrl))
+        {
+            <div class="text-center py-3">
+                <p class="text-muted small mb-3">
+                    Nhấn nút bên dưới để chuyển sang cổng <strong>@Model.NhaCungCap</strong> và hoàn tất thanh toán an toàn.
+                </p>
+                <a href="@Model.PayUrl" class="btn btn-primary btn-lg rounded-pill px-5 fw-semibold">
+                    <i class="bi bi-box-arrow-up-right me-2"></i>Thanh toán ngay qua @Model.NhaCungCap
+                </a>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.QrData))
+        {
+            var qrImgSrc = Model.QrData.StartsWith("http", StringComparison.OrdinalIgnoreCase) || Model.QrData.StartsWith("data:image", StringComparison.OrdinalIgnoreCase)
+                ? Model.QrData
+                : SecondHandMarketplace.Web.Common.VietQrGenerator.GenerateQrBase64(Model.QrData);
+            <div class="rm-pay-qr-box mt-2">
+                <div class="fw-semibold mb-2">Quét mã VietQR bằng ứng dụng ngân hàng</div>
+                @if (!string.IsNullOrWhiteSpace(qrImgSrc))
+                {
+                    <img src="@qrImgSrc" alt="VietQR thanh toán" />
+                }
+                else
+                {
+                    <div class="small font-monospace bg-white p-2 rounded border text-break">@Model.QrData</div>
+                }
+                <div class="mt-3 small text-muted">
+                    <div>Ngân hàng Sàn: <strong>@escrow.BankName</strong> &middot; STK: <strong class="font-monospace">@escrow.AccountNumber</strong></div>
+                    <div>Chủ tài khoản: <strong>@escrow.AccountHolder</strong></div>
+                    <div>Nội dung CK: <strong class="font-monospace text-dark">RM @Model.MaThamChieu</strong></div>
+                </div>
+            </div>
+        }
+
+        @if (isSimulated && allowSim)
+        {
+            <div class="rm-pay-sim-box mt-3">
+                <div class="fw-bold small text-warning-emphasis mb-2">
+                    <i class="bi bi-tools me-1"></i>Chế độ Sandbox cục bộ (chưa cấu hình API Key @Model.NhaCungCap trong appsettings)
+                </div>
+                <p class="small text-muted mb-3">
+                    Bạn có thể mô phỏng Webhook trả về từ ngân hàng ngay tại đây để test toàn bộ luồng Thu / Hoàn tiền / Quá hạn:
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    <form asp-area="User" asp-controller="Payments" asp-action="Simulate" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="transactionId" value="@Model.MaGiaoDichNH" />
+                        <input type="hidden" name="orderId" value="@order.MaDonHang" />
+                        <input type="hidden" name="succeed" value="true" />
+                        <button type="submit" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
+                            <i class="bi bi-check-circle me-1"></i>Mô phỏng thanh toán THÀNH CÔNG
+                        </button>
+                    </form>
+                    <form asp-area="User" asp-controller="Payments" asp-action="Simulate" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="transactionId" value="@Model.MaGiaoDichNH" />
+                        <input type="hidden" name="orderId" value="@order.MaDonHang" />
+                        <input type="hidden" name="succeed" value="false" />
+                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold">
+                            <i class="bi bi-x-circle me-1"></i>Mô phỏng thanh toán THẤT BẠI
+                        </button>
+                    </form>
+                </div>
+            </div>
+        }
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 pt-3 border-top">
+            <a asp-area="User" asp-controller="Orders" asp-action="Details" asp-route-id="@order.MaDonHang"
+               class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                <i class="bi bi-arrow-left me-1"></i>Quay lại chi tiết đơn
+            </a>
+            <form asp-area="User" asp-controller="Payments" asp-action="SyncStatus" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="transactionId" value="@Model.MaGiaoDichNH" />
+                <input type="hidden" name="orderId" value="@order.MaDonHang" />
+                <button type="submit" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
+                    <i class="bi bi-arrow-repeat me-1"></i>Kiểm tra trạng thái thanh toán (QueryDR)
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            let left = @remainingSec;
+            const box = document.getElementById('payCountdownBox');
+            const text = document.getElementById('payCountdownText');
+            if (!box || !text) return;
+
+            function render() {
+                if (left <= 0) {
+                    box.className = 'rm-pay-timer is-expired';
+                    text.textContent = '00:00 (Hết hạn)';
+                    return;
+                }
+                const m = Math.floor(left / 60);
+                const s = left % 60;
+                text.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+                box.className = 'rm-pay-timer ' + (left <= 180 ? 'is-warning' : '');
+                left--;
+            }
+
+            render();
+            setInterval(render, 1000);
+        })();
+    </script>
+}

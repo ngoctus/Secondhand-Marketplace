@@ -1,0 +1,161 @@
+@model List<SecondHandMarketplace.Web.Models.Entities.YeuCauHoanTien>
+@{
+    ViewData["Title"] = "Quản lý Hoàn tiền";
+    var statusFilter = ViewBag.StatusFilter as string;
+    var qrUrls = ViewBag.VietQrUrls as Dictionary<int, string> ?? new();
+}
+
+<link rel="stylesheet" href="~/css/features/payment-gateway.css" asp-append-version="true" />
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1"><i class="bi bi-arrow-counterclockwise text-danger me-2"></i>Quản lý Hoàn tiền (Chiều Chi hoàn)</h1>
+        <p class="text-muted small mb-0">Thực thi API hoàn tiền VNPay, thử lại khi lỗi hoặc chi hoàn thủ công qua VietQR có mã đối soát.</p>
+    </div>
+    <a asp-area="Admin" asp-controller="Payments" asp-action="Index" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+        <i class="bi bi-arrow-left me-1"></i>Danh sách giao dịch Thu
+    </a>
+</div>
+
+<partial name="_ThongBao" />
+
+<div class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+    <div class="fw-bold small mb-2"><i class="bi bi-plus-circle me-1 text-primary"></i>Tạo phiếu hoàn tiền nhanh (khi phối hợp xử lý Ban shop / Trả hàng)</div>
+    <form asp-area="Admin" asp-controller="Payments" asp-action="CreateRefund" method="post" class="row g-2 align-items-end">
+        @Html.AntiForgeryToken()
+        <div class="col-md-2">
+            <label class="form-label small">Mã đơn (ID)</label>
+            <input type="number" name="orderId" class="form-control form-control-sm" required min="1" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small">Số tiền hoàn</label>
+            <input type="number" name="refundAmount" class="form-control form-control-sm" required min="1000" step="1000" />
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small">Lý do hoàn</label>
+            <input type="text" name="reason" class="form-control form-control-sm" required placeholder="VD: Ban shop / Hoàn trả hàng" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small">NH nhận (VietQR)</label>
+            <input type="text" name="bankName" class="form-control form-control-sm" placeholder="VD: MB, VCB" />
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small">STK nhận</label>
+            <input type="text" name="bankAccountNumber" class="form-control form-control-sm" placeholder="Số tài khoản" />
+        </div>
+        <div class="col-md-1">
+            <button type="submit" class="btn btn-primary btn-sm w-100">Tạo</button>
+        </div>
+    </form>
+</div>
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    @foreach (var tab in new[] { ("", "Tất cả"), ("PENDING", "Chờ chi hoàn"), ("FAILED", "Lỗi cần xử lý"), ("COMPLETED", "Đã hoàn xong") })
+    {
+        <a asp-area="Admin" asp-controller="Payments" asp-action="Refunds" asp-route-status="@tab.Item1"
+           class="btn btn-sm rounded-pill @(statusFilter == tab.Item1 || (string.IsNullOrEmpty(statusFilter) && string.IsNullOrEmpty(tab.Item1)) ? "btn-primary" : "btn-outline-secondary")">
+            @tab.Item2
+        </a>
+    }
+</div>
+
+@if (!Model.Any())
+{
+    <div class="card border-0 shadow-sm rounded-4 p-5 text-center text-muted">
+        Không có yêu cầu hoàn tiền nào.
+    </div>
+}
+else
+{
+    <div class="d-flex flex-column gap-3">
+        @foreach (var r in Model)
+        {
+            var badgeCss = r.TrangThai switch
+            {
+                "COMPLETED" => "is-success",
+                "PENDING" or "PROCESSING" => "is-pending",
+                _ => "is-failed"
+            };
+            <div class="card border-0 shadow-sm rounded-4 p-3">
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 pb-2 border-bottom">
+                    <div>
+                        <span class="fw-bold font-monospace">#HT-@r.MaHoanTien</span>
+                        <span class="mx-1">&middot;</span>
+                        <span class="fw-semibold">Đơn #@r.DonHang.MaDon</span>
+                        <span class="badge bg-light text-dark border ms-1">@r.PhuongThucHoan</span>
+                        <div class="small text-muted mt-1">
+                            Người mua: <strong>@r.DonHang.NguoiDung.HoTen</strong> &middot; Lý do: @r.LyDoHoan
+                        </div>
+                    </div>
+                    <div class="text-end">
+                        <div class="fs-5 fw-bold text-danger">@r.SoTienHoan.ToString("N0")₫</div>
+                        <span class="rm-pay-status-badge @badgeCss">@r.TrangThai</span>
+                    </div>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(r.LoiGanNhat))
+                {
+                    <div class="alert alert-danger py-2 px-3 small mt-2 mb-0">
+                        <i class="bi bi-exclamation-octagon me-1"></i>
+                        <strong>Lỗi chi hoàn (đã thử @r.SoLanThuLai lần):</strong> @r.LoiGanNhat
+                    </div>
+                }
+
+                @if (r.TrangThai == "COMPLETED")
+                {
+                    <div class="small text-success mt-2">
+                        <i class="bi bi-check-circle-fill me-1"></i>
+                        Đã hoàn thành lúc @(r.ThoiGianHoan.HasValue ? HienThi.NgayGio(r.ThoiGianHoan.Value) : "-")
+                        &middot; Mã đối soát: <code class="fw-semibold">@r.MaGiaoDichHoan</code>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                        <div class="d-flex flex-wrap gap-2">
+                            @if (r.GiaoDichGoc is not null)
+                            {
+                                <form asp-area="Admin" asp-controller="Payments" asp-action="ExecuteRefund" asp-route-id="@r.MaHoanTien" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">
+                                        <i class="bi bi-lightning-charge me-1"></i>
+                                        @(r.TrangThai == "FAILED" ? "Thử gọi lại API Hoàn tiền" : $"Gọi API Hoàn tiền ({r.GiaoDichGoc.NhaCungCap})")
+                                    </button>
+                                </form>
+                            }
+                            @if (qrUrls.TryGetValue(r.MaHoanTien, out var qrUrl))
+                            {
+                                <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3"
+                                        data-bs-toggle="collapse" data-bs-target="#qrRefund_@r.MaHoanTien">
+                                    <i class="bi bi-qr-code me-1"></i>Hiện mã VietQR hoàn tiền
+                                </button>
+                            }
+                        </div>
+
+                        <form asp-area="Admin" asp-controller="Payments" asp-action="ConfirmManualRefund" asp-route-id="@r.MaHoanTien" method="post"
+                              class="d-flex flex-wrap align-items-center gap-2">
+                            @Html.AntiForgeryToken()
+                            <input type="text" name="bankTransferRef" class="form-control form-control-sm" style="width: 210px;"
+                                   placeholder="Mã GD chuyển khoản hoàn..." required />
+                            <button type="submit" class="btn btn-outline-dark btn-sm rounded-pill px-3">
+                                Xác nhận hoàn tay
+                            </button>
+                        </form>
+                    </div>
+
+                    @if (qrUrls.TryGetValue(r.MaHoanTien, out var qrImg))
+                    {
+                        <div class="collapse mt-3" id="qrRefund_@r.MaHoanTien">
+                            <div class="rm-pay-qr-box">
+                                <div class="small fw-semibold mb-2">
+                                    VietQR hoàn tiền cho @r.TenChuTaiKhoan (@r.NganHangNhan - @r.SoTaiKhoanNhan)
+                                </div>
+                                <img src="@qrImg" alt="VietQR hoàn tiền" />
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </div>
+}

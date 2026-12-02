@@ -1,0 +1,68 @@
+@model SecondHandMarketplace.Web.Models.Entities.DonHang
+@using SecondHandMarketplace.Web.Models.Entities
+@{
+    ViewData["Title"] = "Kết quả thanh toán";
+    var tx = ViewBag.Transaction as GiaoDichNganHang;
+    var isPaid = string.Equals(Model.TrangThaiThanhToan, "PAID", StringComparison.OrdinalIgnoreCase);
+    var isRefundDue = string.Equals(Model.TrangThaiThanhToan, "REFUND_DUE", StringComparison.OrdinalIgnoreCase);
+}
+
+<link rel="stylesheet" href="~/css/features/payment-gateway.css" asp-append-version="true" />
+
+<div class="rm-pay-shell py-3">
+    <div class="rm-pay-card text-center py-4">
+        @if (isPaid)
+        {
+            <div class="display-4 text-success mb-2"><i class="bi bi-check-circle-fill"></i></div>
+            <h1 class="h4 fw-bold text-success">Thanh toán thành công!</h1>
+            <p class="text-muted small mb-3">
+                Đơn hàng <strong>#@Model.MaDon</strong> đã được xác nhận thanh toán <strong>@Model.TongTien.ToString("N0")₫</strong> vào tài khoản bảo vệ của Sàn.
+            </p>
+        }
+        else if (isRefundDue)
+        {
+            <div class="display-4 text-warning mb-2"><i class="bi bi-exclamation-triangle-fill"></i></div>
+            <h1 class="h4 fw-bold text-warning-emphasis">Đơn hàng đang chờ hoàn tiền</h1>
+            <p class="text-muted small mb-3">
+                Giao dịch cho đơn <strong>#@Model.MaDon</strong> đến sau khi đơn bị hủy hoặc cửa hàng bị khóa. Hệ thống đã tự động tạo phiếu hoàn tiền cho bạn.
+            </p>
+        }
+        else
+        {
+            <div class="display-4 text-danger mb-2"><i class="bi bi-x-circle-fill"></i></div>
+            <h1 class="h4 fw-bold text-danger">Chưa hoàn tất thanh toán</h1>
+            <p class="text-muted small mb-3">
+                Đơn hàng <strong>#@Model.MaDon</strong> hiện đang ở trạng thái <strong>@Model.TrangThaiThanhToan</strong>.
+                @(tx?.GhiChu ?? "Bạn có thể thử thanh toán lại nếu đơn chưa quá hạn.")
+            </p>
+        }
+
+        @if (tx is not null)
+        {
+            <div class="d-inline-block text-start bg-light border rounded-3 px-4 py-3 small mb-4">
+                <div><strong>Cổng thanh toán:</strong> @tx.NhaCungCap</div>
+                <div><strong>Mã tham chiếu:</strong> <code>@tx.MaThamChieu</code></div>
+                @if (!string.IsNullOrWhiteSpace(tx.MaGiaoDichCong))
+                {
+                    <div><strong>Mã GD ngân hàng:</strong> <code>@tx.MaGiaoDichCong</code></div>
+                }
+                <div><strong>Số tiền:</strong> @tx.SoTien.ToString("N0")₫</div>
+                <div><strong>Trạng thái GD:</strong> @tx.TrangThai</div>
+            </div>
+        }
+
+        <div class="d-flex justify-content-center flex-wrap gap-2">
+            <a asp-area="User" asp-controller="Orders" asp-action="Details" asp-route-id="@Model.MaDonHang"
+               class="btn btn-primary rounded-pill px-4 fw-semibold">
+                Xem chi tiết đơn hàng
+            </a>
+            @if (!isPaid && !isRefundDue && Model.TrangThai != "CANCELLED")
+            {
+                <a asp-area="User" asp-controller="Payments" asp-action="Checkout" asp-route-orderId="@Model.MaDonHang"
+                   class="btn btn-outline-primary rounded-pill px-4 fw-semibold">
+                    Thanh toán lại
+                </a>
+            }
+        </div>
+    </div>
+</div>
