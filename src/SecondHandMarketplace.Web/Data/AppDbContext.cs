@@ -504,5 +504,7 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(x => x.MaNguoiDung)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
 }

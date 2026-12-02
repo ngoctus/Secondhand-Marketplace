@@ -125,7 +125,9 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">@L["Dispute_ShopEvidenceLabel"]</label>
-                        <input type="file" name="fileDinhKem" class="form-control form-control-sm rounded-3" accept=".jpg,.jpeg,.png,.webp" />
+                        <input type="file" name="fileDinhKem" class="form-control form-control-sm rounded-3" accept=".jpg,.jpeg,.png,.webp" data-rm-image-editor data-editor-aspect="free" data-editor-max-width="1600" />
+<link rel="stylesheet" href="~/css/features/image-upload-editor.css" asp-append-version="true" />
+<script src="~/js/image-upload-editor.js" asp-append-version="true"></script>
                         <div class="form-text small">@L["Dispute_ShopEvidenceHint"]</div>
                     </div>
                     <button type="submit" class="btn btn-rm-primary rounded-pill px-4 fw-semibold">

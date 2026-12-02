@@ -1,4 +1,5 @@
 using System.Globalization;
+using SecondHandMarketplace.Web.Services.Currency;
 
 namespace SecondHandMarketplace.Web.Common;
 
@@ -15,8 +16,11 @@ public static class HienThi
     public static DateTime SangGioVn(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).Add(GioVn);
     public static DateTime TuGioVnSangUtc(DateTime vn) => DateTime.SpecifyKind(vn, DateTimeKind.Utc).Subtract(GioVn);
 
-    public static string Tien(decimal v) =>
-        v.ToString("#,##0", CultureInfo.InvariantCulture).Replace(',', '.') + "đ";
+    /// <summary>Định dạng số tiền theo đơn vị tiền tệ người dùng đang chọn (mặc định VND).</summary>
+    public static string Tien(decimal v) => CurrencyContext.FormatFromVnd(v);
+
+    /// <summary>Định dạng số tiền gốc theo VND (dùng cho hóa đơn/thanh toán ngân hàng).</summary>
+    public static string TienVnd(decimal v) => CurrencyContext.FormatVnd(v);
 
     public static string NgayGio(DateTime? utc) =>
         utc is null ? "—" : SangGioVn(utc.Value).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);

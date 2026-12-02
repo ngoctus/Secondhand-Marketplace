@@ -365,13 +365,6 @@
 
                     @if (User.IsInRole("USER"))
                     {
-                        <a asp-area="User" asp-controller="Reports" asp-action="TaoKyThuat" asp-route-returnUrl="@currentReturnUrl"
-                           class="rm-header-icon-btn"
-                           title="@HienThi.Chon("Báo lỗi kỹ thuật / Sự cố website", "Report technical issue")"
-                           aria-label="@HienThi.Chon("Báo lỗi kỹ thuật", "Report technical issue")">
-                            <i class="bi bi-bug" style="font-size: 18px;" aria-hidden="true"></i>
-                        </a>
-
                         <a asp-area="User" asp-controller="Cart" asp-action="Index" class="rm-header-icon-btn rm-cart-link" title="@L["Nav_Cart"]" aria-label="@L["Nav_Cart"]">
                             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                                 <circle cx="9" cy="21" r="1"></circle>

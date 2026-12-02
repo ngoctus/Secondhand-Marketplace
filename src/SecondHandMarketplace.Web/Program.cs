@@ -148,6 +148,8 @@ public class Program
         builder.Services.AddSignalR();
         builder.Services.AddDatabase(builder.Configuration);
         builder.Services.AddAppServices();
+        builder.Services.AddPaymentGatewayModule(builder.Configuration);
+        builder.Services.AddCurrencyModule(builder.Configuration);
         if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(builder.Configuration["Storage:S3:Bucket"]))
@@ -433,6 +435,7 @@ public class Program
                 context.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"
         });
         app.UseRequestLocalization();
+        app.UseMiddleware<SecondHandMarketplace.Web.Services.Currency.CurrencyMiddleware>();
         app.UseRouting();
         if (redisConnection is not null)
             app.UseMiddleware<DistributedRateLimitMiddleware>();

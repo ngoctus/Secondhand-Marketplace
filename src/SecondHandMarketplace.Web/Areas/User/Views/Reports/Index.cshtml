@@ -1,97 +1,195 @@
 @model List<SecondHandMarketplace.Web.Models.ViewModels.Reports.BaoCaoItemViewModel>
 @{
     ViewData["Title"] = L["Report_HistoryTitle"];
+    var totalCount = Model.Count;
+    var pendingCount = Model.Count(x => x.TrangThai == "PENDING");
+    var resolvedCount = Model.Count(x => x.TrangThai == "RESOLVED");
+    var dismissedCount = Model.Count(x => x.TrangThai == "DISMISSED");
+    var techCount = Model.Count(x => x.LoaiDoiTuong == "TECHNICAL");
 }
 
-<div class="container my-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="h3 mb-1"><i class="bi bi-shield-exclamation text-danger"></i> @L["Report_HistoryTitle"]</h2>
-            <p class="text-muted small mb-0">@L["Report_HistorySubtitle"]</p>
+<div class="rm-report-page">
+    <div class="rm-report-header-card">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rm-report-header-icon">
+                    <i class="bi bi-shield-exclamation"></i>
+                </div>
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h1 class="h4 mb-0 fw-bold">@L["Report_HistoryTitle"]</h1>
+                        <span class="badge rounded-pill bg-danger-subtle text-danger fw-semibold">@totalCount @HienThi.Chon("báo cáo", "reports")</span>
+                    </div>
+                    <p class="text-muted small mb-0 mt-1">@L["Report_HistorySubtitle"]</p>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a asp-area="User" asp-controller="Reports" asp-action="TaoKyThuat" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-bug"></i> @HienThi.Chon("Báo lỗi kỹ thuật", "Report Bug")
+                </a>
+                <a asp-area="" asp-controller="Home" asp-action="Index" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                    <i class="bi bi-arrow-left me-1"></i>@L["Report_BackHome"]
+                </a>
+            </div>
         </div>
-        <div class="d-flex gap-2">
-            <a asp-area="User" asp-controller="Reports" asp-action="TaoKyThuat" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">
-                <i class="bi bi-bug me-1"></i> @HienThi.Chon("Báo lỗi kỹ thuật", "Report Bug")
-            </a>
-            <a asp-area="" asp-controller="Home" asp-action="Index" class="btn btn-rm-secondary btn-sm rounded-pill px-3">
-                &larr; @L["Report_BackHome"]
-            </a>
-        </div>
+
+        @if (Model.Any())
+        {
+            <div class="rm-report-filter-tabs mt-3 pt-3 border-top" id="reportFilterTabs" role="tablist">
+                <button type="button" class="rm-report-tab is-active" data-filter="ALL">
+                    @HienThi.Chon("Tất cả", "All") <span class="rm-report-tab-count">@totalCount</span>
+                </button>
+                <button type="button" class="rm-report-tab" data-filter="PENDING">
+                    @L["Report_StatusPending"] <span class="rm-report-tab-count">@pendingCount</span>
+                </button>
+                <button type="button" class="rm-report-tab" data-filter="RESOLVED">
+                    @L["Report_StatusResolved"] <span class="rm-report-tab-count">@resolvedCount</span>
+                </button>
+                <button type="button" class="rm-report-tab" data-filter="DISMISSED">
+                    @L["Report_StatusDismissed"] <span class="rm-report-tab-count">@dismissedCount</span>
+                </button>
+                @if (techCount > 0)
+                {
+                    <button type="button" class="rm-report-tab" data-filter="TECHNICAL">
+                        <i class="bi bi-bug me-1"></i>@HienThi.Chon("Lỗi kỹ thuật", "Technical") <span class="rm-report-tab-count">@techCount</span>
+                    </button>
+                }
+            </div>
+        }
     </div>
 
     <partial name="_ThongBao" />
 
     @if (!Model.Any())
     {
-        <div class="card text-center p-5 shadow-sm border-0 bg-white rounded-4 rm-empty-state">
-            <div class="card-body">
-                <div class="display-4 text-muted mb-3">&#128737;</div>
-                <h5 class="text-dark fw-bold">@L["Report_EmptyTitle"]</h5>
-                <p class="text-secondary small mb-0">@L["Report_EmptyDesc"]</p>
+        <div class="rm-report-empty-card text-center">
+            <div class="rm-report-empty-icon mb-3">
+                <i class="bi bi-shield-check"></i>
             </div>
+            <h5 class="fw-bold mb-1">@L["Report_EmptyTitle"]</h5>
+            <p class="text-muted small mb-3">@L["Report_EmptyDesc"]</p>
+            <a asp-area="User" asp-controller="Reports" asp-action="TaoKyThuat" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">
+                <i class="bi bi-bug me-1"></i>@HienThi.Chon("Gửi báo lỗi kỹ thuật", "Submit a Bug Report")
+            </a>
         </div>
     }
     else
     {
-        <div class="card shadow-sm border-0 rounded-4 overflow-hidden bg-white">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light small">
-                        <tr>
-                            <th>@L["Report_ColCode"]</th>
-                            <th>@L["Report_ColTarget"]</th>
-                            <th>@L["Report_ColReason"]</th>
-                            <th>@L["Report_ColTime"]</th>
-                            <th>@L["Report_ColStatus"]</th>
-                            <th>@L["Report_ColAdminFeedback"]</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var item in Model)
+        <div class="rm-report-list" id="reportList">
+            @foreach (var item in Model)
+            {
+                var (typeLabel, typeBadgeClass, typeIcon) = item.LoaiDoiTuong switch
+                {
+                    "TECHNICAL" => (HienThi.Chon("Kỹ thuật", "Technical"), "bg-warning-subtle text-warning-emphasis border border-warning-subtle", "bi-bug"),
+                    "PRODUCT" => (HienThi.Chon("Sản phẩm", "Product"), "bg-primary-subtle text-primary border border-primary-subtle", "bi-box-seam"),
+                    "SHOP" => (HienThi.Chon("Cửa hàng", "Shop"), "bg-info-subtle text-info-emphasis border border-info-subtle", "bi-shop"),
+                    "USER" => (HienThi.Chon("Người dùng", "User"), "bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle", "bi-person"),
+                    _ => (item.LoaiDoiTuong, "bg-secondary-subtle text-secondary-emphasis", "bi-flag")
+                };
+
+                var (statusLabel, statusClass, statusIcon) = item.TrangThai switch
+                {
+                    "PENDING" => (L["Report_StatusPending"].Value, "rm-report-status--pending", "bi-hourglass-split"),
+                    "RESOLVED" => (L["Report_StatusResolved"].Value, "rm-report-status--resolved", "bi-check-circle-fill"),
+                    "DISMISSED" => (L["Report_StatusDismissed"].Value, "rm-report-status--dismissed", "bi-x-circle"),
+                    _ => (item.TrangThai, "rm-report-status--dismissed", "bi-info-circle")
+                };
+
+                <article class="rm-report-card" data-status="@item.TrangThai" data-type="@item.LoaiDoiTuong">
+                    <div class="rm-report-card-top">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="rm-report-code">#@item.MaBaoCao</span>
+                            <span class="badge rounded-pill @typeBadgeClass">
+                                <i class="bi @typeIcon me-1"></i>@typeLabel
+                            </span>
+                            <span class="rm-report-target">@item.TenDoiTuong</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="rm-report-status @statusClass">
+                                <i class="bi @statusIcon"></i> @statusLabel
+                            </span>
+                            <span class="text-muted small">
+                                <i class="bi bi-clock me-1"></i>@HienThi.NgayGio(item.NgayTao)
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="rm-report-card-body">
+                        <div class="rm-report-reason">@item.LyDo</div>
+                        @if (!string.IsNullOrWhiteSpace(item.MoTa))
                         {
-                            <tr>
-                                <td class="fw-bold font-monospace">#@item.MaBaoCao</td>
-                                <td>
-                                    @if (item.LoaiDoiTuong == "TECHNICAL")
-                                    {
-                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle me-1">@HienThi.Chon("Kỹ thuật", "Technical")</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="badge bg-secondary me-1">@item.LoaiDoiTuong</span>
-                                    }
-                                    <span class="fw-semibold">@item.TenDoiTuong</span>
-                                </td>
-                                <td>
-                                    <div>@item.LyDo</div>
-                                    @if (!string.IsNullOrEmpty(item.MoTa))
-                                    {
-                                        <small class="text-muted text-truncate d-inline-block" style="max-width: 300px;">@item.MoTa</small>
-                                    }
-                                </td>
-                                <td class="text-muted small">@HienThi.NgayGio(item.NgayTao)</td>
-                                <td>
-                                    @switch (item.TrangThai)
-                                    {
-                                        case "PENDING":
-                                            <span class="badge bg-warning text-dark rounded-pill">@L["Report_StatusPending"]</span>
-                                            break;
-                                        case "RESOLVED":
-                                            <span class="badge bg-success rounded-pill">@L["Report_StatusResolved"]</span>
-                                            break;
-                                        case "DISMISSED":
-                                            <span class="badge bg-secondary rounded-pill">@L["Report_StatusDismissed"]</span>
-                                            break;
-                                    }
-                                </td>
-                                <td>
-                                    @(string.IsNullOrEmpty(item.GhiChuXuLy) ? "-" : item.GhiChuXuLy)
-                                </td>
-                            </tr>
+                            <p class="rm-report-desc mb-0">@item.MoTa</p>
                         }
-                    </tbody>
-                </table>
+                    </div>
+
+                    <div class="rm-report-feedback @(string.IsNullOrWhiteSpace(item.GhiChuXuLy) ? "is-empty" : "")">
+                        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-1">
+                            <span class="rm-report-feedback-label">
+                                <i class="bi bi-chat-left-text me-1"></i>@L["Report_ColAdminFeedback"]
+                            </span>
+                            @if (item.NgayXuLy.HasValue)
+                            {
+                                <span class="text-muted" style="font-size: 12px;">
+                                    @if (!string.IsNullOrWhiteSpace(item.TenNguoiXuLy))
+                                    {
+                                        <span>@item.TenNguoiXuLy &middot; </span>
+                                    }
+                                    @HienThi.NgayGio(item.NgayXuLy.Value)
+                                </span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(item.GhiChuXuLy))
+                        {
+                            <div class="rm-report-feedback-text">@item.GhiChuXuLy</div>
+                        }
+                        else
+                        {
+                            <div class="text-muted small fst-italic">
+                                @HienThi.Chon("Chưa có phản hồi từ quản trị viên.", "No response from admin yet.")
+                            </div>
+                        }
+                    </div>
+                </article>
+            }
+        </div>
+
+        <div class="rm-report-empty-card text-center d-none" id="reportFilterEmpty">
+            <div class="rm-report-empty-icon mb-2">
+                <i class="bi bi-funnel"></i>
             </div>
+            <p class="text-muted small mb-0">@HienThi.Chon("Không có báo cáo nào thuộc mục này.", "No reports match this filter.")</p>
         </div>
     }
 </div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const tabs = document.querySelectorAll('#reportFilterTabs .rm-report-tab');
+            const cards = document.querySelectorAll('#reportList .rm-report-card');
+            const emptyBox = document.getElementById('reportFilterEmpty');
+            if (!tabs.length || !cards.length) return;
+
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    const filter = tab.getAttribute('data-filter');
+                    tabs.forEach(t => t.classList.toggle('is-active', t === tab));
+
+                    let visible = 0;
+                    cards.forEach(card => {
+                        const status = card.getAttribute('data-status');
+                        const type = card.getAttribute('data-type');
+                        const match = filter === 'ALL'
+                            || (filter === 'TECHNICAL' ? type === 'TECHNICAL' : status === filter);
+                        card.classList.toggle('d-none', !match);
+                        if (match) visible++;
+                    });
+
+                    if (emptyBox) {
+                        emptyBox.classList.toggle('d-none', visible > 0);
+                    }
+                });
+            });
+        })();
+    </script>
+}

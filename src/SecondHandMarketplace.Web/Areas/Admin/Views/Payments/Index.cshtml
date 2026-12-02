@@ -1,0 +1,189 @@
+@model List<SecondHandMarketplace.Web.Models.Entities.GiaoDichNganHang>
+@using SecondHandMarketplace.Web.Models.Entities
+@{
+    ViewData["Title"] = "Quản lý giao dịch API ngân hàng";
+    var statusFilter = ViewBag.StatusFilter as string;
+    var providerFilter = ViewBag.ProviderFilter as string;
+    var webhooks = ViewBag.RecentWebhooks as List<NhatKyWebhookThanhToan> ?? new();
+    var pendingRefunds = ViewBag.PendingRefundCount as int? ?? 0;
+}
+
+<link rel="stylesheet" href="~/css/features/payment-gateway.css" asp-append-version="true" />
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1"><i class="bi bi-bank2 text-primary me-2"></i>Giao dịch cổng ngân hàng (Escrow)</h1>
+        <p class="text-muted small mb-0">Theo dõi chiều Thu (VNPay / PayOS), đối soát QueryDR và nhật ký Webhook chống trùng.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <form asp-area="Admin" asp-controller="Payments" asp-action="SweepExpired" method="post">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-outline-warning btn-sm rounded-pill px-3 fw-semibold">
+                <i class="bi bi-clock-history me-1"></i>Quét đơn quá hạn 15p
+            </button>
+        </form>
+        <a asp-area="Admin" asp-controller="Payments" asp-action="Refunds" class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Quản lý Hoàn tiền
+            @if (pendingRefunds > 0)
+            {
+                <span class="badge bg-danger ms-1">@pendingRefunds</span>
+            }
+        </a>
+    </div>
+</div>
+
+<partial name="_ThongBao" />
+
+<form method="get" class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold">Trạng thái giao dịch</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">Tất cả trạng thái</option>
+                @foreach (var s in new[] { "INITIATED", "SUCCESS", "FAILED", "EXPIRED" })
+                {
+                    <option value="@s" selected="@(statusFilter == s)">@s</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold">Cổng thanh toán</label>
+            <select name="provider" class="form-select form-select-sm">
+                <option value="">Tất cả cổng</option>
+                <option value="VNPAY" selected="@(providerFilter == "VNPAY")">VNPAY</option>
+                <option value="PAYOS" selected="@(providerFilter == "PAYOS")">PAYOS</option>
+            </select>
+        </div>
+        <div class="col-md-4 d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm px-3">Lọc</button>
+            <a asp-area="Admin" asp-controller="Payments" asp-action="Index" class="btn btn-outline-secondary btn-sm px-3">Xóa lọc</a>
+        </div>
+    </div>
+</form>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+    <div class="card-header bg-white fw-bold py-3">Danh sách giao dịch (@Model.Count)</div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Mã tham chiếu</th>
+                    <th>Đơn hàng</th>
+                    <th>Cổng</th>
+                    <th>Số tiền</th>
+                    <th>Trạng thái</th>
+                    <th>Hạn / Thanh toán</th>
+                    <th class="text-end">Đối soát</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="7" class="text-center text-muted py-4">Chưa có giao dịch ngân hàng nào.</td></tr>
+                }
+                else
+                {
+                    foreach (var tx in Model)
+                    {
+                        var badgeCss = tx.TrangThai switch
+                        {
+                            "SUCCESS" => "is-success",
+                            "INITIATED" => "is-pending",
+                            "FAILED" => "is-failed",
+                            _ => "is-expired"
+                        };
+                        <tr>
+                            <td>
+                                <div class="font-monospace fw-semibold">@tx.MaThamChieu</div>
+                                @if (!string.IsNullOrWhiteSpace(tx.MaGiaoDichCong))
+                                {
+                                    <div class="text-muted" style="font-size:11px">BankRef: @tx.MaGiaoDichCong</div>
+                                }
+                            </td>
+                            <td>
+                                <div class="fw-semibold">#@tx.DonHang.MaDon</div>
+                                <div class="text-muted" style="font-size:11px">Đơn: @tx.DonHang.TrangThai / TT: @tx.DonHang.TrangThaiThanhToan</div>
+                            </td>
+                            <td><span class="badge bg-light text-dark border">@tx.NhaCungCap</span></td>
+                            <td class="fw-bold text-primary">@tx.SoTien.ToString("N0")₫</td>
+                            <td>
+                                <span class="rm-pay-status-badge @badgeCss">@tx.TrangThai</span>
+                                @if (!string.IsNullOrWhiteSpace(tx.GhiChu))
+                                {
+                                    <div class="text-muted mt-1" style="font-size:11px; max-width:220px">@tx.GhiChu</div>
+                                }
+                            </td>
+                            <td class="text-muted">
+                                <div>Tạo: @HienThi.NgayGio(tx.NgayTao)</div>
+                                @if (tx.ThoiGianThanhToan.HasValue)
+                                {
+                                    <div class="text-success">TT: @HienThi.NgayGio(tx.ThoiGianThanhToan.Value)</div>
+                                }
+                                else
+                                {
+                                    <div>Hạn: @HienThi.NgayGio(tx.HetHanLuc)</div>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (tx.TrangThai == "INITIATED")
+                                {
+                                    <form asp-area="Admin" asp-controller="Payments" asp-action="Sync" asp-route-id="@tx.MaGiaoDichNH" method="post" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-outline-primary btn-sm rounded-pill">
+                                            <i class="bi bi-arrow-repeat me-1"></i>QueryDR
+                                        </button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="card-header bg-white fw-bold py-3">Nhật ký Webhook gần nhất (@webhooks.Count)</div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Thời gian</th>
+                    <th>Cổng</th>
+                    <th>EventKey (Idempotency)</th>
+                    <th>Chữ ký</th>
+                    <th>Kết quả xử lý</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!webhooks.Any())
+                {
+                    <tr><td colspan="5" class="text-center text-muted py-3">Chưa nhận webhook nào.</td></tr>
+                }
+                else
+                {
+                    foreach (var w in webhooks)
+                    {
+                        <tr>
+                            <td class="text-muted">@HienThi.NgayGio(w.NgayNhan)</td>
+                            <td>@w.NhaCungCap</td>
+                            <td class="font-monospace">@w.EventKey</td>
+                            <td>
+                                @if (w.ChuKyHopLe)
+                                {
+                                    <span class="badge bg-success-subtle text-success">Hợp lệ</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger-subtle text-danger">Sai chữ ký</span>
+                                }
+                            </td>
+                            <td>@w.KetQuaXuLy</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

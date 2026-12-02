@@ -44,7 +44,10 @@
                         <label class="btn-rm-outline rm-avatar-upload-btn" for="avatarFileInput">
                             @L["Profile_ChooseAvatar"]
                         </label>
-                        <input asp-for="AvatarFile" id="avatarFileInput" type="file" accept=".jpg,.jpeg,.png,.webp" class="visually-hidden" />
+                        <input asp-for="AvatarFile" id="avatarFileInput" type="file" accept=".jpg,.jpeg,.png,.webp" class="visually-hidden"
+                               data-rm-image-editor data-editor-aspect="1:1" data-editor-max-width="800" />
+                        <link rel="stylesheet" href="~/css/features/image-upload-editor.css" asp-append-version="true" />
+                        <script src="~/js/image-upload-editor.js" asp-append-version="true"></script>
                         <span asp-validation-for="AvatarFile" class="text-danger small d-block mt-1"></span>
                     </div>
                 </div>
