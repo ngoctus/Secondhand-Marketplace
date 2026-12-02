@@ -77,6 +77,9 @@
                 <a class="admin-nav-item" asp-area="Admin" asp-controller="Sellers" asp-action="Index">
                     <i class="bi bi-shop"></i> <span>@L["Admin_Sellers"]</span>
                 </a>
+                <a class="admin-nav-item" asp-area="Admin" asp-controller="BannedShopOrders" asp-action="Index">
+                    <i class="bi bi-shop-window"></i> <span>@(HienThi.LaTiengAnh ? "Banned Shop Orders" : "Đơn shop bị khóa")</span>
+                </a>
                 <a class="admin-nav-item" asp-area="Admin" asp-controller="Reviews" asp-action="Index">
                     <i class="bi bi-star"></i> <span>@L["Admin_Reviews"]</span>
                 </a>

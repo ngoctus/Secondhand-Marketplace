@@ -149,6 +149,7 @@ public class Program
         builder.Services.AddDatabase(builder.Configuration);
         builder.Services.AddAppServices();
         builder.Services.AddPaymentGatewayModule(builder.Configuration);
+        builder.Services.AddShopBanRefundModule();
         builder.Services.AddCurrencyModule(builder.Configuration);
         if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
         {
