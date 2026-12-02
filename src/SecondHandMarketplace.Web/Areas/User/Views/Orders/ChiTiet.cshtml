@@ -43,6 +43,11 @@
         <div class="alert alert-light border rounded-3"><strong>@L["OrderDetail_DeliveryTime"]</strong> @Model.KhungGioNhan</div>
     }
 
+    @if (ViewBag.Meetup is SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupCardVm meetupVm)
+    {
+        <partial name="~/Areas/User/Views/Shared/_MeetupAssuranceCard.cshtml" model="meetupVm" />
+    }
+
     <!-- Thanh trạng thái & Nút thao tác -->
     <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-4">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
@@ -271,8 +276,9 @@
         @foreach (var sp in Model.DanhSachSanPham)
         {
             <div class="d-flex align-items-center gap-3 py-2 border-bottom">
-                <img src="@(string.IsNullOrEmpty(sp.AnhDaiDien) ? "https://placehold.co/60x60?text=SP" : sp.AnhDaiDien)"
-                     class="rounded-3 border" style="width: 60px; height: 60px; object-fit: cover;" alt="@sp.TenSanPham" />
+                <img src="@(string.IsNullOrEmpty(sp.AnhDaiDien) ? "/uploads/products/placeholder.svg" : sp.AnhDaiDien)"
+                     class="rounded-3 border" style="width: 60px; height: 60px; object-fit: cover;" alt="@sp.TenSanPham"
+                     onerror="this.src='/uploads/products/placeholder.svg';" />
                 <div class="flex-grow-1 min-w-0">
                     <div class="fw-semibold text-truncate text-dark">
                         <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@sp.MaSanPham" class="text-decoration-none text-dark">

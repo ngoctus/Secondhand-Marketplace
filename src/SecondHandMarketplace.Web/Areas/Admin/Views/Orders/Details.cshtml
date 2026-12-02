@@ -9,7 +9,7 @@
         <h2>@L["E_OrderDetailTitle", Model.MaDon]</h2>
         <p class="muted">@L["E_OrderBuyerShopMeta", Model.BuyerName, Model.ShopName, Model.SellerName, HienThi.NgayGio(Model.CreatedAt)]</p>
     </div>
-    <span class="@HienThi.LopTrangThai(Model.Status)">@HienThi.TrangThaiDon(Model.Status)</span>
+    <span class="@HienThi.LopTrangThai(Model.Status)">@HienThi.TrangThaiDon(Model.Status, Model.HinhThucNhan)</span>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(Model.DeliveryWindow))

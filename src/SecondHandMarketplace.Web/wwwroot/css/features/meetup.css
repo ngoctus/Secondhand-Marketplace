@@ -1,0 +1,199 @@
+/* ==========================================================================
+   Cơ chế Bảo đảm Gặp mặt Trực tiếp (GAP_TRUC_TIEP) - Re:Market Theme Tokens
+   Giữ nguyên bảng màu gốc của sàn (--color-primary, --color-surface, --color-border)
+   ========================================================================== */
+
+.rm-meetup-card {
+    background: #ffffff;
+    border: 1px solid var(--color-border, #e2e8f0);
+    border-top: 4px solid var(--color-primary, #68705A);
+    border-radius: 16px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+    padding: 22px;
+    margin-bottom: 24px;
+}
+
+.rm-meetup-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--color-border-subtle, #edf2f7);
+    margin-bottom: 18px;
+}
+
+.rm-meetup-title {
+    font-weight: 700;
+    font-size: 16px;
+    color: var(--color-text, #1f2937);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* 4-Step Progress Bar */
+.rm-meetup-stepper {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.rm-meetup-step {
+    position: relative;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--color-surface, #f8fafc);
+    border: 1px solid var(--color-border-subtle, #e2e8f0);
+    transition: all 0.2s ease;
+}
+
+.rm-meetup-step.is-done {
+    background: var(--color-primary-subtle, rgba(104, 112, 90, 0.08));
+    border-color: var(--color-primary, #68705A);
+}
+
+.rm-meetup-step.is-active {
+    background: #ffffff;
+    border-color: var(--color-primary, #68705A);
+    box-shadow: 0 2px 10px rgba(40, 91, 67, 0.1);
+}
+
+.rm-meetup-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 700;
+    background: #e2e8f0;
+    color: #475569;
+    margin-bottom: 6px;
+}
+
+.rm-meetup-step.is-done .rm-meetup-step-num,
+.rm-meetup-step.is-active .rm-meetup-step-num {
+    background: var(--color-primary, #68705A);
+    color: #ffffff;
+}
+
+.rm-meetup-step-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-text, #1f2937);
+    line-height: 1.3;
+}
+
+.rm-meetup-step-sub {
+    font-size: 11px;
+    color: var(--color-text-muted, #64748b);
+    margin-top: 2px;
+}
+
+/* Info & Action Grids */
+.rm-meetup-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+}
+
+.rm-meetup-box {
+    background: var(--color-surface, #f8fafc);
+    border: 1px solid var(--color-border-subtle, #e2e8f0);
+    border-radius: 12px;
+    padding: 16px;
+}
+
+.rm-meetup-pin-box {
+    background: #ffffff;
+    border: 1.5px dashed var(--color-primary, #68705A);
+    border-radius: 12px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.rm-meetup-pin-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: 5px;
+    color: var(--color-primary, #285b43);
+}
+
+.rm-meetup-spot-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border, #cbd5e1);
+    background: #ffffff;
+    color: var(--color-text, #334155);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.rm-meetup-spot-chip:hover {
+    border-color: var(--color-primary, #68705A);
+    background: var(--color-primary-subtle, rgba(104, 112, 90, 0.08));
+    color: var(--color-primary, #285b43);
+}
+
+.rm-meetup-checkin-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.rm-meetup-checkin-pill {
+    flex: 1 1 180px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--color-border-subtle, #e2e8f0);
+    background: #ffffff;
+    font-size: 12px;
+}
+
+.rm-meetup-checkin-pill.is-checked {
+    border-color: #198754;
+    background: rgba(25, 135, 84, 0.06);
+}
+
+/* Checkout Assurance Box */
+.rm-checkout-meetup-panel {
+    background: var(--color-surface, #f8fafc);
+    border: 1px solid var(--color-border, #cbd5e1);
+    border-left: 4px solid var(--color-primary, #68705A);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+@media (max-width: 767.98px) {
+    .rm-meetup-stepper {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .rm-meetup-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .rm-meetup-card {
+        padding: 16px;
+    }
+
+    .rm-meetup-pin-code {
+        font-size: 20px;
+        letter-spacing: 3px;
+    }
+}

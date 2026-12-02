@@ -42,6 +42,13 @@ public class CheckoutViewModel : IValidatableObject
     [StringLength(200)]
     public string? KhungGioNhan { get; set; }
 
+    /// <summary>Ngày giờ hẹn gặp mặt trực tiếp (giờ Việt Nam, dùng cho GAP_TRUC_TIEP).</summary>
+    public DateTime? ThoiGianHen { get; set; }
+
+    /// <summary>Ghi chú nhận diện / an toàn tại điểm hẹn công cộng (dùng cho GAP_TRUC_TIEP).</summary>
+    [StringLength(500)]
+    public string? GhiChuAnToan { get; set; }
+
 
 
     [RegularExpression("^(COD|BANK_TRANSFER)$", ErrorMessage = "Phương thức thanh toán hiện chưa được hỗ trợ.")]
@@ -65,6 +72,15 @@ public class CheckoutViewModel : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (string.Equals(HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(DiaChiChiTiet) && !MaTinhThanh.HasValue && string.IsNullOrWhiteSpace(DiaChiNhan))
+            {
+                yield return new ValidationResult("Vui lòng nhập điểm hẹn công cộng hoặc chọn khu vực hẹn gặp.", new[] { nameof(DiaChiChiTiet) });
+            }
+            yield break;
+        }
+
         if (!MaTinhThanh.HasValue && string.IsNullOrWhiteSpace(DiaChiNhan))
         {
             yield return new ValidationResult("Vui lòng chọn Tỉnh/Thành phố nhận hàng.", new[] { nameof(MaTinhThanh) });

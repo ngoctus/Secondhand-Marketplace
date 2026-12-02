@@ -6,6 +6,7 @@ using SecondHandMarketplace.Web.Models.ViewModels.Orders;
 using SecondHandMarketplace.Web.Services.Accounts;
 using SecondHandMarketplace.Web.Services.Areas;
 using SecondHandMarketplace.Web.Services.Disputes;
+using SecondHandMarketplace.Web.Services.Meetup;
 using SecondHandMarketplace.Web.Services.Orders;
 
 namespace SecondHandMarketplace.Web.Areas.User.Controllers;
@@ -44,7 +45,7 @@ public class OrdersController : UserBaseController
 
     /// <summary>Xem chi tiết một đơn mua.</summary>
     [HttpGet]
-    public async Task<IActionResult> ChiTiet(int id)
+    public async Task<IActionResult> ChiTiet(int id, [FromServices] IMeetupAssuranceService meetupService)
     {
         var userId = User.LayNguoiDungId()!.Value;
         var vm = await _orderService.LayChiTietDonMuaAsync(userId, id);
@@ -53,6 +54,13 @@ public class OrdersController : UserBaseController
             this.ThongBaoLoi("Không tìm thấy đơn hàng.");
             return RedirectToAction(nameof(Index));
         }
+
+        if (string.Equals(vm.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        {
+            ViewBag.Meetup = await meetupService.LayThongTinChoNguoiMuaAsync(
+                userId, id, Url.Action(nameof(ChiTiet), new { id }) ?? string.Empty);
+        }
+
         return View(vm);
     }
 
@@ -115,6 +123,23 @@ public class OrdersController : UserBaseController
                     : $"{tenXa}, {tenTinh}";
                 ModelState.Remove(nameof(model.DiaChiNhan));
             }
+        }
+        else if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase)
+                 && string.IsNullOrWhiteSpace(model.DiaChiNhan)
+                 && !string.IsNullOrWhiteSpace(model.DiaChiChiTiet))
+        {
+            model.DiaChiNhan = model.DiaChiChiTiet.Trim();
+            ModelState.Remove(nameof(model.DiaChiNhan));
+        }
+
+        if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase)
+            && model.ThoiGianHen.HasValue
+            && string.IsNullOrWhiteSpace(model.KhungGioNhan))
+        {
+            var henUtc = HienThi.TuGioVnSangUtc(model.ThoiGianHen.Value);
+            var note = string.IsNullOrWhiteSpace(model.GhiChuAnToan) ? "" : $" · {model.GhiChuAnToan.Trim()}";
+            model.KhungGioNhan = $"{HienThi.NgayGio(henUtc)}{note}";
+            if (model.KhungGioNhan.Length > 200) model.KhungGioNhan = model.KhungGioNhan[..200];
         }
 
         CheckoutViewModel? checkoutData = null;

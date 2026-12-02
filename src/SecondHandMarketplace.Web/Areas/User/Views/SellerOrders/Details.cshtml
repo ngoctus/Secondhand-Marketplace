@@ -28,6 +28,11 @@
     <div class="alert alert-light border rounded-3"><strong>@L["SellerOrder_DeliveryWindow"]</strong> @Model.DeliveryWindow</div>
 }
 
+@if (ViewBag.Meetup is SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupCardVm meetupVm)
+{
+    <partial name="~/Areas/User/Views/Shared/_MeetupAssuranceCard.cshtml" model="meetupVm" />
+}
+
 <div class="row g-4">
     <div class="col-lg-8">
         <partial name="_ChiTietDon" model="Model" />

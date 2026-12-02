@@ -1,0 +1,179 @@
+@model SecondHandMarketplace.Web.Models.ViewModels.Meetup.AdminMeetupDashboardVm
+@using SecondHandMarketplace.Web.Services.Meetup
+@{
+    ViewData["Title"] = HienThi.Chon("Giám sát Gặp mặt trực tiếp", "Meetup Assurance Monitor");
+    var currentFilter = (Model.Filter ?? "").ToLowerInvariant();
+}
+
+<div class="page-head d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+        <h2><i class="bi bi-people-fill text-success me-2"></i>@ViewData["Title"]</h2>
+        <p class="muted mb-0">@HienThi.Chon("Theo dõi lịch hẹn công cộng, dấu thời gian check-in 2 bên, sự cố bùng kèo (No-Show) và phân xử tiền cọc giữ chỗ.", "Monitor public meetups, 2-way check-in timestamps, no-show incidents, and deposit resolutions.")</p>
+    </div>
+</div>
+
+<!-- KPI Cards -->
+<div class="kpi-grid">
+    <a class="kpi @(string.IsNullOrEmpty(currentFilter) ? "highlight" : "")" asp-action="Index">
+        <span>@HienThi.Chon("Tổng lịch hẹn", "Total Meetups")</span>
+        <b>@Model.TongLichHen</b>
+        <small>@HienThi.Chon("Tất cả đơn gặp mặt", "All in-person orders")</small>
+    </a>
+    <a class="kpi @(currentFilter == "active" ? "highlight" : "")" asp-action="Index" asp-route-filter="active">
+        <span>@HienThi.Chon("Đang thực hiện", "Active Meetups")</span>
+        <b>@Model.DangThucHien</b>
+        <small>@HienThi.Chon("Chờ chốt / Đang hẹn / Check-in", "Pending / Scheduled / Checked-in")</small>
+    </a>
+    <a class="kpi @(currentFilter == "completed" ? "highlight" : "")" asp-action="Index" asp-route-filter="completed">
+        <span>@HienThi.Chon("Hoàn tất 2 chiều", "2-Way Confirmed")</span>
+        <b>@Model.HoanTatHaiChieu</b>
+        <small>@HienThi.Chon("Đã xác nhận PIN 6 số", "Verified by 6-digit PIN")</small>
+    </a>
+    <a class="kpi @(currentFilter == "incidents" ? "highlight" : "")" asp-action="Index" asp-route-filter="incidents">
+        <span>@HienThi.Chon("Sự cố / Quá hạn", "Incidents / Overdue")</span>
+        <b class="text-danger">@(Model.SuCoNoShow + Model.QuaHanHoacChoCoc)</b>
+        <small>@string.Format(HienThi.Chon("{0} No-Show · {1} quá hạn/chờ cọc", "{0} No-Show · {1} overdue/deposit"), Model.SuCoNoShow, Model.QuaHanHoacChoCoc)</small>
+    </a>
+</div>
+
+<!-- Filter Tabs & Search -->
+<div class="status-tabs">
+    <a class="@(string.IsNullOrEmpty(currentFilter) ? "on" : "")" asp-action="Index" asp-route-q="@Model.Q">@HienThi.Chon("Tất cả", "All") <b>@Model.TongLichHen</b></a>
+    <a class="@(currentFilter == "incidents" ? "on" : "")" asp-action="Index" asp-route-filter="incidents" asp-route-q="@Model.Q">@HienThi.Chon("Sự cố & Chờ phân xử", "Incidents & Disputes") <b>@(Model.SuCoNoShow + Model.QuaHanHoacChoCoc)</b></a>
+    <a class="@(currentFilter == "active" ? "on" : "")" asp-action="Index" asp-route-filter="active" asp-route-q="@Model.Q">@HienThi.Chon("Đang hẹn", "Active") <b>@Model.DangThucHien</b></a>
+    <a class="@(currentFilter == "completed" ? "on" : "")" asp-action="Index" asp-route-filter="completed" asp-route-q="@Model.Q">@HienThi.Chon("Hoàn tất 2 chiều", "Completed") <b>@Model.HoanTatHaiChieu</b></a>
+</div>
+
+<form method="get" class="row g-2 mb-3">
+    <input type="hidden" name="filter" value="@Model.Filter" />
+    <div class="col-md-6">
+        <input name="q" value="@Model.Q" class="form-control" placeholder="@HienThi.Chon("Tìm theo mã đơn, shop, người mua hoặc điểm hẹn...", "Search by order code, shop, buyer, or location...")" />
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-rm-primary" type="submit">@HienThi.Chon("Tìm kiếm", "Search")</button>
+    </div>
+</form>
+
+@if (Model.Items.Count == 0)
+{
+    <div class="empty panel rm-empty-state">@HienThi.Chon("Chưa có lịch hẹn gặp mặt trực tiếp nào khớp bộ lọc.", "No in-person meetups match the current filter.")</div>
+}
+else
+{
+    <div class="panel table-wrap">
+        <table class="table align-middle">
+            <thead>
+                <tr>
+                    <th>@HienThi.Chon("ĐƠN HÀNG", "ORDER")</th>
+                    <th>@HienThi.Chon("HAI BÊN", "PARTIES")</th>
+                    <th>@HienThi.Chon("LỊCH & ĐIỂM HẸN", "SCHEDULE & SPOT")</th>
+                    <th>@HienThi.Chon("CHECK-IN", "CHECK-IN")</th>
+                    <th>@HienThi.Chon("TIỀN CỌC", "DEPOSIT")</th>
+                    <th>@HienThi.Chon("TRẠNG THÁI", "STATUS")</th>
+                    <th class="text-end">@HienThi.Chon("PHÂN XỬ", "ACTION")</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var item in Model.Items)
+            {
+                var collapseId = $"adminResolve_{item.MaDonHang}";
+                <tr>
+                    <td>
+                        <a asp-area="Admin" asp-controller="Orders" asp-action="Details" asp-route-id="@item.MaDonHang" class="fw-bold text-decoration-none font-monospace">
+                            #@item.MaDon
+                        </a>
+                        <div class="small text-muted">@HienThi.Tien(item.TongTien)</div>
+                        <span class="badge bg-light text-secondary border" style="font-size: 10.5px;">@HienThi.TrangThaiDon(item.OrderStatus, "GAP_TRUC_TIEP")</span>
+                    </td>
+                    <td class="small">
+                        <div><strong>Shop:</strong> @item.ShopName (@item.SellerName)</div>
+                        <div><strong>@HienThi.Chon("Mua:", "Buyer:")</strong> @item.BuyerName · @item.BuyerPhone</div>
+                    </td>
+                    <td class="small" style="max-width: 240px;">
+                        <div class="fw-semibold text-dark">@item.DiaDiemHen</div>
+                        <div class="text-muted">@(item.ThoiGianHenUtc.HasValue ? HienThi.NgayGio(item.ThoiGianHenUtc) : HienThi.Chon("Chưa chốt giờ", "Unscheduled"))</div>
+                        @if (!string.IsNullOrWhiteSpace(item.GhiChuAnToan))
+                        {
+                            <div class="text-muted fst-italic">@item.GhiChuAnToan</div>
+                        }
+                    </td>
+                    <td class="small">
+                        <div>
+                            <i class="bi @(item.NguoiMuaDaDenLuc.HasValue ? "bi-check-circle-fill text-success" : "bi-dash-circle text-muted")"></i>
+                            @HienThi.Chon("Mua:", "Buyer:") @(item.NguoiMuaDaDenLuc.HasValue ? HienThi.NgayGio(item.NguoiMuaDaDenLuc) : "—")
+                        </div>
+                        <div>
+                            <i class="bi @(item.NguoiBanDaDenLuc.HasValue ? "bi-check-circle-fill text-success" : "bi-dash-circle text-muted")"></i>
+                            @HienThi.Chon("Bán:", "Seller:") @(item.NguoiBanDaDenLuc.HasValue ? HienThi.NgayGio(item.NguoiBanDaDenLuc) : "—")
+                        </div>
+                    </td>
+                    <td class="small">
+                        <div class="fw-bold">@(item.TienCocYeuCau > 0 ? HienThi.Tien(item.TienCocYeuCau) : "0đ")</div>
+                        <span class="badge rounded-pill @MeetupRules.LopTrangThaiCoc(item.TrangThaiCoc)" style="font-size: 10.5px;">
+                            @MeetupRules.TenTrangThaiCoc(item.TrangThaiCoc)
+                        </span>
+                    </td>
+                    <td>
+                        <span class="badge rounded-pill @MeetupRules.LopTrangThaiHen(item.TrangThaiHen)">
+                            @MeetupRules.TenTrangThaiHen(item.TrangThaiHen)
+                        </span>
+                        @if (!string.IsNullOrWhiteSpace(item.LyDoNoShow))
+                        {
+                            <div class="small text-danger mt-1" style="max-width: 200px;">@item.LyDoNoShow</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(item.GhiChuAdmin))
+                        {
+                            <div class="small text-success mt-1" style="max-width: 200px;"><strong>Admin:</strong> @item.GhiChuAdmin</div>
+                        }
+                    </td>
+                    <td class="text-end">
+                        @if (item.CanResolveDeposit)
+                        {
+                            <button type="button" class="btn btn-sm btn-rm-outline rounded-pill" data-bs-toggle="collapse" data-bs-target="#@collapseId">
+                                @HienThi.Chon("Xử lý cọc", "Resolve")
+                            </button>
+                        }
+                        else
+                        {
+                            <a asp-area="Admin" asp-controller="Orders" asp-action="Details" asp-route-id="@item.MaDonHang" class="btn btn-sm btn-light border rounded-pill">
+                                @HienThi.Chon("Chi tiết", "Details")
+                            </a>
+                        }
+                    </td>
+                </tr>
+                @if (item.CanResolveDeposit)
+                {
+                    <tr class="collapse bg-light" id="@collapseId">
+                        <td colspan="7">
+                            <form asp-action="PhanXuCoc" method="post" class="row g-2 align-items-end p-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="maDonHang" value="@item.MaDonHang" />
+                                <input type="hidden" name="filter" value="@Model.Filter" />
+                                <input type="hidden" name="q" value="@Model.Q" />
+                                <div class="col-md-4">
+                                    <label class="form-label small fw-semibold mb-1">@HienThi.Chon("Quyết định xử lý cọc", "Deposit Decision")</label>
+                                    <select name="trangThaiCocMoi" class="form-select form-select-sm" required>
+                                        <option value="@MeetupRules.CocStatus.HoanCoc">@HienThi.Chon("Hoàn trả / Giải phóng cọc (HOAN_COC)", "Release / Refund Deposit (HOAN_COC)")</option>
+                                        <option value="@MeetupRules.CocStatus.TichThuCocMua">@HienThi.Chon("Phạt cọc Người mua (bùng kèo) - TICH_THU_COC_MUA", "Forfeit Buyer Deposit - TICH_THU_COC_MUA")</option>
+                                        <option value="@MeetupRules.CocStatus.TichThuCocBan">@HienThi.Chon("Phạt cọc Người bán (bùng kèo) - TICH_THU_COC_BAN", "Forfeit Seller Deposit - TICH_THU_COC_BAN")</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold mb-1">@HienThi.Chon("Ghi chú phân xử (tối thiểu 5 ký tự)", "Admin Resolution Note (min 5 chars)")</label>
+                                    <input type="text" name="ghiChuAdmin" class="form-control form-control-sm" required minlength="5" maxlength="500"
+                                           value="@item.GhiChuAdmin" placeholder="@HienThi.Chon("Căn cứ check-in hai bên để chốt hoàn/phạt cọc...", "Basis of resolution from check-in evidence...")" />
+                                </div>
+                                <div class="col-md-2">
+                                    <button type="submit" class="btn btn-sm btn-rm-primary w-100">
+                                        <i class="bi bi-shield-check me-1"></i>@HienThi.Chon("Chốt xử lý", "Confirm")
+                                    </button>
+                                </div>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+}

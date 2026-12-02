@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SecondHandMarketplace.Web.Common;
 using SecondHandMarketplace.Web.Models.ViewModels.Orders;
+using SecondHandMarketplace.Web.Services.Meetup;
 using SecondHandMarketplace.Web.Services.OrderManagement;
 using SecondHandMarketplace.Web.Services.Orders;
 
@@ -29,12 +30,20 @@ public sealed class SellerOrdersController(IOrderManagementService orders) : Use
     }
 
     [HttpGet]
-    public async Task<IActionResult> Details(int id, CancellationToken ct)
+    public async Task<IActionResult> Details(int id, [FromServices] IMeetupAssuranceService meetupService, CancellationToken ct)
     {
         var userId = User.LayNguoiDungId();
         if (userId is null) return Challenge();
         var vm = await orders.GetSellerOrderAsync(userId.Value, id, ct);
-        return vm is null ? NotFound() : View(vm);
+        if (vm is null) return NotFound();
+
+        if (string.Equals(vm.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        {
+            ViewBag.Meetup = await meetupService.LayThongTinChoNguoiBanAsync(
+                userId.Value, id, Url.Action(nameof(Details), new { id }) ?? string.Empty, ct);
+        }
+
+        return View(vm);
     }
 
     [HttpPost, ValidateAntiForgeryToken]

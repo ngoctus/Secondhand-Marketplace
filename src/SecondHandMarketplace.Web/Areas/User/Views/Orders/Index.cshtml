@@ -70,7 +70,13 @@
                         <span class="text-muted mx-2">|</span>
                         <span class="font-monospace text-secondary small">@string.Format(L["Order_OrderCode"].Value, don.MaDon)</span>
                     </div>
-                    <div>
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        @if (don.HinhThucNhan == "GAP_TRUC_TIEP")
+                        {
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1" style="font-size: 11px;">
+                                <i class="bi bi-people-fill me-1"></i>@HienThi.Chon("Gặp mặt trực tiếp", "Meetup")
+                            </span>
+                        }
                         <span class="badge @(don.TrangThai switch {
                             "PENDING" => "bg-warning text-dark",
                             "CONFIRMED" => "bg-info text-dark",
@@ -90,8 +96,9 @@
                     @foreach (var sp in don.ChiTiet)
                     {
                         <div class="d-flex align-items-center gap-3 py-2 border-bottom">
-                            <img src="@(string.IsNullOrEmpty(sp.AnhDaiDien) ? "https://placehold.co/60x60?text=SP" : sp.AnhDaiDien)" 
-                                 class="rounded-3 border" style="width: 60px; height: 60px; object-fit: cover;" alt="@sp.TenSanPham" />
+                            <img src="@(string.IsNullOrEmpty(sp.AnhDaiDien) ? "/uploads/products/placeholder.svg" : sp.AnhDaiDien)" 
+                                 class="rounded-3 border" style="width: 60px; height: 60px; object-fit: cover;" alt="@sp.TenSanPham"
+                                 onerror="this.src='/uploads/products/placeholder.svg';" />
                             <div class="flex-grow-1 min-w-0">
                                 <div class="fw-semibold text-truncate text-dark">@sp.TenSanPham</div>
                                 <div class="text-muted small" style="font-size: 11px;">@L["Order_UniqueQuantity"]</div>

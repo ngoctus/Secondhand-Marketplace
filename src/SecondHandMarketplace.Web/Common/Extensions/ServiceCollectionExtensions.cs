@@ -106,6 +106,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IDashboardService, DashboardService>();
         // Pháº§n E
         services.AddScoped<IOrderManagementService, OrderManagementService>();
+        services.AddGapTrucTiepServices();
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<IAuctionRealtime, AuctionRealtime>();
         services.AddScoped<IAuctionService, AuctionService>();
