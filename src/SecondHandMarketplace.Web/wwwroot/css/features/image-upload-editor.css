@@ -1,0 +1,223 @@
+/* ===== Client-side Image Upload Editor (Crop / Rotate / Compress) ===== */
+.rm-imged-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2050;
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+
+.rm-imged-backdrop[hidden] {
+    display: none !important;
+}
+
+.rm-imged-modal {
+    width: 100%;
+    max-width: 860px;
+    max-height: 94vh;
+    background: #ffffff;
+    border-radius: 18px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.rm-imged-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 20px;
+    border-bottom: 1px solid #e5e7eb;
+    background: #fafaf7;
+}
+
+.rm-imged-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #1f2937;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+.rm-imged-counter {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(104, 112, 90, 0.14);
+    color: #4f5744;
+}
+
+.rm-imged-close {
+    border: none;
+    background: transparent;
+    font-size: 22px;
+    line-height: 1;
+    color: #6b7280;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 8px;
+}
+
+.rm-imged-close:hover {
+    background: #eef0ea;
+    color: #111827;
+}
+
+.rm-imged-body {
+    display: grid;
+    grid-template-columns: 1fr 270px;
+    gap: 0;
+    overflow: auto;
+    flex: 1;
+}
+
+.rm-imged-stage-wrap {
+    background: #111827;
+    position: relative;
+    min-height: 360px;
+    max-height: 58vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+}
+
+.rm-imged-canvas {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    cursor: grab;
+}
+
+.rm-imged-canvas:active {
+    cursor: grabbing;
+}
+
+.rm-imged-stage-hint {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.72);
+    color: #f8fafc;
+    font-size: 11.5px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.rm-imged-controls {
+    padding: 16px;
+    border-left: 1px solid #e5e7eb;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+}
+
+.rm-imged-group-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6b7280;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.rm-imged-btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.rm-imged-chip {
+    flex: 1 1 auto;
+    min-width: 46px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    color: #374151;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s ease;
+}
+
+.rm-imged-chip:hover {
+    border-color: #68705A;
+    background: #f5f6f1;
+}
+
+.rm-imged-chip.is-active {
+    background: #68705A;
+    border-color: #68705A;
+    color: #ffffff;
+}
+
+.rm-imged-slider {
+    width: 100%;
+    accent-color: #68705A;
+    cursor: pointer;
+}
+
+.rm-imged-stats {
+    background: #f4f6f0;
+    border: 1px solid #dce2d2;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 12px;
+    color: #374151;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.rm-imged-savings {
+    font-weight: 700;
+    color: #15803d;
+}
+
+.rm-imged-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 20px;
+    border-top: 1px solid #e5e7eb;
+    background: #fafaf7;
+}
+
+@media (max-width: 767.98px) {
+    .rm-imged-body {
+        grid-template-columns: 1fr;
+    }
+
+    .rm-imged-stage-wrap {
+        min-height: 260px;
+        max-height: 44vh;
+    }
+
+    .rm-imged-controls {
+        border-left: none;
+        border-top: 1px solid #e5e7eb;
+    }
+}
