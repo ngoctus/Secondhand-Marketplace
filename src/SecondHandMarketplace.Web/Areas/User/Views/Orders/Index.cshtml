@@ -103,7 +103,7 @@
                                 <div class="fw-semibold text-truncate text-dark">@sp.TenSanPham</div>
                                 <div class="text-muted small" style="font-size: 11px;">@L["Order_UniqueQuantity"]</div>
                             </div>
-                            <div class="fw-bold text-success text-nowrap">@sp.Gia.ToString("N0") ₫</div>
+                            <div class="fw-bold text-success text-nowrap">@HienThi.Tien(sp.Gia)</div>
                         </div>
                     }
 
@@ -119,7 +119,7 @@
                         <div class="d-flex align-items-center gap-3">
                             <div>
                                 <span class="text-muted small">@L["Order_Total"]</span>
-                                <span class="h5 fw-bold text-success ms-1 mb-0">@don.TongTien.ToString("N0") ₫</span>
+                                <span class="h5 fw-bold text-success ms-1 mb-0">@HienThi.Tien(don.TongTien)</span>
                             </div>
                             <a asp-area="User" asp-controller="Orders" asp-action="ChiTiet" asp-route-id="@don.MaDonHang" 
                                class="btn btn-rm-outline btn-sm rounded-pill px-3 fw-semibold">

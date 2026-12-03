@@ -10,6 +10,7 @@ For a database that already has the prior Re:Market schema, back it up and apply
 2. `202611_danh_gia_phan_hoi_shop.sql` — standalone compatibility migration for review-response columns; it is idempotent and becomes a no-op after step 1.
 3. `202611_seed_tukhoacam_high_low.sql` — synchronizes moderation keyword levels. Requires the prior moderation schema to already include `dbo.TuKhoaCam.MucDo` and `dbo.fn_ChuanHoaChuoi`.
 4. `202611_payment_refund_due.sql` — adds the refund-due states and updates order-state procedures.
+5. `20261203_product_quantity.sql` — adds inventory quantity columns to products, cart rows, and order lines when missing. This fixes runtime queries that require `dbo.SanPham.SoLuong` without recreating the database.
 
 The scripts no longer switch databases internally. Always connect with `sqlcmd -d "%DB_NAME%"` so a custom database name is honored. Stop if the migration assumptions do not match the actual schema; do not run the fresh-install bootstrap against a database with data.
 

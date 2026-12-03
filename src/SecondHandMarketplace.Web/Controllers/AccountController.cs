@@ -96,6 +96,7 @@ public sealed class AccountController(
                 return View(model);
             }
 
+            TempData["OtpResetTimer"] = "1";
             TempData["ThongBao"] = $"Mã xác nhận OTP 6 chữ số đã được gửi tới email {model.Email.Trim()}. Vui lòng nhập mã để hoàn tất đăng ký.";
             return RedirectToAction(nameof(VerifyRegistration), new { email = model.Email.Trim().ToLowerInvariant(), token });
         }
@@ -157,6 +158,7 @@ public sealed class AccountController(
             var (success, error, newToken) = await registrationOtpService.ResendCodeAsync(model.Token, cancellationToken);
             if (success)
             {
+                TempData["OtpResetTimer"] = "1";
                 TempData["ThongBao"] = "Đã gửi lại mã xác nhận OTP tới email của bạn. Vui lòng kiểm tra hộp thư.";
             }
             else
@@ -207,6 +209,7 @@ public sealed class AccountController(
                 ModelState.AddModelError(string.Empty, "Chưa gửi được email xác nhận. Vui lòng thử lại sau.");
                 return View(model);
             }
+            TempData["OtpResetTimer"] = "1";
             TempData["ThongBao"] = "Mã xác nhận OTP 6 chữ số đã được gửi tới email " + model.Email.Trim() + ". Vui lòng nhập mã OTP để tiếp tục.";
             return RedirectToAction(nameof(VerifyResetOtp), new { email = model.Email.Trim().ToLowerInvariant() });
         }
@@ -310,6 +313,7 @@ public sealed class AccountController(
             var sent = await passwordResetService.SendCodeAsync(model.Email, cancellationToken);
             if (sent)
             {
+                TempData["OtpResetTimer"] = "1";
                 TempData["ThongBao"] = "Đã gửi lại mã xác nhận OTP tới email " + model.Email.Trim() + ". Vui lòng kiểm tra hộp thư.";
             }
             else
@@ -702,6 +706,24 @@ public sealed class AccountController(
         }
     }
 
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> ShopAppeal(CancellationToken cancellationToken)
+    {
+        var userId = User.LayNguoiDungId();
+        if (userId is null) return Challenge();
+
+        var overview = await accountAppealUserService.GetLockedAccountOverviewAsync(userId.Value, cancellationToken);
+        if (overview is null || !overview.DangBiKhoa)
+        {
+            TempData["ThongBao"] = "Tài khoản và cửa hàng của bạn hiện đang hoạt động bình thường.";
+            return RedirectToAction("Index", "Shop", new { area = "User" });
+        }
+
+        var token = TaoTokenMoKhoa(userId.Value);
+        return RedirectToAction(nameof(Locked), new { token });
+    }
+
     [AllowAnonymous]
     [HttpGet]
     public async Task<IActionResult> Locked(string? token, CancellationToken cancellationToken)
@@ -1029,6 +1051,7 @@ public sealed class AccountController(
             if (sent)
             {
                 TempData["ChangePwdOtpSent"] = true;
+                TempData["OtpResetTimer"] = "1";
                 TempData["ThongBao"] = $"Mã xác nhận OTP 6 chữ số đã được gửi tới email {user.Email}. Vui lòng kiểm tra hộp thư.";
             }
             else

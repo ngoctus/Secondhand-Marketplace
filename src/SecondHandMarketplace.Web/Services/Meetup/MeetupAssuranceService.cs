@@ -15,411 +15,561 @@ public sealed class MeetupAssuranceService(
     IAuditLogService? audit = null,
     IDistributedCache? distributedCache = null) : IMeetupAssuranceService
 {
-    public async Task<DonHangGapTrucTiep?> KhoiTaoHoSoGapTrucTiepAsync(
-        int maDonHang,
-        DateTime? thoiGianHenUtc = null,
-        string? diaDiemHen = null,
-        string? ghiChuAnToan = null,
-        CancellationToken ct = default)
+    public async Task KhoiTaoHoSoGapTrucTiepAsync(int maDonHang, DateTime? thoiGianHenUtc, string diaDiemHen)
     {
-        var existing = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
-        if (existing is not null) return existing;
+        await EnsureForOrderAsync(maDonHang, thoiGianHenUtc);
+        if (!string.IsNullOrWhiteSpace(diaDiemHen))
+            await UpdateScheduleAsync(maDonHang, (await db.DonHangs.AsNoTracking().Where(x => x.MaDonHang == maDonHang).Select(x => x.MaNguoiDung).FirstOrDefaultAsync()), thoiGianHenUtc, diaDiemHen, null);
+    }
 
-        var don = await db.DonHangs.AsNoTracking().FirstOrDefaultAsync(d => d.MaDonHang == maDonHang, ct);
+    public Task<(bool Ok, string? Error)> XacNhanDaNhanCocAsync(int userId, int maDonHang) => ConfirmDepositPaidAsync(maDonHang, userId);
+    public Task<(bool Ok, string? Error)> BaoCaoNoShowAsync(int userId, int maDonHang, string lyDo) => ReportNoShowAsync(maDonHang, userId, lyDo);
+    public Task<AdminMeetupPageVm> LayDanhSachGiamSatAdminAsync(string? filter, string? q) => SearchAdminAsync(filter, q);
+    public Task<(bool Ok, string? Error)> AdminPhanXuCocAsync(int adminId, int maDonHang, string trangThaiCoc, string? ghiChu) => AdminResolveAsync(maDonHang, adminId, trangThaiCoc, null, ghiChu);
+
+    public async Task EnsureForOrderAsync(int maDonHang, DateTime? thoiGianHenVn = null, string? ghiChuAnToan = null, CancellationToken ct = default)
+    {
+        var don = await db.DonHangs.AsNoTracking()
+            .Include(x => x.CuaHang)
+            .FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
         if (don is null || !string.Equals(don.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
-            return null;
+            return;
 
+        var existing = await db.DonHangGapTrucTieps
+            .Include(x => x.DeXuats)
+            .FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
         var now = DateTime.UtcNow;
-        var diaDiem = string.IsNullOrWhiteSpace(diaDiemHen) ? don.DiaChiNhan : diaDiemHen.Trim();
+        var diaDiem = don.DiaChiNhan;
         var tienCoc = MeetupRules.TinhTienCocDeXuat(don.TongTien);
         var (pinMua, pinBan) = MeetupRules.SinhCapMaPin();
 
-        var hasSchedule = thoiGianHenUtc.HasValue && !string.IsNullOrWhiteSpace(diaDiem);
-        var record = new DonHangGapTrucTiep
+        if (existing is null)
         {
-            MaDonHang = don.MaDonHang,
-            ThoiGianHenUtc = thoiGianHenUtc,
-            DiaDiemHen = diaDiem.Length > 500 ? diaDiem[..500] : diaDiem,
-            GhiChuAnToan = string.IsNullOrWhiteSpace(ghiChuAnToan) ? null : ghiChuAnToan.Trim(),
-            TienCocYeuCau = tienCoc,
-            TrangThaiCoc = tienCoc > 0 ? MeetupRules.CocStatus.ChoCoc : MeetupRules.CocStatus.KhongCoc,
-            MaXacNhanNguoiMua = pinMua,
-            MaXacNhanNguoiBan = pinBan,
-            TrangThaiHen = hasSchedule ? MeetupRules.HenStatus.DaChotLich : MeetupRules.HenStatus.ChoXacNhan,
-            NgayTao = now,
-            NgayCapNhat = now
-        };
+            var deposit = MeetupRules.TinhTienCocDeXuat(don.TongTien);
+            var status = MapInitialMeetupStatus(don.TrangThai);
+            var depositStatus = deposit <= 0
+                ? MeetupRules.DepositNone
+                : don.TrangThaiThanhToan == "PAID"
+                    ? MeetupRules.DepositPaid
+                    : don.TrangThai == "COMPLETED"
+                        ? MeetupRules.DepositRefunded
+                        : MeetupRules.DepositPending;
 
-        db.DonHangGapTrucTieps.Add(record);
-        await db.SaveChangesAsync(ct);
-        return record;
+            var escrowStatus = MapEscrowStatus(don.TrangThai, don.TrangThaiThanhToan, status);
+            var shopArea = !string.IsNullOrWhiteSpace(don.CuaHang.KhuVucHienThi)
+                ? don.CuaHang.KhuVucHienThi
+                : don.CuaHang.DiaChiChiTiet;
+            var distanceClass = MeetupRules.PhanLoaiKhoangCach(don.DiaChiNhan, null, null, don.CuaHang.MaTinhThanh, don.CuaHang.MaPhuongXa);
+
+            var entity = new DonHangGapTrucTiep
+            {
+                MaDonHang = maDonHang,
+                ThoiGianHenUtc = thoiGianHenVn.HasValue ? HienThi.TuGioVnSangUtc(thoiGianHenVn.Value) : null,
+                DiaDiemHen = don.DiaChiNhan,
+                GhiChuAnToan = string.IsNullOrWhiteSpace(ghiChuAnToan) ? don.KhungGioNhan : ghiChuAnToan.Trim(),
+                TienCocYeuCau = deposit,
+                TrangThaiCoc = depositStatus,
+                MaXacNhanNguoiMua = MeetupRules.TaoMaPin6So(),
+                MaXacNhanNguoiBan = MeetupRules.TaoMaPin6So(),
+                ThoiGianXacNhanHaiChieu = don.TrangThai == "COMPLETED" ? (don.ThoiGianHoanTat ?? now) : null,
+                TrangThaiHen = status,
+                PhanLoaiKhoangCach = distanceClass,
+                KhuVucNguoiMua = don.DiaChiNhan,
+                KhuVucNguoiBan = shopArea,
+                KhungGioRanhMua = !string.IsNullOrWhiteSpace(don.KhungGioNhan) ? don.KhungGioNhan : "09:00-18:00",
+                KhungGioRanhBan = "09:00-20:00",
+                BanKinhMuaKm = 5,
+                BanKinhBanKm = 5,
+                PhuongTienMua = MeetupRules.TransportMotorbike,
+                PhuongTienBan = MeetupRules.TransportMotorbike,
+                NguoiMuaDongYLich = status != MeetupRules.StatusWaitingSchedule,
+                NguoiBanDongYLich = status != MeetupRules.StatusWaitingSchedule,
+                TrangThaiEscrow = escrowStatus,
+                NgayTao = now,
+                NgayCapNhat = now
+            };
+
+            BuildSuggestionsInternal(entity, now);
+            db.DonHangGapTrucTieps.Add(entity);
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+
+        // Đồng bộ trạng thái Escrow & Đơn hàng
+        var changed = false;
+        var expectedEscrow = MapEscrowStatus(don.TrangThai, don.TrangThaiThanhToan, existing.TrangThaiHen);
+        if (existing.TrangThaiEscrow != expectedEscrow && existing.TrangThaiEscrow != MeetupRules.EscrowDisputed)
+        {
+            existing.TrangThaiEscrow = expectedEscrow;
+            changed = true;
+        }
+
+        if (don.TrangThai == "CANCELLED" && !MeetupRules.DaKetThuc(existing.TrangThaiHen))
+        {
+            existing.TrangThaiHen = MeetupRules.StatusCancelled;
+            if (existing.TrangThaiCoc is MeetupRules.DepositPending or MeetupRules.DepositPaid)
+                existing.TrangThaiCoc = existing.TrangThaiCoc == MeetupRules.DepositPaid ? MeetupRules.DepositRefunded : MeetupRules.DepositNone;
+            changed = true;
+        }
+        else if (don.TrangThai == "COMPLETED" && existing.TrangThaiHen != MeetupRules.StatusCompleted)
+        {
+            existing.TrangThaiHen = MeetupRules.StatusCompleted;
+            existing.ThoiGianXacNhanHaiChieu ??= don.ThoiGianHoanTat ?? now;
+            if (existing.TrangThaiCoc == MeetupRules.DepositPaid)
+                existing.TrangThaiCoc = MeetupRules.DepositRefunded;
+            changed = true;
+        }
+        else if (don.TrangThai is "CONFIRMED" or "SHIPPING" && existing.TrangThaiHen == MeetupRules.StatusWaitingSchedule)
+        {
+            existing.TrangThaiHen = MeetupRules.StatusScheduled;
+            existing.NguoiBanDongYLich = true;
+            existing.NguoiMuaDongYLich = true;
+            changed = true;
+        }
+
+        if (existing.DeXuats.Count == 0 && !MeetupRules.DaKetThuc(existing.TrangThaiHen))
+        {
+            BuildSuggestionsInternal(existing, now);
+            changed = true;
+        }
+
+        if (changed)
+        {
+            existing.NgayCapNhat = now;
+            await db.SaveChangesAsync(ct);
+        }
     }
 
-    public Task<MeetupCardVm?> LayThongTinChoNguoiMuaAsync(int buyerId, int maDonHang, string returnUrl = "", CancellationToken ct = default) =>
-        LayThongTinNoiBoAsync(buyerId, maDonHang, asBuyer: true, returnUrl, ct);
-
-    public Task<MeetupCardVm?> LayThongTinChoNguoiBanAsync(int sellerUserId, int maDonHang, string returnUrl = "", CancellationToken ct = default) =>
-        LayThongTinNoiBoAsync(sellerUserId, maDonHang, asBuyer: false, returnUrl, ct);
-
-    private async Task<MeetupCardVm?> LayThongTinNoiBoAsync(
-        int userId,
-        int maDonHang,
-        bool asBuyer,
-        string returnUrl,
-        CancellationToken ct)
+    public async Task<MeetupAssuranceVm?> GetForUserAsync(int maDonHang, int userId, CancellationToken ct = default)
     {
         var don = await db.DonHangs.AsNoTracking()
-            .Include(d => d.CuaHang)
-            .FirstOrDefaultAsync(d => d.MaDonHang == maDonHang &&
-                (asBuyer ? d.MaNguoiDung == userId : d.CuaHang.MaNguoiDung == userId), ct);
-
+            .Include(x => x.CuaHang)
+            .FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
         if (don is null || !string.Equals(don.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
             return null;
 
-        var meetup = await db.DonHangGapTrucTieps.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct)
-            ?? await KhoiTaoHoSoGapTrucTiepAsync(maDonHang, ct: ct);
+        var isBuyer = don.MaNguoiDung == userId;
+        var isSeller = don.CuaHang.MaNguoiDung == userId;
+        if (!isBuyer && !isSeller) return null;
 
-        if (meetup is null) return null;
+        await EnsureForOrderAsync(maDonHang, ct: ct);
+        var gtt = await db.DonHangGapTrucTieps.AsNoTracking()
+            .Include(x => x.DeXuats)
+            .FirstAsync(x => x.MaDonHang == maDonHang, ct);
 
         var now = DateTime.UtcNow;
-        var canReport = MeetupRules.CoTheBaoCaoNoShow(don, meetup, asBuyer, now, out var mocNoShow, out var noShowReason);
-        var activeOrder = don.TrangThai is "CONFIRMED" or "SHIPPING";
-        var isClosedHen = MeetupRules.LaTrangThaiKetThucHen(meetup.TrangThaiHen);
+        var isOrderActive = don.TrangThai is "PENDING" or "CONFIRMED" or "SHIPPING";
+        var notFinished = !MeetupRules.DaKetThuc(gtt.TrangThaiHen);
 
-        return new MeetupCardVm
+        var hasReachedNoShowTime = !gtt.ThoiGianHenUtc.HasValue
+            ? don.TrangThai == "SHIPPING" && don.ThoiGianBatDauGiao.HasValue && now >= don.ThoiGianBatDauGiao.Value.AddHours(2)
+            : now >= gtt.ThoiGianHenUtc.Value.AddMinutes(MeetupRules.PhutAnHanNoShow);
+
+        var myArrived = isBuyer ? gtt.NguoiMuaDaDenLuc.HasValue : gtt.NguoiBanDaDenLuc.HasValue;
+        var partnerArrived = isBuyer ? gtt.NguoiBanDaDenLuc.HasValue : gtt.NguoiMuaDaDenLuc.HasValue;
+        var bothArrived = gtt.NguoiMuaDaDenLuc.HasValue && gtt.NguoiBanDaDenLuc.HasValue;
+
+        string? noShowReasonHint = null;
+        if (!isOrderActive || !notFinished)
+            noShowReasonHint = HienThi.Chon("Đơn hàng đã kết thúc hoặc đã xử lý.", "Order has already ended or been resolved.");
+        else if (don.TrangThai == "PENDING")
+            noShowReasonHint = HienThi.Chon("Cửa hàng chưa xác nhận lịch hẹn.", "Shop has not confirmed the meetup yet.");
+        else if (partnerArrived)
+            noShowReasonHint = HienThi.Chon("Đối phương đã xác nhận có mặt tại điểm hẹn.", "Partner has already checked in at the meetup point.");
+        else if (!hasReachedNoShowTime)
+            noShowReasonHint = HienThi.Chon(
+                $"Chỉ được báo bùng kèo sau giờ hẹn {MeetupRules.PhutAnHanNoShow} phút (hoặc sau 2 giờ kể từ lúc bắt đầu hẹn gặp).",
+                $"No-show can be reported {MeetupRules.PhutAnHanNoShow} minutes after the scheduled time (or 2 hours after meetup start).");
+
+        return new MeetupAssuranceVm
         {
             MaDonHang = don.MaDonHang,
             MaDon = don.MaDon,
             OrderStatus = don.TrangThai,
             PaymentStatus = don.TrangThaiThanhToan,
             PaymentMethod = don.PhuongThucThanhToan,
-            TongTien = don.TongTien,
-            IsBuyer = asBuyer,
-            IsSeller = !asBuyer,
-            ReturnUrl = returnUrl,
-            DiaDiemHen = string.IsNullOrWhiteSpace(meetup.DiaDiemHen) ? don.DiaChiNhan : meetup.DiaDiemHen,
-            ThoiGianHenUtc = meetup.ThoiGianHenUtc,
-            GhiChuAnToan = meetup.GhiChuAnToan,
-            TienCocYeuCau = meetup.TienCocYeuCau,
-            TrangThaiCoc = meetup.TrangThaiCoc,
-            MyPin = asBuyer ? meetup.MaXacNhanNguoiMua : meetup.MaXacNhanNguoiBan,
-            NguoiMuaDaDenLuc = meetup.NguoiMuaDaDenLuc,
-            NguoiBanDaDenLuc = meetup.NguoiBanDaDenLuc,
-            ThoiGianXacNhanHaiChieu = meetup.ThoiGianXacNhanHaiChieu,
-            TrangThaiHen = meetup.TrangThaiHen,
-            NguoiBaoNoShow = meetup.NguoiBaoNoShow,
-            LyDoNoShow = meetup.LyDoNoShow,
-            BaoCaoNoShowLuc = meetup.BaoCaoNoShowLuc,
-            GhiChuAdmin = meetup.GhiChuAdmin,
-            CanUpdateSchedule = don.TrangThai is "PENDING" or "CONFIRMED" && !isClosedHen,
-            CanConfirmDeposit = !asBuyer && meetup.TienCocYeuCau > 0 && meetup.TrangThaiCoc == MeetupRules.CocStatus.ChoCoc && don.TrangThai != "CANCELLED",
-            CanCheckIn = activeOrder && !isClosedHen && !(asBuyer ? meetup.NguoiMuaDaDenLuc.HasValue : meetup.NguoiBanDaDenLuc.HasValue),
-            CanVerifyPin = activeOrder && !isClosedHen,
-            CanReportNoShow = canReport,
-            NoShowAvailableAtUtc = mocNoShow,
-            NoShowWaitReason = noShowReason
+            OrderTotal = don.TongTien,
+            IsBuyer = isBuyer,
+            IsSeller = isSeller,
+            ThoiGianHenUtc = gtt.ThoiGianHenUtc,
+            DiaDiemHen = gtt.DiaDiemHen,
+            GhiChuAnToan = gtt.GhiChuAnToan,
+            TienCocYeuCau = gtt.TienCocYeuCau,
+            TrangThaiCoc = gtt.TrangThaiCoc,
+            MySecretPin = isBuyer ? gtt.MaXacNhanNguoiMua : gtt.MaXacNhanNguoiBan,
+            NguoiMuaDaDenLuc = gtt.NguoiMuaDaDenLuc,
+            NguoiBanDaDenLuc = gtt.NguoiBanDaDenLuc,
+            ThoiGianXacNhanHaiChieu = gtt.ThoiGianXacNhanHaiChieu,
+            TrangThaiHen = gtt.TrangThaiHen,
+            PhanLoaiKhoangCach = gtt.PhanLoaiKhoangCach,
+            KhuVucNguoiMua = gtt.KhuVucNguoiMua,
+            KhungGioRanhMua = gtt.KhungGioRanhMua,
+            BanKinhMuaKm = gtt.BanKinhMuaKm,
+            PhuongTienMua = gtt.PhuongTienMua,
+            KhuVucNguoiBan = gtt.KhuVucNguoiBan,
+            KhungGioRanhBan = gtt.KhungGioRanhBan,
+            BanKinhBanKm = gtt.BanKinhBanKm,
+            PhuongTienBan = gtt.PhuongTienBan,
+            NguoiMuaDongYLich = gtt.NguoiMuaDongYLich,
+            NguoiBanDongYLich = gtt.NguoiBanDongYLich,
+            BatDauKiemTraLuc = gtt.BatDauKiemTraLuc,
+            ThoiLuongKiemTraPhut = gtt.ThoiLuongKiemTraPhut,
+            BienBanKiemTra = gtt.BienBanKiemTra,
+            AnhBanGiao = gtt.AnhBanGiao,
+            TrangThaiEscrow = gtt.TrangThaiEscrow,
+            DeXuats = gtt.DeXuats
+                .OrderByDescending(d => d.LaPhuongAnChon)
+                .ThenByDescending(d => d.DiemXepHang)
+                .Take(MeetupRules.MaxSuggestions)
+                .Select(d => new MeetupSuggestionVm
+                {
+                    Id = d.Id,
+                    TenDiaDiem = d.TenDiaDiem,
+                    LoaiDiaDiem = d.LoaiDiaDiem,
+                    KhungGioDeXuat = d.KhungGioDeXuat,
+                    ThoiGianDiChuyenMuaPhut = d.ThoiGianDiChuyenMuaPhut,
+                    ThoiGianDiChuyenBanPhut = d.ThoiGianDiChuyenBanPhut,
+                    DiemXepHang = d.DiemXepHang,
+                    LaPhuongAnChon = d.LaPhuongAnChon,
+                    GhiChu = d.GhiChu
+                }).ToList(),
+            NguoiBaoNoShow = gtt.NguoiBaoNoShow,
+            LyDoNoShow = gtt.LyDoNoShow,
+            BaoCaoNoShowLuc = gtt.BaoCaoNoShowLuc,
+            GhiChuAdmin = gtt.GhiChuAdmin,
+            CanEditSchedule = notFinished && don.TrangThai is "PENDING" or "CONFIRMED",
+            CanMarkArrived = notFinished && don.TrangThai is "CONFIRMED" or "SHIPPING" && !myArrived,
+            CanStartInspection = notFinished && don.TrangThai is "CONFIRMED" or "SHIPPING" && (bothArrived || myArrived) && !gtt.BatDauKiemTraLuc.HasValue,
+            CanConfirmPin = notFinished && don.TrangThai is "CONFIRMED" or "SHIPPING" or "DELIVERED",
+            CanRejectQuality = notFinished && isBuyer && don.TrangThai is "CONFIRMED" or "SHIPPING" or "DELIVERED",
+            CanReportNoShow = notFinished && don.TrangThai is "CONFIRMED" or "SHIPPING" && !partnerArrived && hasReachedNoShowTime,
+            CanMarkDepositPaid = notFinished && isSeller && gtt.TienCocYeuCau > 0 && gtt.TrangThaiCoc == MeetupRules.DepositPending,
+            NoShowDisabledReason = noShowReasonHint
         };
     }
 
-    public async Task<(bool Ok, string? Message)> CapNhatLichHenAsync(
-        int userId,
-        int maDonHang,
-        string diaDiemHen,
-        DateTime? thoiGianHenVn,
-        string? ghiChuAnToan,
-        CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error)> UpdateScheduleAsync(
+        int maDonHang, int userId, DateTime? thoiGianHenVn, string diaDiemHen, string? ghiChuAnToan, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(diaDiemHen) || diaDiemHen.Trim().Length < 4)
-            return (false, HienThi.Chon("Vui lòng nhập điểm hẹn công cộng rõ ràng (tối thiểu 4 ký tự).", "Please enter a clear public meetup location."));
+        diaDiemHen = (diaDiemHen ?? string.Empty).Trim();
+        if (diaDiemHen.Length < 5 || diaDiemHen.Length > 500)
+            return (false, HienThi.Chon("Địa điểm hẹn gặp phải từ 5 đến 500 ký tự.", "Meetup location must be 5–500 characters."));
 
-        if (!thoiGianHenVn.HasValue)
-            return (false, HienThi.Chon("Vui lòng chọn ngày và giờ hẹn gặp.", "Please select a meetup date and time."));
-
-        var don = await db.DonHangs
-            .Include(d => d.CuaHang)
-            .FirstOrDefaultAsync(d => d.MaDonHang == maDonHang, ct);
-        if (don is null) return (false, HienThi.Chon("Đơn hàng không tồn tại.", "Order not found."));
+        var don = await db.DonHangs.Include(x => x.CuaHang).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (don is null || don.HinhThucNhan != "GAP_TRUC_TIEP")
+            return (false, HienThi.Chon("Không tìm thấy đơn gặp mặt trực tiếp.", "Meetup order not found."));
 
         var isBuyer = don.MaNguoiDung == userId;
         var isSeller = don.CuaHang.MaNguoiDung == userId;
         if (!isBuyer && !isSeller)
-            return (false, HienThi.Chon("Bạn không có quyền cập nhật lịch hẹn này.", "You do not have permission to update this meetup."));
+            return (false, HienThi.Chon("Bạn không có quyền thao tác đơn này.", "Unauthorized."));
 
         if (!string.Equals(don.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
             return (false, HienThi.Chon("Đơn hàng này không phải hình thức gặp mặt trực tiếp.", "This order is not an in-person meetup order."));
 
         if (don.TrangThai is not ("PENDING" or "CONFIRMED"))
-            return (false, HienThi.Chon("Chỉ được thay đổi lịch hẹn khi đơn ở trạng thái Chờ xác nhận hoặc Đã đồng ý hẹn.", "Schedule can only be updated while Pending or Confirmed."));
+            return (false, HienThi.Chon("Chỉ có thể đổi lịch/điểm hẹn khi đơn đang Chờ xác nhận hoặc Đã xác nhận.", "Schedule can only be updated while Pending or Confirmed."));
 
-        var henUtc = HienThi.TuGioVnSangUtc(thoiGianHenVn.Value);
-        var now = DateTime.UtcNow;
-        if (henUtc < now.AddMinutes(-5))
-            return (false, HienThi.Chon("Thời gian hẹn không thể nằm trong quá khứ.", "Meetup time cannot be in the past."));
-
-        var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct)
-            ?? await KhoiTaoHoSoGapTrucTiepAsync(maDonHang, ct: ct);
-
-        if (meetup is null) return (false, HienThi.Chon("Không thể khởi tạo hồ sơ lịch hẹn.", "Unable to initialize meetup record."));
-        if (MeetupRules.LaTrangThaiKetThucHen(meetup.TrangThaiHen))
+        await EnsureForOrderAsync(maDonHang, ct: ct);
+        var gtt = await db.DonHangGapTrucTieps.FirstAsync(x => x.MaDonHang == maDonHang, ct);
+        if (MeetupRules.DaKetThuc(gtt.TrangThaiHen))
             return (false, HienThi.Chon("Lịch hẹn đã kết thúc.", "Meetup has already ended."));
 
-        var cleanLocation = diaDiemHen.Trim();
-        var cleanNote = string.IsNullOrWhiteSpace(ghiChuAnToan) ? null : ghiChuAnToan.Trim();
-        meetup.DiaDiemHen = cleanLocation.Length > 500 ? cleanLocation[..500] : cleanLocation;
-        meetup.ThoiGianHenUtc = henUtc;
-        meetup.GhiChuAnToan = cleanNote;
-        meetup.TrangThaiHen = MeetupRules.HenStatus.DaChotLich;
-        meetup.NgayCapNhat = now;
-
-        don.DiaChiNhan = meetup.DiaDiemHen;
-        don.KhungGioNhan = $"{HienThi.NgayGio(henUtc)}{(cleanNote is not null ? " · " + cleanNote : "")}";
-        if (don.KhungGioNhan.Length > 200) don.KhungGioNhan = don.KhungGioNhan[..200];
-        don.NgayCapNhat = now;
-
-        db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+        DateTime? thoiGianHenUtc = null;
+        if (thoiGianHenVn.HasValue)
         {
-            MaDonHang = don.MaDonHang,
-            TrangThaiCu = don.TrangThai,
-            TrangThaiMoi = don.TrangThai,
-            LoaiNguoiThucHien = isBuyer ? "BUYER" : "SELLER",
-            NguoiThucHienId = userId,
-            LyDo = $"Cập nhật lịch hẹn: {HienThi.NgayGio(henUtc)} tại {meetup.DiaDiemHen}",
-            ThoiGian = now
-        });
+            thoiGianHenUtc = HienThi.TuGioVnSangUtc(thoiGianHenVn.Value);
+            if (thoiGianHenUtc.Value < DateTime.UtcNow.AddMinutes(-5))
+                return (false, HienThi.Chon("Thời gian hẹn gặp phải ở tương lai.", "Meetup time must be in the future."));
+        }
+
+        gtt.ThoiGianHenUtc = thoiGianHenUtc;
+        gtt.DiaDiemHen = diaDiemHen;
+        gtt.GhiChuAnToan = string.IsNullOrWhiteSpace(ghiChuAnToan) ? null : ghiChuAnToan.Trim();
+        if (isBuyer) gtt.NguoiMuaDongYLich = true; else gtt.NguoiBanDongYLich = true;
+        if (gtt.NguoiMuaDongYLich && gtt.NguoiBanDongYLich)
+            gtt.TrangThaiHen = MeetupRules.StatusScheduled;
+        gtt.NgayCapNhat = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);
 
-        var targetUserId = isBuyer ? don.CuaHang.MaNguoiDung : don.MaNguoiDung;
-        await GuiThongBaoAnToanAsync(
-            targetUserId,
-            NotificationTypes.Order,
-            "Lịch hẹn gặp mặt đã được cập nhật",
-            $"Đơn #{don.MaDon} đã cập nhật lịch hẹn lúc {HienThi.NgayGio(henUtc)} tại {meetup.DiaDiemHen}.",
-            don.MaDonHang,
-            ct);
+        var partnerId = isBuyer ? don.CuaHang.MaNguoiDung : don.MaNguoiDung;
+        await NotifySafeAsync(partnerId, don.MaDonHang,
+            $"Cập nhật lịch hẹn đơn #{don.MaDon}",
+            $"Lịch hẹn gặp trực tiếp tại \"{diaDiemHen}\" đã được cập nhật.", ct);
 
-        return (true, HienThi.Chon("Đã cập nhật lịch hẹn & điểm hẹn an toàn thành công!", "Meetup schedule and location updated successfully!"));
+        return (true, null);
     }
 
-    public async Task<(bool Ok, string? Message)> XacNhanDaNhanCocAsync(int sellerUserId, int maDonHang, CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error)> SavePreferencesAndGenerateSuggestionsAsync(
+        int maDonHang, int userId, string? khuVuc, string? khungGioRanh, int banKinhKm, string? phuongTien, CancellationToken ct = default)
     {
-        var don = await db.DonHangs
-            .Include(d => d.CuaHang)
-            .FirstOrDefaultAsync(d => d.MaDonHang == maDonHang && d.CuaHang.MaNguoiDung == sellerUserId, ct);
-
-        if (don is null)
-            return (false, HienThi.Chon("Đơn hàng không tồn tại hoặc bạn không phải chủ cửa hàng.", "Order not found or unauthorized."));
-
-        if (don.TrangThai == "CANCELLED")
-            return (false, HienThi.Chon("Không thể xác nhận cọc cho đơn hàng đã hủy.", "Cannot confirm deposit for a cancelled order."));
-
-        var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct)
-            ?? await KhoiTaoHoSoGapTrucTiepAsync(maDonHang, ct: ct);
-
-        if (meetup is null)
-            return (false, HienThi.Chon("Đơn hàng không áp dụng cơ chế gặp mặt trực tiếp.", "Meetup assurance does not apply to this order."));
-
-        if (meetup.TienCocYeuCau <= 0 || meetup.TrangThaiCoc == MeetupRules.CocStatus.KhongCoc)
-            return (false, HienThi.Chon("Đơn hàng này được miễn đặt cọc giữ chỗ.", "This order does not require a deposit."));
-
-        if (meetup.TrangThaiCoc == MeetupRules.CocStatus.DaCoc)
-            return (true, HienThi.Chon("Cọc giữ chỗ đã được xác nhận trước đó.", "Deposit was already confirmed."));
-
-        if (meetup.TrangThaiCoc != MeetupRules.CocStatus.ChoCoc)
-            return (false, HienThi.Chon("Trạng thái cọc hiện tại không thể xác nhận.", "Deposit cannot be confirmed in its current state."));
-
-        var now = DateTime.UtcNow;
-        meetup.TrangThaiCoc = MeetupRules.CocStatus.DaCoc;
-        meetup.NgayCapNhat = now;
-
-        db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
-        {
-            MaDonHang = don.MaDonHang,
-            TrangThaiCu = don.TrangThai,
-            TrangThaiMoi = don.TrangThai,
-            LoaiNguoiThucHien = "SELLER",
-            NguoiThucHienId = sellerUserId,
-            LyDo = $"Người bán xác nhận đã nhận tiền cọc giữ chỗ {HienThi.Tien(meetup.TienCocYeuCau)}.",
-            ThoiGian = now
-        });
-
-        await db.SaveChangesAsync(ct);
-
-        await GuiThongBaoAnToanAsync(
-            don.MaNguoiDung,
-            NotificationTypes.Order,
-            "Shop đã xác nhận nhận cọc giữ chỗ",
-            $"Shop {don.CuaHang.TenShop} đã xác nhận nhận cọc {HienThi.Tien(meetup.TienCocYeuCau)} cho đơn #{don.MaDon}.",
-            don.MaDonHang,
-            ct);
-
-        return (true, HienThi.Chon("Đã xác nhận nhận cọc giữ chỗ thành công!", "Deposit receipt confirmed!"));
-    }
-
-    public async Task<(bool Ok, string? Message)> DiemDanhCoMatAsync(int userId, int maDonHang, CancellationToken ct = default)
-    {
-        var don = await db.DonHangs
-            .Include(d => d.CuaHang)
-            .FirstOrDefaultAsync(d => d.MaDonHang == maDonHang, ct);
-        if (don is null) return (false, HienThi.Chon("Đơn hàng không tồn tại.", "Order not found."));
+        var don = await db.DonHangs.Include(x => x.CuaHang).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (don is null || don.HinhThucNhan != "GAP_TRUC_TIEP")
+            return (false, HienThi.Chon("Không tìm thấy đơn gặp mặt trực tiếp.", "Meetup order not found."));
 
         var isBuyer = don.MaNguoiDung == userId;
         var isSeller = don.CuaHang.MaNguoiDung == userId;
         if (!isBuyer && !isSeller)
-            return (false, HienThi.Chon("Bạn không có quyền điểm danh cho đơn hàng này.", "You do not have permission to check in for this order."));
+            return (false, HienThi.Chon("Bạn không có quyền thao tác đơn này.", "Unauthorized."));
 
-        if (don.TrangThai is not ("CONFIRMED" or "SHIPPING"))
-            return (false, HienThi.Chon("Chỉ có thể điểm danh khi đơn đã được xác nhận hoặc đang hẹn gặp.", "Check-in is only available when the order is confirmed or scheduled."));
+        if (don.TrangThai is not ("PENDING" or "CONFIRMED"))
+            return (false, HienThi.Chon("Không thể tạo lại gợi ý khi đơn đã bắt đầu giao dịch.", "Cannot regenerate suggestions after meetup starts."));
 
-        var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct)
-            ?? await KhoiTaoHoSoGapTrucTiepAsync(maDonHang, ct: ct);
+        await EnsureForOrderAsync(maDonHang, ct: ct);
+        var gtt = await db.DonHangGapTrucTieps.Include(x => x.DeXuats).FirstAsync(x => x.MaDonHang == maDonHang, ct);
 
-        if (meetup is null)
-            return (false, HienThi.Chon("Đơn hàng không áp dụng cơ chế gặp mặt trực tiếp.", "Meetup assurance does not apply to this order."));
+        var cleanArea = string.IsNullOrWhiteSpace(khuVuc) ? null : khuVuc.Trim();
+        var cleanSlot = string.IsNullOrWhiteSpace(khungGioRanh) ? "09:00-18:00" : khungGioRanh.Trim();
+        var cleanRadius = Math.Clamp(banKinhKm, 1, 50);
+        var cleanTransport = string.IsNullOrWhiteSpace(phuongTien) ? MeetupRules.TransportMotorbike : phuongTien.Trim().ToUpperInvariant();
 
-        if (MeetupRules.LaTrangThaiKetThucHen(meetup.TrangThaiHen))
-            return (false, HienThi.Chon("Lịch hẹn đã kết thúc.", "Meetup has already ended."));
-
-        var now = DateTime.UtcNow;
         if (isBuyer)
         {
-            if (meetup.NguoiMuaDaDenLuc.HasValue)
-                return (true, HienThi.Chon("Bạn đã điểm danh có mặt trước đó.", "You have already checked in."));
-            meetup.NguoiMuaDaDenLuc = now;
+            if (cleanArea is not null) gtt.KhuVucNguoiMua = cleanArea;
+            gtt.KhungGioRanhMua = cleanSlot;
+            gtt.BanKinhMuaKm = cleanRadius;
+            gtt.PhuongTienMua = cleanTransport;
+            gtt.NguoiMuaDongYLich = false;
         }
         else
         {
-            if (meetup.NguoiBanDaDenLuc.HasValue)
-                return (true, HienThi.Chon("Bạn đã điểm danh có mặt trước đó.", "You have already checked in."));
-            meetup.NguoiBanDaDenLuc = now;
+            if (cleanArea is not null) gtt.KhuVucNguoiBan = cleanArea;
+            gtt.KhungGioRanhBan = cleanSlot;
+            gtt.BanKinhBanKm = cleanRadius;
+            gtt.PhuongTienBan = cleanTransport;
+            gtt.NguoiBanDongYLich = false;
         }
 
-        meetup.TrangThaiHen = MeetupRules.HenStatus.DangDenDiemHen;
-        meetup.NgayCapNhat = now;
-
-        db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
-        {
-            MaDonHang = don.MaDonHang,
-            TrangThaiCu = don.TrangThai,
-            TrangThaiMoi = don.TrangThai,
-            LoaiNguoiThucHien = isBuyer ? "BUYER" : "SELLER",
-            NguoiThucHienId = userId,
-            LyDo = isBuyer
-                ? "Người mua đã điểm danh có mặt tại điểm hẹn."
-                : "Người bán đã điểm danh có mặt tại điểm hẹn.",
-            ThoiGian = now
-        });
+        // Tính lại tối đa 5 phương án gợi ý xếp hạng theo tổng thời gian di chuyển & độ an toàn
+        db.DonHangGapTrucTiepDeXuats.RemoveRange(gtt.DeXuats);
+        gtt.DeXuats.Clear();
+        BuildSuggestionsInternal(gtt, DateTime.UtcNow);
+        gtt.NgayCapNhat = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);
 
-        var targetUserId = isBuyer ? don.CuaHang.MaNguoiDung : don.MaNguoiDung;
-        var actorName = isBuyer ? "Người mua" : "Người bán";
-        await GuiThongBaoAnToanAsync(
-            targetUserId,
-            NotificationTypes.Order,
-            $"{actorName} đã đến điểm hẹn",
-            $"{actorName} của đơn #{don.MaDon} vừa điểm danh có mặt tại điểm hẹn ({meetup.DiaDiemHen}).",
-            don.MaDonHang,
-            ct);
+        var partnerId = isBuyer ? don.CuaHang.MaNguoiDung : don.MaNguoiDung;
+        await NotifySafeAsync(partnerId, don.MaDonHang,
+            $"Có 5 phương án gợi ý hẹn gặp mới (#{don.MaDon})",
+            "Hệ thống vừa đề xuất tối đa 5 điểm hẹn công cộng phù hợp theo lịch rảnh của hai bên.", ct);
 
-        return (true, HienThi.Chon("Đã ghi nhận dấu thời gian có mặt của bạn tại điểm hẹn!", "Your check-in timestamp has been recorded!"));
+        return (true, null);
     }
 
-    public async Task<(bool Ok, string? Message)> XacNhanPinHaiChieuAsync(int userId, int maDonHang, string pinDoiPhuong, CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error)> SelectSuggestionAsync(
+        int maDonHang, int userId, int suggestionId, CancellationToken ct = default)
     {
-        var pinClean = (pinDoiPhuong ?? string.Empty).Trim();
-        if (pinClean.Length != 6 || !pinClean.All(char.IsDigit))
-            return (false, HienThi.Chon("Mã PIN phải gồm đúng 6 chữ số.", "PIN must be exactly 6 digits."));
-
-        var don = await db.DonHangs
-            .Include(d => d.CuaHang)
-            .Include(d => d.ChiTiet)
-            .FirstOrDefaultAsync(d => d.MaDonHang == maDonHang, ct);
-        if (don is null) return (false, HienThi.Chon("Đơn hàng không tồn tại.", "Order not found."));
+        var don = await db.DonHangs.Include(x => x.CuaHang).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (don is null || don.HinhThucNhan != "GAP_TRUC_TIEP")
+            return (false, HienThi.Chon("Không tìm thấy đơn gặp mặt trực tiếp.", "Meetup order not found."));
 
         var isBuyer = don.MaNguoiDung == userId;
         var isSeller = don.CuaHang.MaNguoiDung == userId;
         if (!isBuyer && !isSeller)
-            return (false, HienThi.Chon("Bạn không có quyền xác nhận đơn hàng này.", "You are not authorized for this order."));
+            return (false, HienThi.Chon("Bạn không có quyền thao tác đơn này.", "Unauthorized."));
 
-        if (don.TrangThai is not ("CONFIRMED" or "SHIPPING" or "DELIVERED"))
-            return (false, HienThi.Chon("Chỉ có thể xác nhận PIN 2 chiều khi đơn đang thực hiện hẹn gặp.", "2-way PIN confirmation is only allowed for active meetups."));
+        var gtt = await db.DonHangGapTrucTieps.Include(x => x.DeXuats).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (gtt is null || MeetupRules.DaKetThuc(gtt.TrangThaiHen))
+            return (false, HienThi.Chon("Lịch hẹn không tồn tại hoặc đã kết thúc.", "Meetup not found or ended."));
 
-        var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct)
-            ?? await KhoiTaoHoSoGapTrucTiepAsync(maDonHang, ct: ct);
+        var chosen = gtt.DeXuats.FirstOrDefault(d => d.Id == suggestionId);
+        if (chosen is null)
+            return (false, HienThi.Chon("Phương án gợi ý không tồn tại.", "Suggestion not found."));
 
-        if (meetup is null)
-            return (false, HienThi.Chon("Đơn hàng không áp dụng cơ chế gặp mặt trực tiếp.", "Meetup assurance does not apply to this order."));
+        var changedSuggestion = !chosen.LaPhuongAnChon;
+        foreach (var d in gtt.DeXuats) d.LaPhuongAnChon = d.Id == suggestionId;
 
-        if (MeetupRules.LaTrangThaiKetThucHen(meetup.TrangThaiHen))
-            return (false, HienThi.Chon("Giao dịch này đã kết thúc trước đó.", "This meetup was already finalized."));
+        gtt.DiaDiemHen = chosen.TenDiaDiem;
+        gtt.GhiChuAnToan = $"[{chosen.LoaiDiaDiem}] Khung giờ: {chosen.KhungGioDeXuat}. {chosen.GhiChu}";
 
-        var expectedPin = isBuyer ? meetup.MaXacNhanNguoiBan : meetup.MaXacNhanNguoiMua;
-        if (!string.Equals(pinClean, expectedPin, StringComparison.Ordinal))
-            return (false, HienThi.Chon("Mã PIN đối phương không chính xác. Vui lòng kiểm tra lại và thử lại.", "Incorrect opponent PIN. Please verify and try again."));
+        if (changedSuggestion)
+        {
+            gtt.NguoiMuaDongYLich = isBuyer;
+            gtt.NguoiBanDongYLich = isSeller;
+        }
+        else
+        {
+            if (isBuyer) gtt.NguoiMuaDongYLich = true;
+            else gtt.NguoiBanDongYLich = true;
+        }
+
+        // Chỉ chốt lịch DA_CHOT_LICH khi cả 2 bên đều xác nhận đồng ý cùng phương án
+        if (gtt.NguoiMuaDongYLich && gtt.NguoiBanDongYLich)
+        {
+            gtt.TrangThaiHen = MeetupRules.StatusScheduled;
+            if (!gtt.ThoiGianHenUtc.HasValue)
+            {
+                var startHour = 14;
+                if (TimeSpan.TryParse(chosen.KhungGioDeXuat.Split('-')[0].Trim(), out var parsedStart))
+                    startHour = parsedStart.Hours;
+                var tomorrowVn = HienThi.SangGioVn(DateTime.UtcNow).Date.AddDays(1).AddHours(startHour);
+                gtt.ThoiGianHenUtc = HienThi.TuGioVnSangUtc(tomorrowVn);
+            }
+        }
+        else
+        {
+            gtt.TrangThaiHen = MeetupRules.StatusWaitingSchedule;
+        }
+
+        gtt.NgayCapNhat = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        var partnerId = isBuyer ? don.CuaHang.MaNguoiDung : don.MaNguoiDung;
+        var msg = gtt.TrangThaiHen == MeetupRules.StatusScheduled
+            ? $"Hai bên đã chốt lịch hẹn tại \"{chosen.TenDiaDiem}\" ({chosen.KhungGioDeXuat})."
+            : $"Đối phương đã chọn phương án \"{chosen.TenDiaDiem}\" ({chosen.KhungGioDeXuat}) và đang chờ bạn đồng ý chốt lịch.";
+        await NotifySafeAsync(partnerId, don.MaDonHang, $"Phương án hẹn gặp đơn #{don.MaDon}", msg, ct);
+
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> MarkArrivedAsync(int maDonHang, int userId, CancellationToken ct = default)
+    {
+        var don = await db.DonHangs.Include(x => x.CuaHang).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (don is null || don.HinhThucNhan != "GAP_TRUC_TIEP")
+            return (false, HienThi.Chon("Không tìm thấy đơn gặp mặt trực tiếp.", "Meetup order not found."));
+
+        var isBuyer = don.MaNguoiDung == userId;
+        var isSeller = don.CuaHang.MaNguoiDung == userId;
+        if (!isBuyer && !isSeller)
+            return (false, HienThi.Chon("Bạn không có quyền thao tác đơn này.", "Unauthorized."));
+
+        if (don.TrangThai is not ("CONFIRMED" or "SHIPPING"))
+            return (false, HienThi.Chon("Đơn phải được xác nhận trước khi điểm danh tại điểm hẹn.", "Order must be confirmed before checking in."));
+
+        await EnsureForOrderAsync(maDonHang, ct: ct);
+        var gtt = await db.DonHangGapTrucTieps.FirstAsync(x => x.MaDonHang == maDonHang, ct);
+        if (MeetupRules.DaKetThuc(gtt.TrangThaiHen))
+            return (false, HienThi.Chon("Lịch hẹn đã kết thúc.", "Meetup has already ended."));
 
         var now = DateTime.UtcNow;
+        if (isBuyer) gtt.NguoiMuaDaDenLuc ??= now;
+        else gtt.NguoiBanDaDenLuc ??= now;
+
+        if (gtt.TrangThaiHen != MeetupRules.StatusInspecting)
+            gtt.TrangThaiHen = MeetupRules.StatusArriving;
+        gtt.NgayCapNhat = now;
+        await db.SaveChangesAsync(ct);
+
+        var partnerId = isBuyer ? don.CuaHang.MaNguoiDung : don.MaNguoiDung;
+        var roleLabel = isBuyer ? "Người mua" : "Người bán";
+        await NotifySafeAsync(partnerId, don.MaDonHang,
+            $"{roleLabel} đã đến điểm hẹn (#{don.MaDon})",
+            $"{roleLabel} đã check-in có mặt tại điểm hẹn \"{gtt.DiaDiemHen}\". Vui lòng kiểm tra hàng và trao đổi mã PIN xác nhận 2 chiều.", ct);
+
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> StartInspectionAsync(int maDonHang, int userId, CancellationToken ct = default)
+    {
+        var don = await db.DonHangs.Include(x => x.CuaHang).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (don is null || don.HinhThucNhan != "GAP_TRUC_TIEP")
+            return (false, HienThi.Chon("Không tìm thấy đơn gặp mặt trực tiếp.", "Meetup order not found."));
+
+        var isBuyer = don.MaNguoiDung == userId;
+        var isSeller = don.CuaHang.MaNguoiDung == userId;
+        if (!isBuyer && !isSeller)
+            return (false, HienThi.Chon("Bạn không có quyền thao tác đơn này.", "Unauthorized."));
+
+        var gtt = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (gtt is null || MeetupRules.DaKetThuc(gtt.TrangThaiHen))
+            return (false, HienThi.Chon("Lịch hẹn đã kết thúc.", "Meetup has already ended."));
+
+        var now = DateTime.UtcNow;
+        gtt.BatDauKiemTraLuc ??= now;
+        gtt.TrangThaiHen = MeetupRules.StatusInspecting;
+        gtt.NgayCapNhat = now;
+        await db.SaveChangesAsync(ct);
+
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> SaveHandoverRecordAsync(
+        int maDonHang, int userId, string bienBan, string? anhBanGiaoPath, CancellationToken ct = default)
+    {
+        bienBan = (bienBan ?? string.Empty).Trim();
+        if (bienBan.Length < 5 || bienBan.Length > 1000)
+            return (false, HienThi.Chon("Nội dung biên bản kiểm tra phải từ 5 đến 1000 ký tự.", "Handover record must be 5–1000 chars."));
+
+        var don = await db.DonHangs.Include(x => x.CuaHang).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (don is null || don.HinhThucNhan != "GAP_TRUC_TIEP")
+            return (false, HienThi.Chon("Không tìm thấy đơn gặp mặt trực tiếp.", "Meetup order not found."));
+
+        if (don.MaNguoiDung != userId && don.CuaHang.MaNguoiDung != userId)
+            return (false, HienThi.Chon("Bạn không có quyền thao tác đơn này.", "Unauthorized."));
+
+        var gtt = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (gtt is null || MeetupRules.DaKetThuc(gtt.TrangThaiHen))
+            return (false, HienThi.Chon("Lịch hẹn đã kết thúc.", "Meetup has already ended."));
+
+        gtt.BienBanKiemTra = bienBan;
+        if (!string.IsNullOrWhiteSpace(anhBanGiaoPath))
+            gtt.AnhBanGiao = anhBanGiaoPath.Trim();
+        gtt.NgayCapNhat = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> ConfirmWithPartnerPinAsync(int maDonHang, int userId, string partnerPin, CancellationToken ct = default)
+    {
+        partnerPin = (partnerPin ?? string.Empty).Trim();
+        if (partnerPin.Length != 6)
+            return (false, HienThi.Chon("Mã PIN xác nhận gồm đúng 6 chữ số.", "Confirmation PIN must be 6 digits."));
+
+        var don = await db.DonHangs.Include(x => x.CuaHang).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (don is null || don.HinhThucNhan != "GAP_TRUC_TIEP")
+            return (false, HienThi.Chon("Không tìm thấy đơn gặp mặt trực tiếp.", "Meetup order not found."));
+
+        var isBuyer = don.MaNguoiDung == userId;
+        var isSeller = don.CuaHang.MaNguoiDung == userId;
+        if (!isBuyer && !isSeller)
+            return (false, HienThi.Chon("Bạn không có quyền thao tác đơn này.", "Unauthorized."));
+
+        if (don.TrangThai is not ("CONFIRMED" or "SHIPPING" or "DELIVERED"))
+            return (false, HienThi.Chon("Trạng thái đơn hiện tại không thể xác nhận hoàn tất.", "Order status does not allow completion."));
+
+        await EnsureForOrderAsync(maDonHang, ct: ct);
+        var gtt = await db.DonHangGapTrucTieps.FirstAsync(x => x.MaDonHang == maDonHang, ct);
+        if (MeetupRules.DaKetThuc(gtt.TrangThaiHen))
+            return (false, HienThi.Chon("Lịch hẹn đã kết thúc.", "Meetup has already ended."));
+
+        var expectedPin = isBuyer ? gtt.MaXacNhanNguoiBan : gtt.MaXacNhanNguoiMua;
+        if (!string.Equals(partnerPin, expectedPin, StringComparison.Ordinal))
+            return (false, HienThi.Chon("Mã PIN không khớp với mã của đối phương. Vui lòng kiểm tra lại.", "PIN does not match your partner's code."));
+
+        var now = DateTime.UtcNow;
+        gtt.NguoiMuaDaDenLuc ??= now;
+        gtt.NguoiBanDaDenLuc ??= now;
+        gtt.ThoiGianXacNhanHaiChieu = now;
+        gtt.TrangThaiHen = MeetupRules.StatusCompleted;
+        if (gtt.TrangThaiCoc is MeetupRules.DepositPaid or MeetupRules.DepositPending)
+            gtt.TrangThaiCoc = MeetupRules.DepositRefunded;
+        if (gtt.TrangThaiEscrow == MeetupRules.EscrowHeld || don.TrangThaiThanhToan == "PAID")
+            gtt.TrangThaiEscrow = MeetupRules.EscrowReleasePending;
+        else
+            gtt.TrangThaiEscrow = MeetupRules.EscrowReleased;
+        gtt.NgayCapNhat = now;
+
         var oldStatus = don.TrangThai;
-
-        meetup.NguoiMuaDaDenLuc ??= now;
-        meetup.NguoiBanDaDenLuc ??= now;
-        meetup.ThoiGianXacNhanHaiChieu = now;
-        meetup.TrangThaiHen = MeetupRules.HenStatus.DaGapXacNhan;
-        if (meetup.TrangThaiCoc == MeetupRules.CocStatus.DaCoc)
-            meetup.TrangThaiCoc = MeetupRules.CocStatus.HoanCoc;
-        else if (meetup.TrangThaiCoc == MeetupRules.CocStatus.ChoCoc)
-            meetup.TrangThaiCoc = MeetupRules.CocStatus.KhongCoc;
-        meetup.NgayCapNhat = now;
-
         don.TrangThai = "COMPLETED";
         don.ThoiGianBatDauGiao ??= now;
         don.ThoiGianDaGiao ??= now;
         don.ThoiGianHoanTat = now;
+        if (don.PhuongThucThanhToan == "COD" || don.TrangThaiThanhToan == "UNPAID")
+            don.TrangThaiThanhToan = "PAID";
         don.NgayCapNhat = now;
 
-        if (don.PhuongThucThanhToan == "COD" && don.TrangThaiThanhToan == "UNPAID")
-            don.TrangThaiThanhToan = "PAID";
-
-        if (don.TrangThaiThanhToan == "PAID")
+        var chiTiets = await db.ChiTietDonHangs.Where(c => c.MaDonHang == don.MaDonHang).ToListAsync(ct);
+        foreach (var ctItem in chiTiets)
         {
-            var tt = await db.ThanhToans.FirstOrDefaultAsync(t => t.MaDonHang == don.MaDonHang, ct);
-            if (tt is not null)
+            ctItem.DangGiuCho = false;
+            var sp = await db.SanPhams.FindAsync(new object[] { ctItem.MaSanPham }, ct);
+            if (sp != null && sp.SoLuong <= 0)
             {
-                tt.TrangThaiThanhToan = "SUCCESS";
-                tt.ThoiGianThanhToan ??= now;
-            }
-        }
-
-        var spIds = don.ChiTiet.Select(c => c.MaSanPham).Distinct().ToList();
-        foreach (var item in don.ChiTiet)
-            item.DangGiuCho = false;
-
-        if (spIds.Count > 0)
-        {
-            var sanPhams = await db.SanPhams.Where(s => spIds.Contains(s.MaSanPham)).ToListAsync(ct);
-            foreach (var sp in sanPhams)
-            {
-                if (sp.TrangThai == "RESERVED" && sp.SoLuong <= 0)
-                {
-                    var hasOtherHold = await db.ChiTietDonHangs.AnyAsync(o =>
-                        o.MaSanPham == sp.MaSanPham && o.MaDonHang != don.MaDonHang && o.DangGiuCho, ct);
-                    if (!hasOtherHold)
-                    {
-                        sp.TrangThai = "SOLD";
-                        sp.NgayCapNhat = now;
-                        db.LichSuTrangThaiSanPhams.Add(new LichSuTrangThaiSanPham
-                        {
-                            MaSanPham = sp.MaSanPham,
-                            TrangThaiCu = "RESERVED",
-                            TrangThaiMoi = "SOLD",
-                            LoaiNguoiThucHien = isBuyer ? "BUYER" : "SELLER",
-                            NguoiThucHienId = userId,
-                            LyDo = $"Đơn {don.MaDon} hoàn tất xác nhận PIN 2 chiều",
-                            ThoiGian = now
-                        });
-                    }
-                }
+                sp.TrangThai = "SOLD";
+                sp.NgayCapNhat = now;
             }
         }
 
@@ -430,114 +580,70 @@ public sealed class MeetupAssuranceService(
             TrangThaiMoi = "COMPLETED",
             LoaiNguoiThucHien = isBuyer ? "BUYER" : "SELLER",
             NguoiThucHienId = userId,
-            LyDo = "Xác nhận mã PIN 6 số 2 chiều tại điểm hẹn thành công. Giao dịch hoàn tất.",
+            LyDo = "Xác nhận gặp mặt trực tiếp 2 chiều bằng mã PIN thành công",
             ThoiGian = now
         });
 
         await db.SaveChangesAsync(ct);
-        await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, ct);
+        await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache);
 
-        var opponentId = isBuyer ? don.CuaHang.MaNguoiDung : don.MaNguoiDung;
-        await GuiThongBaoAnToanAsync(
-            opponentId,
-            NotificationTypes.Order,
-            "Giao dịch gặp mặt đã hoàn tất 2 chiều",
-            $"Đơn #{don.MaDon} đã được xác nhận thành công bằng mã PIN 2 chiều. Tiền cọc (nếu có) đã được giải phóng.",
-            don.MaDonHang,
-            ct);
+        var partnerId = isBuyer ? don.CuaHang.MaNguoiDung : don.MaNguoiDung;
+        await NotifySafeAsync(partnerId, don.MaDonHang,
+            $"Hoàn tất giao dịch gặp mặt #{don.MaDon}",
+            "Hai bên đã xác nhận mã PIN gặp mặt thành công. Đơn hàng đã chuyển sang Hoàn tất.", ct);
 
-        return (true, HienThi.Chon("Xác nhận mã PIN 2 chiều thành công! Đơn hàng đã hoàn tất.", "2-way PIN verified! Order is now completed."));
+        return (true, null);
     }
 
-    public async Task<(bool Ok, string? Message)> BaoCaoNoShowAsync(int userId, int maDonHang, string lyDo, CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error)> RejectQualityAtMeetupAsync(
+        int maDonHang, int userId, string lyDo, string? anhBangChungPath, CancellationToken ct = default)
     {
-        var cleanReason = (lyDo ?? string.Empty).Trim();
-        if (cleanReason.Length < 10)
-            return (false, HienThi.Chon("Vui lòng mô tả lý do bùng kèo tối thiểu 10 ký tự.", "Please provide a reason of at least 10 characters."));
+        lyDo = (lyDo ?? string.Empty).Trim();
+        if (lyDo.Length < 10 || lyDo.Length > 500)
+            return (false, HienThi.Chon("Vui lòng nhập rõ lý do không đạt chất lượng (10–500 ký tự).", "Please enter rejection reason (10–500 chars)."));
 
-        var don = await db.DonHangs
-            .Include(d => d.CuaHang)
-            .Include(d => d.ChiTiet)
-            .FirstOrDefaultAsync(d => d.MaDonHang == maDonHang, ct);
-        if (don is null) return (false, HienThi.Chon("Đơn hàng không tồn tại.", "Order not found."));
+        var don = await db.DonHangs.Include(x => x.CuaHang).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (don is null || don.HinhThucNhan != "GAP_TRUC_TIEP" || don.MaNguoiDung != userId)
+            return (false, HienThi.Chon("Bạn không có quyền thực hiện thao tác này.", "Unauthorized."));
 
-        var isBuyer = don.MaNguoiDung == userId;
-        var isSeller = don.CuaHang.MaNguoiDung == userId;
-        if (!isBuyer && !isSeller)
-            return (false, HienThi.Chon("Bạn không có quyền báo cáo đơn hàng này.", "You are not authorized to report this order."));
+        if (don.TrangThai is not ("CONFIRMED" or "SHIPPING" or "DELIVERED"))
+            return (false, HienThi.Chon("Trạng thái đơn hiện tại không cho phép từ chối nhận tại chỗ.", "Order cannot be rejected in its current state."));
 
-        var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct)
-            ?? await KhoiTaoHoSoGapTrucTiepAsync(maDonHang, ct: ct);
-        if (meetup is null)
-            return (false, HienThi.Chon("Đơn hàng không áp dụng cơ chế gặp mặt trực tiếp.", "Meetup assurance does not apply to this order."));
+        await EnsureForOrderAsync(maDonHang, ct: ct);
+        var gtt = await db.DonHangGapTrucTieps.FirstAsync(x => x.MaDonHang == maDonHang, ct);
+        if (MeetupRules.DaKetThuc(gtt.TrangThaiHen))
+            return (false, HienThi.Chon("Lịch hẹn đã kết thúc.", "Meetup has already ended."));
 
         var now = DateTime.UtcNow;
-        if (!MeetupRules.CoTheBaoCaoNoShow(don, meetup, isBuyer, now, out _, out var errReason))
-            return (false, errReason ?? HienThi.Chon("Chưa đủ điều kiện báo cáo bùng kèo.", "Not eligible to report a no-show."));
+        gtt.TrangThaiHen = MeetupRules.StatusQualityRejected;
+        gtt.BienBanKiemTra = $"[TỪ CHỐI TẠI ĐIỂM HẸN] {lyDo}";
+        if (!string.IsNullOrWhiteSpace(anhBangChungPath))
+            gtt.AnhBanGiao = anhBangChungPath.Trim();
+        if (gtt.TrangThaiCoc == MeetupRules.DepositPaid)
+            gtt.TrangThaiCoc = MeetupRules.DepositRefunded;
+        if (don.TrangThaiThanhToan == "PAID" || gtt.TrangThaiEscrow == MeetupRules.EscrowHeld)
+            gtt.TrangThaiEscrow = MeetupRules.EscrowRefundPending;
+        gtt.NgayCapNhat = now;
 
         var oldStatus = don.TrangThai;
-        var actorRole = isBuyer ? "BUYER" : "SELLER";
-
-        meetup.TrangThaiHen = isBuyer ? MeetupRules.HenStatus.NoShowBan : MeetupRules.HenStatus.NoShowMua;
-        meetup.NguoiBaoNoShow = actorRole;
-        meetup.LyDoNoShow = cleanReason.Length > 500 ? cleanReason[..500] : cleanReason;
-        meetup.BaoCaoNoShowLuc = now;
-        if (meetup.TrangThaiCoc == MeetupRules.CocStatus.DaCoc)
-        {
-            meetup.TrangThaiCoc = isBuyer
-                ? MeetupRules.CocStatus.TichThuCocBan
-                : MeetupRules.CocStatus.TichThuCocMua;
-        }
-        else if (meetup.TrangThaiCoc == MeetupRules.CocStatus.ChoCoc)
-        {
-            meetup.TrangThaiCoc = MeetupRules.CocStatus.KhongCoc;
-        }
-        meetup.NgayCapNhat = now;
-
         don.TrangThai = "CANCELLED";
-        don.NguoiHuy = actorRole;
-        don.LyDoHuy = $"[No-Show] {meetup.LyDoNoShow}";
-        if (don.LyDoHuy.Length > 500) don.LyDoHuy = don.LyDoHuy[..500];
+        don.NguoiHuy = "BUYER";
+        don.LyDoHuy = $"Từ chối nhận tại điểm hẹn (sai mô tả / không đạt chất lượng): {lyDo}";
         don.ThoiGianHuy = now;
+        if (don.TrangThaiThanhToan == "PAID")
+            don.TrangThaiThanhToan = "REFUND_DUE";
         don.NgayCapNhat = now;
 
-        if (don.TrangThaiThanhToan == "PAID")
+        var chiTiets = await db.ChiTietDonHangs.Where(c => c.MaDonHang == don.MaDonHang).ToListAsync(ct);
+        foreach (var ctItem in chiTiets)
         {
-            don.TrangThaiThanhToan = "REFUND_DUE";
-            var tt = await db.ThanhToans.FirstOrDefaultAsync(t => t.MaDonHang == don.MaDonHang, ct);
-            if (tt is not null) tt.TrangThaiThanhToan = "REFUND_DUE";
-        }
-
-        // Hoàn lại tồn kho cho shop nếu người mua bùng kèo hoặc đơn hủy vì No-Show
-        var spIds = don.ChiTiet.Select(c => c.MaSanPham).Distinct().ToList();
-        var spDict = spIds.Count > 0
-            ? await db.SanPhams.Where(s => spIds.Contains(s.MaSanPham)).ToDictionaryAsync(s => s.MaSanPham, ct)
-            : new Dictionary<int, SanPham>();
-
-        foreach (var item in don.ChiTiet)
-        {
-            item.DangGiuCho = false;
-            if (spDict.TryGetValue(item.MaSanPham, out var sp))
+            ctItem.DangGiuCho = false;
+            var sp = await db.SanPhams.FindAsync(new object[] { ctItem.MaSanPham }, ct);
+            if (sp != null && !sp.DaXoa)
             {
-                var cu = sp.TrangThai;
-                sp.SoLuong += Math.Max(1, item.SoLuong);
-                if (sp.TrangThai is "RESERVED" or "SOLD")
-                    sp.TrangThai = "ACTIVE";
+                sp.SoLuong += Math.Max(1, ctItem.SoLuong);
+                if (sp.TrangThai is "RESERVED" or "SOLD") sp.TrangThai = "ACTIVE";
                 sp.NgayCapNhat = now;
-
-                if (cu != sp.TrangThai)
-                {
-                    db.LichSuTrangThaiSanPhams.Add(new LichSuTrangThaiSanPham
-                    {
-                        MaSanPham = sp.MaSanPham,
-                        TrangThaiCu = cu,
-                        TrangThaiMoi = sp.TrangThai,
-                        LoaiNguoiThucHien = actorRole,
-                        NguoiThucHienId = userId,
-                        LyDo = $"Đơn {don.MaDon} hủy do báo cáo bùng kèo (No-Show)",
-                        ThoiGian = now
-                    });
-                }
             }
         }
 
@@ -546,188 +652,320 @@ public sealed class MeetupAssuranceService(
             MaDonHang = don.MaDonHang,
             TrangThaiCu = oldStatus,
             TrangThaiMoi = "CANCELLED",
-            LoaiNguoiThucHien = actorRole,
+            LoaiNguoiThucHien = "BUYER",
             NguoiThucHienId = userId,
             LyDo = don.LyDoHuy,
             ThoiGian = now
         });
 
         await db.SaveChangesAsync(ct);
-        await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, ct);
+        await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache);
 
-        var opponentId = isBuyer ? don.CuaHang.MaNguoiDung : don.MaNguoiDung;
-        await GuiThongBaoAnToanAsync(
-            opponentId,
-            NotificationTypes.Order,
-            "Đơn hẹn gặp bị hủy do báo cáo bùng kèo",
-            $"Đơn #{don.MaDon} đã bị hủy với lý do bùng kèo (No-Show): {meetup.LyDoNoShow}. Admin sẽ rà soát dấu thời gian check-in nếu có cọc/khiếu nại.",
-            don.MaDonHang,
-            ct);
+        await NotifySafeAsync(don.CuaHang.MaNguoiDung, don.MaDonHang,
+            $"Người mua từ chối nhận hàng tại điểm hẹn (#{don.MaDon})",
+            $"Lý do: {lyDo}. Đơn hàng đã hủy và hoàn tồn kho sản phẩm.", ct);
 
-        // Thông báo tới các Admin đang hoạt động để giám sát
-        var adminIds = await db.NguoiDungs.AsNoTracking()
-            .Where(u => u.VaiTro == "ADMIN" && u.TrangThai == "ACTIVE")
-            .Select(u => u.MaNguoiDung)
-            .Take(10)
-            .ToListAsync(ct);
-        foreach (var adminId in adminIds)
-        {
-            await GuiThongBaoAnToanAsync(
-                adminId,
-                NotificationTypes.Order,
-                "Phát sinh báo cáo bùng kèo (No-Show)",
-                $"Đơn #{don.MaDon} vừa bị báo cáo No-Show bởi {(isBuyer ? "Người mua" : "Người bán")}.",
-                don.MaDonHang,
-                ct);
-        }
-
-        return (true, HienThi.Chon("Đã ghi nhận báo cáo bùng kèo, hủy đơn và mở lại tồn kho sản phẩm.", "No-show reported, order cancelled, and item stock restored."));
+        return (true, null);
     }
 
-    public async Task<AdminMeetupDashboardVm> LayDanhSachGiamSatAdminAsync(string? filter, string? q, CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error)> ReportNoShowAsync(int maDonHang, int userId, string lyDo, CancellationToken ct = default)
     {
-        var query = from m in db.DonHangGapTrucTieps.AsNoTracking()
-                    join d in db.DonHangs.AsNoTracking() on m.MaDonHang equals d.MaDonHang
-                    join ch in db.CuaHangs.AsNoTracking() on d.MaCuaHang equals ch.MaCuaHang
-                    join seller in db.NguoiDungs.AsNoTracking() on ch.MaNguoiDung equals seller.MaNguoiDung
-                    join buyer in db.NguoiDungs.AsNoTracking() on d.MaNguoiDung equals buyer.MaNguoiDung
-                    select new AdminMeetupItemVm
+        lyDo = (lyDo ?? string.Empty).Trim();
+        if (lyDo.Length < 10 || lyDo.Length > 500)
+            return (false, HienThi.Chon("Vui lòng nhập lý do báo cáo bùng kèo (10–500 ký tự).", "Please enter a no-show reason (10–500 chars)."));
+
+        var don = await db.DonHangs.Include(x => x.CuaHang).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (don is null || don.HinhThucNhan != "GAP_TRUC_TIEP")
+            return (false, HienThi.Chon("Không tìm thấy đơn gặp mặt trực tiếp.", "Meetup order not found."));
+
+        var isBuyer = don.MaNguoiDung == userId;
+        var isSeller = don.CuaHang.MaNguoiDung == userId;
+        if (!isBuyer && !isSeller)
+            return (false, HienThi.Chon("Bạn không có quyền thao tác đơn này.", "Unauthorized."));
+
+        if (don.TrangThai is not ("CONFIRMED" or "SHIPPING"))
+            return (false, HienThi.Chon("Chỉ có thể báo cáo bùng kèo khi đơn đang trong lịch hẹn.", "No-show can only be reported for active meetups."));
+
+        await EnsureForOrderAsync(maDonHang, ct: ct);
+        var gtt = await db.DonHangGapTrucTieps.FirstAsync(x => x.MaDonHang == maDonHang, ct);
+        if (MeetupRules.DaKetThuc(gtt.TrangThaiHen))
+            return (false, HienThi.Chon("Lịch hẹn đã kết thúc.", "Meetup has already ended."));
+
+        var partnerArrived = isBuyer ? gtt.NguoiBanDaDenLuc.HasValue : gtt.NguoiMuaDaDenLuc.HasValue;
+        if (partnerArrived)
+            return (false, HienThi.Chon("Đối phương đã check-in có mặt tại điểm hẹn, không thể báo bùng kèo.", "Partner already checked in at the meetup point."));
+
+        var now = DateTime.UtcNow;
+        var hasReachedNoShowTime = !gtt.ThoiGianHenUtc.HasValue
+            ? don.TrangThai == "SHIPPING" && don.ThoiGianBatDauGiao.HasValue && now >= don.ThoiGianBatDauGiao.Value.AddHours(2)
+            : now >= gtt.ThoiGianHenUtc.Value.AddMinutes(MeetupRules.PhutAnHanNoShow);
+        if (!hasReachedNoShowTime)
+            return (false, HienThi.Chon("Chưa quá thời gian chờ hẹn gặp để báo bùng kèo.", "Grace period has not elapsed yet."));
+
+        gtt.NguoiBaoNoShow = isBuyer ? "BUYER" : "SELLER";
+        gtt.LyDoNoShow = lyDo;
+        gtt.BaoCaoNoShowLuc = now;
+        gtt.TrangThaiHen = isBuyer ? MeetupRules.StatusSellerNoShow : MeetupRules.StatusBuyerNoShow;
+        if (gtt.TrangThaiCoc == MeetupRules.DepositPaid)
+            gtt.TrangThaiCoc = isBuyer ? MeetupRules.DepositForfeitSeller : MeetupRules.DepositForfeitBuyer;
+        else if (gtt.TrangThaiCoc == MeetupRules.DepositPending)
+            gtt.TrangThaiCoc = MeetupRules.DepositNone;
+        if (don.TrangThaiThanhToan == "PAID" || gtt.TrangThaiEscrow == MeetupRules.EscrowHeld)
+            gtt.TrangThaiEscrow = MeetupRules.EscrowRefundPending;
+        gtt.NgayCapNhat = now;
+
+        var oldStatus = don.TrangThai;
+        don.TrangThai = "CANCELLED";
+        don.NguoiHuy = isBuyer ? "BUYER" : "SELLER";
+        don.LyDoHuy = $"Bùng kèo gặp mặt trực tiếp: {lyDo}";
+        don.ThoiGianHuy = now;
+        don.NgayCapNhat = now;
+
+        if (don.TrangThaiThanhToan == "PAID")
+        {
+            don.TrangThaiThanhToan = "REFUND_DUE";
+            don.NgayCapNhat = now;
+        }
+
+        var chiTiets = await db.ChiTietDonHangs.Where(c => c.MaDonHang == don.MaDonHang).ToListAsync(ct);
+        foreach (var ctItem in chiTiets)
+        {
+            ctItem.DangGiuCho = false;
+            var sp = await db.SanPhams.FindAsync(new object[] { ctItem.MaSanPham }, ct);
+            if (sp != null && !sp.DaXoa)
+            {
+                var cu = sp.TrangThai;
+                if (sp.TrangThai == "RESERVED" || sp.TrangThai == "SOLD")
+                {
+                    sp.SoLuong += Math.Max(1, ctItem.SoLuong);
+                    sp.TrangThai = "ACTIVE";
+                    sp.NgayCapNhat = now;
+                    db.LichSuTrangThaiSanPhams.Add(new LichSuTrangThaiSanPham
                     {
-                        MaDonHang = d.MaDonHang,
-                        MaDon = d.MaDon,
-                        OrderStatus = d.TrangThai,
-                        PaymentStatus = d.TrangThaiThanhToan,
-                        TongTien = d.TongTien,
-                        ShopName = ch.TenShop,
-                        SellerName = seller.HoTen,
-                        BuyerName = buyer.HoTen,
-                        BuyerPhone = d.SoDienThoaiNhan,
-                        DiaDiemHen = string.IsNullOrEmpty(m.DiaDiemHen) ? d.DiaChiNhan : m.DiaDiemHen,
-                        ThoiGianHenUtc = m.ThoiGianHenUtc,
-                        GhiChuAnToan = m.GhiChuAnToan,
-                        TienCocYeuCau = m.TienCocYeuCau,
-                        TrangThaiCoc = m.TrangThaiCoc,
-                        TrangThaiHen = m.TrangThaiHen,
-                        NguoiMuaDaDenLuc = m.NguoiMuaDaDenLuc,
-                        NguoiBanDaDenLuc = m.NguoiBanDaDenLuc,
-                        ThoiGianXacNhanHaiChieu = m.ThoiGianXacNhanHaiChieu,
-                        NguoiBaoNoShow = m.NguoiBaoNoShow,
-                        LyDoNoShow = m.LyDoNoShow,
-                        BaoCaoNoShowLuc = m.BaoCaoNoShowLuc,
-                        GhiChuAdmin = m.GhiChuAdmin,
-                        NgayTao = m.NgayTao
-                    };
+                        MaSanPham = sp.MaSanPham,
+                        TrangThaiCu = cu,
+                        TrangThaiMoi = sp.TrangThai,
+                        LoaiNguoiThucHien = isBuyer ? "BUYER" : "SELLER",
+                        NguoiThucHienId = userId,
+                        LyDo = $"Đơn {don.MaDon} hủy do báo cáo bùng kèo (No-Show)",
+                        ThoiGian = now
+                    });
+                }
+            }
+        }
 
-        var allItems = await query.OrderByDescending(x => x.NgayTao).ToListAsync(ct);
+            db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+            {
+                MaDonHang = don.MaDonHang,
+                TrangThaiCu = oldStatus,
+                TrangThaiMoi = "CANCELLED",
+                LoaiNguoiThucHien = isBuyer ? "BUYER" : "SELLER",
+                NguoiThucHienId = userId,
+                LyDo = don.LyDoHuy,
+                ThoiGian = now
+            });
 
-        var vm = new AdminMeetupDashboardVm
+            await db.SaveChangesAsync(ct);
+            await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache);
+
+            var partnerId = isBuyer ? don.CuaHang.MaNguoiDung : don.MaNguoiDung;
+            await NotifySafeAsync(partnerId, don.MaDonHang,
+                $"Báo cáo bùng kèo đơn #{don.MaDon}",
+                $"Đối phương đã báo cáo không có mặt tại điểm hẹn. Đơn hàng đã được hủy và ghi nhận sự cố.", ct);
+
+            return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> ConfirmDepositPaidAsync(int maDonHang, int userId, CancellationToken ct = default)
+    {
+        var don = await db.DonHangs.Include(x => x.CuaHang).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (don is null || don.CuaHang.MaNguoiDung != userId)
+            return (false, HienThi.Chon("Bạn không có quyền xác nhận cọc cho đơn này.", "Unauthorized."));
+
+        await EnsureForOrderAsync(maDonHang, ct: ct);
+        var gtt = await db.DonHangGapTrucTieps.FirstAsync(x => x.MaDonHang == maDonHang, ct);
+        if (gtt.TienCocYeuCau <= 0 || gtt.TrangThaiCoc != MeetupRules.DepositPending)
+            return (false, HienThi.Chon("Đơn này không ở trạng thái chờ đặt cọc.", "Deposit is not pending."));
+
+        gtt.TrangThaiCoc = MeetupRules.DepositPaid;
+        if (gtt.TrangThaiEscrow == MeetupRules.EscrowUnpaid)
+            gtt.TrangThaiEscrow = MeetupRules.EscrowHeld;
+        gtt.NgayCapNhat = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        await NotifySafeAsync(don.MaNguoiDung, don.MaDonHang,
+            $"Đã xác nhận tiền cọc giữ chỗ đơn #{don.MaDon}",
+            $"Cửa hàng đã xác nhận nhận đủ tiền cọc {HienThi.Tien(gtt.TienCocYeuCau)} cho lịch hẹn gặp trực tiếp.", ct);
+
+        return (true, null);
+    }
+
+    public async Task<AdminMeetupPageVm> SearchAdminAsync(string? status, string? q, int page = 1, int pageSize = 15, CancellationToken ct = default)
+    {
+        page = Math.Clamp(page, 1, 10000);
+        pageSize = Math.Clamp(pageSize, 1, 50);
+
+        var query = from g in db.DonHangGapTrucTieps.AsNoTracking()
+                    join d in db.DonHangs.AsNoTracking() on g.MaDonHang equals d.MaDonHang
+                    select new { g, d, BuyerName = d.NguoiDung.HoTen, ShopName = d.CuaHang.TenShop };
+
+        if (!string.IsNullOrWhiteSpace(status))
         {
-            Filter = filter,
-            Q = q,
-            TongLichHen = allItems.Count,
-            DangThucHien = allItems.Count(x => x.TrangThaiHen is MeetupRules.HenStatus.ChoXacNhan or MeetupRules.HenStatus.DaChotLich or MeetupRules.HenStatus.DangDenDiemHen),
-            HoanTatHaiChieu = allItems.Count(x => x.TrangThaiHen == MeetupRules.HenStatus.DaGapXacNhan),
-            SuCoNoShow = allItems.Count(x => x.TrangThaiHen is MeetupRules.HenStatus.NoShowMua or MeetupRules.HenStatus.NoShowBan),
-            QuaHanHoacChoCoc = allItems.Count(x => x.TrangThaiHen == MeetupRules.HenStatus.QuaHan || x.TrangThaiCoc is MeetupRules.CocStatus.TichThuCocMua or MeetupRules.CocStatus.TichThuCocBan)
-        };
-
-        IEnumerable<AdminMeetupItemVm> filtered = allItems;
-        switch ((filter ?? string.Empty).Trim().ToLowerInvariant())
-        {
-            case "incidents":
-                filtered = filtered.Where(x =>
-                    x.TrangThaiHen is MeetupRules.HenStatus.NoShowMua or MeetupRules.HenStatus.NoShowBan or MeetupRules.HenStatus.QuaHan ||
-                    x.TrangThaiCoc is MeetupRules.CocStatus.TichThuCocMua or MeetupRules.CocStatus.TichThuCocBan);
-                break;
-            case "active":
-                filtered = filtered.Where(x =>
-                    x.TrangThaiHen is MeetupRules.HenStatus.ChoXacNhan or MeetupRules.HenStatus.DaChotLich or MeetupRules.HenStatus.DangDenDiemHen);
-                break;
-            case "completed":
-                filtered = filtered.Where(x => x.TrangThaiHen == MeetupRules.HenStatus.DaGapXacNhan);
-                break;
+            if (status == "NO_SHOW")
+                query = query.Where(x => x.g.TrangThaiHen == MeetupRules.StatusBuyerNoShow || x.g.TrangThaiHen == MeetupRules.StatusSellerNoShow);
+            else
+                query = query.Where(x => x.g.TrangThaiHen == status);
         }
 
         if (!string.IsNullOrWhiteSpace(q))
         {
             var k = q.Trim();
-            filtered = filtered.Where(x =>
-                x.MaDon.Contains(k, StringComparison.OrdinalIgnoreCase) ||
-                x.ShopName.Contains(k, StringComparison.OrdinalIgnoreCase) ||
-                x.BuyerName.Contains(k, StringComparison.OrdinalIgnoreCase) ||
-                x.DiaDiemHen.Contains(k, StringComparison.OrdinalIgnoreCase));
+            query = query.Where(x => x.d.MaDon.Contains(k) || x.BuyerName.Contains(k) || x.ShopName.Contains(k) || x.g.DiaDiemHen.Contains(k));
         }
 
-        vm.Items = filtered.ToList();
-        return vm;
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(x => x.g.BaoCaoNoShowLuc ?? x.g.NgayCapNhat)
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(x => new AdminMeetupRowVm
+            {
+                MaDonHang = x.d.MaDonHang,
+                MaDon = x.d.MaDon,
+                BuyerName = x.BuyerName,
+                ShopName = x.ShopName,
+                OrderTotal = x.d.TongTien,
+                OrderStatus = x.d.TrangThai,
+                ThoiGianHenUtc = x.g.ThoiGianHenUtc,
+                DiaDiemHen = x.g.DiaDiemHen,
+                TienCocYeuCau = x.g.TienCocYeuCau,
+                TrangThaiCoc = x.g.TrangThaiCoc,
+                TrangThaiHen = x.g.TrangThaiHen,
+                TrangThaiEscrow = x.g.TrangThaiEscrow,
+                PhanLoaiKhoangCach = x.g.PhanLoaiKhoangCach,
+                NguoiMuaDaDenLuc = x.g.NguoiMuaDaDenLuc,
+                NguoiBanDaDenLuc = x.g.NguoiBanDaDenLuc,
+                ThoiGianXacNhanHaiChieu = x.g.ThoiGianXacNhanHaiChieu,
+                NguoiBaoNoShow = x.g.NguoiBaoNoShow,
+                LyDoNoShow = x.g.LyDoNoShow,
+                BaoCaoNoShowLuc = x.g.BaoCaoNoShowLuc,
+                BienBanKiemTra = x.g.BienBanKiemTra,
+                AnhBanGiao = x.g.AnhBanGiao,
+                GhiChuAdmin = x.g.GhiChuAdmin
+            })
+            .ToListAsync(ct);
+
+        var noShowCount = await db.DonHangGapTrucTieps.AsNoTracking()
+            .CountAsync(x => x.TrangThaiHen == MeetupRules.StatusBuyerNoShow || x.TrangThaiHen == MeetupRules.StatusSellerNoShow || x.TrangThaiHen == MeetupRules.StatusQualityRejected, ct);
+        var activeCount = await db.DonHangGapTrucTieps.AsNoTracking()
+            .CountAsync(x => x.TrangThaiHen == MeetupRules.StatusWaitingSchedule || x.TrangThaiHen == MeetupRules.StatusScheduled || x.TrangThaiHen == MeetupRules.StatusArriving || x.TrangThaiHen == MeetupRules.StatusInspecting, ct);
+        var completedCount = await db.DonHangGapTrucTieps.AsNoTracking()
+            .CountAsync(x => x.TrangThaiHen == MeetupRules.StatusCompleted, ct);
+
+        return new AdminMeetupPageVm
+        {
+            StatusFilter = status,
+            Keyword = q,
+            Result = new PagedResult<AdminMeetupRowVm>(items, total, page, pageSize),
+            NoShowCount = noShowCount,
+            ActiveCount = activeCount,
+            CompletedCount = completedCount
+        };
     }
 
-    public async Task<(bool Ok, string? Message)> AdminPhanXuCocAsync(
-        int adminId,
-        int maDonHang,
-        string trangThaiCocMoi,
-        string ghiChuAdmin,
-        CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error)> AdminResolveAsync(
+        int maDonHang, int adminId, string trangThaiCoc, string? trangThaiEscrow, string? ghiChuAdmin, CancellationToken ct = default)
     {
-        var status = (trangThaiCocMoi ?? string.Empty).Trim().ToUpperInvariant();
-        if (!MeetupRules.LaTrangThaiAdminChotCocHopLe(status))
-            return (false, HienThi.Chon("Trạng thái phân xử cọc không hợp lệ.", "Invalid deposit resolution status."));
+        var gtt = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (gtt is null) return (false, "Không tìm thấy hồ sơ hẹn gặp.");
 
-        var cleanNote = (ghiChuAdmin ?? string.Empty).Trim();
-        if (cleanNote.Length < 5)
-            return (false, HienThi.Chon("Vui lòng nhập ghi chú phân xử (tối thiểu 5 ký tự).", "Please enter an admin note (at least 5 characters)."));
-
-        var don = await db.DonHangs
-            .Include(d => d.CuaHang)
-            .FirstOrDefaultAsync(d => d.MaDonHang == maDonHang, ct);
-        if (don is null) return (false, HienThi.Chon("Đơn hàng không tồn tại.", "Order not found."));
-
-        var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
-        if (meetup is null) return (false, HienThi.Chon("Không tìm thấy hồ sơ gặp mặt trực tiếp.", "Meetup record not found."));
-
-        var now = DateTime.UtcNow;
-        var oldCoc = meetup.TrangThaiCoc;
-        meetup.TrangThaiCoc = status;
-        meetup.GhiChuAdmin = cleanNote.Length > 500 ? cleanNote[..500] : cleanNote;
-        meetup.NgayCapNhat = now;
-
-        db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+        var validDeposits = new[]
         {
-            MaDonHang = don.MaDonHang,
-            TrangThaiCu = don.TrangThai,
-            TrangThaiMoi = don.TrangThai,
-            LoaiNguoiThucHien = "ADMIN",
-            NguoiThucHienId = adminId,
-            LyDo = $"[Phân xử cọc Meetup] {oldCoc} -> {status}: {meetup.GhiChuAdmin}",
-            ThoiGian = now
-        });
+            MeetupRules.DepositNone, MeetupRules.DepositPending, MeetupRules.DepositPaid,
+            MeetupRules.DepositRefunded, MeetupRules.DepositForfeitBuyer, MeetupRules.DepositForfeitSeller
+        };
+        if (!validDeposits.Contains(trangThaiCoc))
+            return (false, "Trạng thái cọc không hợp lệ.");
 
+        gtt.TrangThaiCoc = trangThaiCoc;
+        if (!string.IsNullOrWhiteSpace(trangThaiEscrow))
+            gtt.TrangThaiEscrow = trangThaiEscrow.Trim();
+        gtt.GhiChuAdmin = string.IsNullOrWhiteSpace(ghiChuAdmin) ? null : ghiChuAdmin.Trim();
+        gtt.NgayCapNhat = DateTime.UtcNow;
         await db.SaveChangesAsync(ct);
 
         if (audit is not null)
-        {
-            await audit.LogAsync(adminId, "ADMIN_MEETUP_DEPOSIT", "DonHangGapTrucTiep", maDonHang, "SUCCESS", meetup.GhiChuAdmin, status);
-        }
+            await audit.LogAsync(adminId, "ADMIN_RESOLVE_MEETUP", "DonHangGapTrucTiep", maDonHang, "SUCCESS", gtt.GhiChuAdmin, $"TrangThaiCoc={trangThaiCoc};Escrow={gtt.TrangThaiEscrow}");
 
-        var msg = $"Admin đã chốt xử lý cọc cho đơn #{don.MaDon}: {MeetupRules.TenTrangThaiCoc(status)}. Ghi chú: {meetup.GhiChuAdmin}";
-        await GuiThongBaoAnToanAsync(don.MaNguoiDung, NotificationTypes.Order, "Kết quả phân xử cọc gặp mặt", msg, don.MaDonHang, ct);
-        await GuiThongBaoAnToanAsync(don.CuaHang.MaNguoiDung, NotificationTypes.Order, "Kết quả phân xử cọc gặp mặt", msg, don.MaDonHang, ct);
-
-        return (true, HienThi.Chon("Đã chốt phân xử tiền cọc và gửi thông báo cho hai bên.", "Deposit resolution saved and both parties notified."));
+        return (true, null);
     }
 
-    private async Task GuiThongBaoAnToanAsync(
-        int userId,
-        string type,
-        string title,
-        string content,
-        int referenceId,
-        CancellationToken ct)
+    private static void BuildSuggestionsInternal(DonHangGapTrucTiep gtt, DateTime now)
     {
-        if (notifications is null || userId <= 0) return;
+        var slot = MeetupRules.TimKhungGioGiaoNhau(gtt.KhungGioRanhMua, gtt.KhungGioRanhBan);
+        var rMua = Math.Max(1, gtt.BanKinhMuaKm);
+        var rBan = Math.Max(1, gtt.BanKinhBanKm);
+        var midKm = Math.Max(1, (int)Math.Round((rMua + rBan) / 2.0));
+
+        var candidates = new (string Name, string Type, int KmMua, int KmBan, decimal BaseScore, string Note)[]
+        {
+            (MeetupRules.SafePlaceSuggestionsVi[2], "TTTM / Siêu thị lớn", Math.Max(1, midKm - 1), Math.Max(1, midKm - 1), 96m, "Có bảo vệ, camera an ninh, khu vực ngồi thử hàng rộng rãi."),
+            (MeetupRules.SafePlaceSuggestionsVi[1], "Quán cà phê công cộng", midKm, midKm, 93m, "Đông người, có wifi/ổ điện để kiểm tra thiết bị điện tử."),
+            (MeetupRules.SafePlaceSuggestionsVi[0], "Cổng trường / Điểm công cộng", Math.Max(1, rMua - 1), Math.Min(rBan, midKm + 1), 90m, "Gần khu vực người mua, dễ tìm, có bảo vệ trực."),
+            (MeetupRules.SafePlaceSuggestionsVi[3], "Sảnh chung cư có lễ tân", Math.Min(rMua, midKm + 1), Math.Max(1, rBan - 1), 88m, "Gần khu vực người bán, có camera sảnh và chỗ đỗ xe."),
+            ("Cửa hàng tiện lợi 24/7 (Circle K / GS25 / WinMart+)", "Cửa hàng tiện lợi", midKm + 1, midKm, 85m, "Mở cửa cả ngày, ánh sáng tốt, thuận tiện giao dịch nhanh.")
+        };
+
+        foreach (var c in candidates.Take(MeetupRules.MaxSuggestions))
+        {
+            var tMua = MeetupRules.UocTinhPhutDiChuyen(c.KmMua, gtt.PhuongTienMua);
+            var tBan = MeetupRules.UocTinhPhutDiChuyen(c.KmBan, gtt.PhuongTienBan);
+            var balancePenalty = Math.Abs(tMua - tBan) * 0.25m;
+            var timePenalty = (tMua + tBan) * 0.10m;
+            var score = Math.Clamp(c.BaseScore - balancePenalty - timePenalty, 50m, 99.9m);
+
+            gtt.DeXuats.Add(new DonHangGapTrucTiepDeXuat
+            {
+                MaDonHang = gtt.MaDonHang,
+                TenDiaDiem = c.Name,
+                LoaiDiaDiem = c.Type,
+                KhungGioDeXuat = slot,
+                ThoiGianDiChuyenMuaPhut = tMua,
+                ThoiGianDiChuyenBanPhut = tBan,
+                DiemXepHang = Math.Round(score, 2),
+                LaPhuongAnChon = false,
+                GhiChu = c.Note,
+                NgayTao = now
+            });
+        }
+    }
+
+    private static string MapInitialMeetupStatus(string orderStatus) => orderStatus switch
+    {
+        "CONFIRMED" or "SHIPPING" => MeetupRules.StatusScheduled,
+        "DELIVERED" or "COMPLETED" => MeetupRules.StatusCompleted,
+        "CANCELLED" => MeetupRules.StatusCancelled,
+        _ => MeetupRules.StatusWaitingSchedule
+    };
+
+    private static string MapEscrowStatus(string orderStatus, string paymentStatus, string meetupStatus)
+    {
+        if (meetupStatus == MeetupRules.StatusCompleted || orderStatus == "COMPLETED")
+            return paymentStatus == "PAID" ? MeetupRules.EscrowReleasePending : MeetupRules.EscrowReleased;
+        if (paymentStatus == "REFUNDED")
+            return MeetupRules.EscrowRefunded;
+        if (paymentStatus == "REFUND_DUE" || meetupStatus is MeetupRules.StatusQualityRejected or MeetupRules.StatusSellerNoShow or MeetupRules.StatusBuyerNoShow)
+            return paymentStatus == "PAID" || paymentStatus == "REFUND_DUE" ? MeetupRules.EscrowRefundPending : MeetupRules.EscrowUnpaid;
+        if (paymentStatus == "PAID")
+            return MeetupRules.EscrowHeld;
+        return MeetupRules.EscrowUnpaid;
+    }
+
+    private async Task NotifySafeAsync(int userId, int refId, string title, string content, CancellationToken ct)
+    {
+        if (notifications is null) return;
         try
         {
-            await notifications.CreateAsync(userId, type, title, content, referenceId, ct);
+            await notifications.CreateAsync(userId, "ORDER", title, content, refId, ct);
         }
         catch
         {
@@ -735,3 +973,4 @@ public sealed class MeetupAssuranceService(
         }
     }
 }
+

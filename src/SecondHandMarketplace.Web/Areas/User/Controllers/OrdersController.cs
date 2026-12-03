@@ -45,7 +45,7 @@ public class OrdersController : UserBaseController
 
     /// <summary>Xem chi tiết một đơn mua.</summary>
     [HttpGet]
-    public async Task<IActionResult> ChiTiet(int id, [FromServices] IMeetupAssuranceService meetupService)
+    public async Task<IActionResult> ChiTiet(int id, [FromServices] SecondHandMarketplace.Web.Services.Meetup.IMeetupAssuranceService? meetupService = null)
     {
         var userId = User.LayNguoiDungId()!.Value;
         var vm = await _orderService.LayChiTietDonMuaAsync(userId, id);
@@ -54,13 +54,10 @@ public class OrdersController : UserBaseController
             this.ThongBaoLoi("Không tìm thấy đơn hàng.");
             return RedirectToAction(nameof(Index));
         }
-
-        if (string.Equals(vm.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        if (vm.HinhThucNhan == "GAP_TRUC_TIEP" && meetupService is not null)
         {
-            ViewBag.Meetup = await meetupService.LayThongTinChoNguoiMuaAsync(
-                userId, id, Url.Action(nameof(ChiTiet), new { id }) ?? string.Empty);
+            ViewBag.MeetupAssurance = await meetupService.GetForUserAsync(id, userId);
         }
-
         return View(vm);
     }
 
@@ -98,12 +95,21 @@ public class OrdersController : UserBaseController
     /// <summary>Xử lý đặt hàng.</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> DatHang(CheckoutViewModel model)
+    public async Task<IActionResult> DatHang(CheckoutViewModel model, [FromServices] SecondHandMarketplace.Web.Services.Meetup.IMeetupAssuranceService? meetupService = null)
     {
         var userId = User.LayNguoiDungId()!.Value;
 
-        // Xử lý địa chỉ: Nếu khách hàng chọn qua 2 dropdown API (Tỉnh/Thành & Phường/Xã)
-        if (model.MaTinhThanh.HasValue && model.MaPhuongXa.HasValue)
+        var laGiaoHang = !string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase);
+
+        // Xử lý địa chỉ: Bắt buộc chọn Tỉnh/Thành phố & Phường/Xã khi Giao hàng tận nơi
+        if (laGiaoHang && (!model.MaTinhThanh.HasValue || !model.MaPhuongXa.HasValue))
+        {
+            if (!model.MaTinhThanh.HasValue)
+                ModelState.AddModelError(nameof(model.MaTinhThanh), "Vui lòng chọn Tỉnh/Thành phố nhận hàng.");
+            if (!model.MaPhuongXa.HasValue)
+                ModelState.AddModelError(nameof(model.MaPhuongXa), "Vui lòng chọn Phường/Xã nhận hàng.");
+        }
+        else if (model.MaTinhThanh.HasValue && model.MaPhuongXa.HasValue)
         {
             var hopLe = await _khuVucService.PhuongXaThuocTinhAsync(model.MaTinhThanh.Value, model.MaPhuongXa.Value);
             if (!hopLe)
@@ -133,11 +139,11 @@ public class OrdersController : UserBaseController
         }
 
         if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase)
-            && model.ThoiGianHen.HasValue
+            && model.ThoiGianHenGap.HasValue
             && string.IsNullOrWhiteSpace(model.KhungGioNhan))
         {
-            var henUtc = HienThi.TuGioVnSangUtc(model.ThoiGianHen.Value);
-            var note = string.IsNullOrWhiteSpace(model.GhiChuAnToan) ? "" : $" · {model.GhiChuAnToan.Trim()}";
+            var henUtc = HienThi.TuGioVnSangUtc(model.ThoiGianHenGap.Value);
+            var note = string.IsNullOrWhiteSpace(model.GhiChuAnToanHen) ? "" : $" · {model.GhiChuAnToanHen.Trim()}";
             model.KhungGioNhan = $"{HienThi.NgayGio(henUtc)}{note}";
             if (model.KhungGioNhan.Length > 200) model.KhungGioNhan = model.KhungGioNhan[..200];
         }
@@ -192,6 +198,36 @@ public class OrdersController : UserBaseController
 
         if (result.ThanhCong)
         {
+            List<DonHangItemViewModel>? createdOrders = null;
+            var isOnlinePayment = string.Equals(model.PhuongThucThanhToan, "BANK_TRANSFER", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(model.PhuongThucThanhToan, "ONLINE", StringComparison.OrdinalIgnoreCase);
+
+            if ((model.HinhThucNhan == "GAP_TRUC_TIEP" && meetupService is not null && result.DanhSachMaDon.Count > 0)
+                || isOnlinePayment)
+            {
+                createdOrders = await _orderService.LayDanhSachDonTheoMaAsync(userId, result.DanhSachMaDon);
+            }
+
+            if (model.HinhThucNhan == "GAP_TRUC_TIEP" && meetupService is not null && createdOrders is not null)
+            {
+                foreach (var created in createdOrders)
+                {
+                    await meetupService.EnsureForOrderAsync(created.MaDonHang, model.ThoiGianHenGap, model.GhiChuAnToanHen);
+                }
+            }
+
+            if (isOnlinePayment && createdOrders is not null)
+            {
+                if (createdOrders.Count == 1)
+                {
+                    TempData["ThongBao"] = "Đơn hàng đã được khởi tạo và giữ chỗ trong 15 phút. Vui lòng hoàn tất thanh toán để xác nhận đơn.";
+                    return RedirectToAction("Checkout", "Payments", new { area = "User", orderId = createdOrders[0].MaDonHang });
+                }
+
+                TempData["ThongBao"] = "Các đơn hàng đã được tạo ở trạng thái Chờ thanh toán. Vui lòng hoàn tất thanh toán trong vòng 15 phút.";
+                return RedirectToAction(nameof(XacNhan), new { maDon = string.Join(",", result.DanhSachMaDon) });
+            }
+
             this.ThongBaoThanhCong(result.ThongBao ?? "Đặt hàng thành công!");
             return RedirectToAction(nameof(XacNhan), new { maDon = string.Join(",", result.DanhSachMaDon) });
         }
@@ -367,3 +403,5 @@ public class OrdersController : UserBaseController
         };
     }
 }
+
+

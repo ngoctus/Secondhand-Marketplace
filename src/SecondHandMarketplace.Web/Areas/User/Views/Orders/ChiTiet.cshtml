@@ -1,5 +1,7 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Orders.DonHangChiTietViewModel
 @inject SecondHandMarketplace.Web.Services.Reviews.IReviewService ReviewService
+@inject SecondHandMarketplace.Web.Services.BankAccounts.IUserBankAccountService UserBankAccountService
+@using SecondHandMarketplace.Web.Security
 
 @{
     ViewData["Title"] = string.Format(L["OrderDetail_Title"].Value, Model.MaDon);
@@ -41,11 +43,6 @@
     @if (!string.IsNullOrWhiteSpace(Model.KhungGioNhan))
     {
         <div class="alert alert-light border rounded-3"><strong>@L["OrderDetail_DeliveryTime"]</strong> @Model.KhungGioNhan</div>
-    }
-
-    @if (ViewBag.Meetup is SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupCardVm meetupVm)
-    {
-        <partial name="~/Areas/User/Views/Shared/_MeetupAssuranceCard.cshtml" model="meetupVm" />
     }
 
     <!-- Thanh trạng thái & Nút thao tác -->
@@ -150,6 +147,22 @@
             </form>
         </div>
     </div>
+
+    @if (ViewBag.MeetupAssurance is SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupAssuranceVm meetupVm)
+    {
+        <partial name="_MeetupAssuranceCard" model="meetupVm" />
+    }
+
+    @{
+        var currentUserIdForRefund = User.LayNguoiDungId();
+        var refundCardVm = currentUserIdForRefund.HasValue
+            ? await UserBankAccountService.GetOrderRefundCardAsync(currentUserIdForRefund.Value, Model.MaDonHang)
+            : null;
+    }
+    @if (refundCardVm is not null)
+    {
+        <partial name="_OrderRefundCard" model="refundCardVm" />
+    }
 
     @if (danhGiaHienTai != null)
     {
@@ -287,7 +300,7 @@
                     </div>
                     <div class="text-muted small" style="font-size: 11px;">@HienThi.Chon($"Số lượng: {sp.SoLuong} × {sp.Gia:N0} ₫", $"Qty: {sp.SoLuong} × {sp.Gia:N0} ₫")</div>
                 </div>
-                <div class="fw-bold text-success text-nowrap">@sp.ThanhTien.ToString("N0") ₫</div>
+                <div class="fw-bold text-success text-nowrap">@HienThi.Tien(sp.ThanhTien)</div>
             </div>
         }
 
@@ -296,7 +309,7 @@
             <div class="col-md-5">
                 <div class="d-flex justify-content-between mb-1 small">
                     <span class="text-muted">@L["OrderDetail_ItemsSubtotal"]</span>
-                    <strong class="text-dark">@Model.TienHang.ToString("N0") ₫</strong>
+                    <strong class="text-dark">@HienThi.Tien(Model.TienHang)</strong>
                 </div>
                 <div class="d-flex justify-content-between mb-1 small">
                     <span class="text-muted">@L["OrderDetail_ShippingFeeLabel"]</span>
@@ -304,7 +317,7 @@
                 </div>
                 <div class="d-flex justify-content-between align-items-baseline pt-2 border-top">
                     <span class="fw-bold text-dark">@L["OrderDetail_TotalAmount"]</span>
-                    <span class="h5 fw-bold text-success mb-0">@Model.TongTien.ToString("N0") ₫</span>
+                    <span class="h5 fw-bold text-success mb-0">@HienThi.Tien(Model.TongTien)</span>
                 </div>
             </div>
         </div>

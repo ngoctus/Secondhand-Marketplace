@@ -5,6 +5,7 @@ using SecondHandMarketplace.Web.Models.ViewModels.Products;
 using SecondHandMarketplace.Web.Services.Categories;
 using SecondHandMarketplace.Web.Services.Moderation;
 using SecondHandMarketplace.Web.Services.Products;
+using SecondHandMarketplace.Web.Services.Shops;
 using SecondHandMarketplace.Web.Services.Storage;
 using SkiaSharp;
 
@@ -24,9 +25,11 @@ public class ProductsController : UserBaseController
     private readonly ILogger<ProductsController> _logger;
     private readonly IUploadStorage _uploadStorage;
     private readonly IDistributedCache _distributedCache;
+    private readonly IShopService? _shops;
 
     public ProductsController(IProductService products, ICategoryService categories, IModerationService moderation,
-        IUploadStorage uploadStorage, ILogger<ProductsController> logger, IDistributedCache distributedCache)
+        IUploadStorage uploadStorage, ILogger<ProductsController> logger, IDistributedCache distributedCache,
+        IShopService? shops = null)
     {
         _products = products;
         _categories = categories;
@@ -34,12 +37,19 @@ public class ProductsController : UserBaseController
         _uploadStorage = uploadStorage;
         _logger = logger;
         _distributedCache = distributedCache;
+        _shops = shops;
     }
 
     [HttpGet]
     public async Task<IActionResult> Index([FromQuery] SellerProductFilterVm filter)
     {
         var userId = User.LayNguoiDungId()!.Value;
+        if (_shops is not null && await _shops.GetByOwnerAsync(userId) is null)
+        {
+            this.ThongBaoLoi("Bạn cần mở cửa hàng trước khi quản lý sản phẩm bán.");
+            return RedirectToAction("Index", "Shop");
+        }
+
         filter.Page = Math.Clamp(filter.Page, 1, 10000);
         if (!SellerProductFilterVm.CacMucHienThi.Contains(filter.PageSize))
             filter.PageSize = 12;
@@ -60,6 +70,22 @@ public class ProductsController : UserBaseController
     [HttpGet]
     public async Task<IActionResult> Create()
     {
+        var userId = User.LayNguoiDungId()!.Value;
+        if (_shops is not null)
+        {
+            var shop = await _shops.GetByOwnerAsync(userId);
+            if (shop is null)
+            {
+                this.ThongBaoLoi("Bạn cần mở cửa hàng trước khi đăng bán sản phẩm.");
+                return RedirectToAction("Index", "Shop");
+            }
+            if (!string.Equals(shop.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                this.ThongBaoLoi("Cửa hàng của bạn đang bị khóa, không thể đăng bán sản phẩm mới.");
+                return RedirectToAction("Index", "Shop");
+            }
+        }
+
         var form = new ProductFormVm();
         await DienDanhMucAsync(form);
         return View(form);
@@ -72,6 +98,15 @@ public class ProductsController : UserBaseController
     public async Task<IActionResult> Create(ProductFormVm form, List<IFormFile>? AnhMoi, bool? GuiDuyet, CancellationToken cancellationToken = default)
     {
         var userId = User.LayNguoiDungId()!.Value;
+        if (_shops is not null)
+        {
+            var shop = await _shops.GetByOwnerAsync(userId, cancellationToken);
+            if (shop is not null && !string.Equals(shop.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                this.ThongBaoLoi("Cửa hàng của bạn đang bị khóa, không thể đăng bán sản phẩm mới.");
+                return RedirectToAction("Index", "Shop");
+            }
+        }
         var (anh, loiLuu) = await LuuAnhLenKhoAsync(AnhMoi, cancellationToken);
         if (loiLuu is not null) ModelState.AddModelError(string.Empty, loiLuu);
 

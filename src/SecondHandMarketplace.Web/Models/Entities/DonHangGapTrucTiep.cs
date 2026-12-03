@@ -1,8 +1,7 @@
 namespace SecondHandMarketplace.Web.Models.Entities;
 
 /// <summary>
-/// Bảng phụ 1-1 DonHangGapTrucTiep: lưu lịch hẹn, điểm hẹn an toàn, tiền cọc giữ chỗ,
-/// mã PIN 6 số 2 chiều, dấu thời gian check-in và trạng thái chống bùng kèo (No-Show).
+/// Bảng phụ 1-1 gắn với DonHang cho hình thức Gặp mặt trực tiếp có bảo vệ (Smart Meet-up & Escrow).
 /// </summary>
 public class DonHangGapTrucTiep
 {
@@ -22,8 +21,48 @@ public class DonHangGapTrucTiep
     public string? LyDoNoShow { get; set; }
     public DateTime? BaoCaoNoShowLuc { get; set; }
     public string? GhiChuAdmin { get; set; }
-    public DateTime NgayTao { get; set; } = DateTime.UtcNow;
-    public DateTime NgayCapNhat { get; set; } = DateTime.UtcNow;
+
+    // Smart Meet-up Preferences & Classification
+    public string PhanLoaiKhoangCach { get; set; } = "DIRECT_MEETUP";
+    public string? KhuVucNguoiMua { get; set; }
+    public string? KhungGioRanhMua { get; set; }
+    public int BanKinhMuaKm { get; set; } = 5;
+    public string PhuongTienMua { get; set; } = "XE_MAY";
+    public string? KhuVucNguoiBan { get; set; }
+    public string? KhungGioRanhBan { get; set; }
+    public int BanKinhBanKm { get; set; } = 5;
+    public string PhuongTienBan { get; set; } = "XE_MAY";
+    public bool NguoiMuaDongYLich { get; set; }
+    public bool NguoiBanDongYLich { get; set; }
+
+    // Kiểm tra hàng & Biên bản bàn giao + Escrow
+    public DateTime? BatDauKiemTraLuc { get; set; }
+    public int ThoiLuongKiemTraPhut { get; set; } = 15;
+    public string? BienBanKiemTra { get; set; }
+    public string? AnhBanGiao { get; set; }
+    public string TrangThaiEscrow { get; set; } = "CHUA_THANH_TOAN";
+
+    public DateTime NgayTao { get; set; }
+    public DateTime NgayCapNhat { get; set; }
 
     public DonHang DonHang { get; set; } = null!;
+    public List<DonHangGapTrucTiepDeXuat> DeXuats { get; set; } = new();
+}
+
+/// <summary>Phương án địa điểm & thời gian gặp mặt được hệ thống gợi ý và xếp hạng (tối đa 5 phương án).</summary>
+public class DonHangGapTrucTiepDeXuat
+{
+    public int Id { get; set; }
+    public int MaDonHang { get; set; }
+    public string TenDiaDiem { get; set; } = string.Empty;
+    public string LoaiDiaDiem { get; set; } = string.Empty;
+    public string KhungGioDeXuat { get; set; } = string.Empty;
+    public int ThoiGianDiChuyenMuaPhut { get; set; }
+    public int ThoiGianDiChuyenBanPhut { get; set; }
+    public decimal DiemXepHang { get; set; }
+    public bool LaPhuongAnChon { get; set; }
+    public string? GhiChu { get; set; }
+    public DateTime NgayTao { get; set; }
+
+    public DonHangGapTrucTiep DonHangGapTrucTiep { get; set; } = null!;
 }

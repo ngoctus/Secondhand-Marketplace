@@ -104,6 +104,7 @@ public class Program
             builder.Services.AddHealthChecks().AddCheck<RedisHealthCheck>("redis", tags: ["ready"]);
         if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
             builder.Services.AddHealthChecks().AddCheck<S3StorageHealthCheck>("object-storage", tags: ["ready"]);
+        var authRateLimit = builder.Environment.IsDevelopment() ? 50 : 5;
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -111,7 +112,7 @@ public class Program
                 context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = authRateLimit,
                     Window = TimeSpan.FromMinutes(15),
                     QueueLimit = 0,
                     AutoReplenishment = true
@@ -120,7 +121,7 @@ public class Program
                 context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = authRateLimit,
                     Window = TimeSpan.FromMinutes(10),
                     QueueLimit = 0,
                     AutoReplenishment = true
@@ -129,7 +130,7 @@ public class Program
                 context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = authRateLimit,
                     Window = TimeSpan.FromMinutes(15),
                     QueueLimit = 0,
                     AutoReplenishment = true
@@ -138,7 +139,7 @@ public class Program
                 context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = authRateLimit,
                     Window = TimeSpan.FromMinutes(15),
                     QueueLimit = 0,
                     AutoReplenishment = true
@@ -147,6 +148,9 @@ public class Program
         builder.Services.AddSignalR();
         builder.Services.AddDatabase(builder.Configuration);
         builder.Services.AddAppServices();
+        builder.Services.AddPaymentGatewayModule(builder.Configuration);
+        builder.Services.AddShopBanRefundModule();
+        builder.Services.AddCurrencyModule(builder.Configuration);
         if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(builder.Configuration["Storage:S3:Bucket"]))
@@ -379,6 +383,8 @@ public class Program
         }
 
         var app = builder.Build();
+        EnsureAccountAppealSchema(app);
+        EnsureGapTrucTiepSchema(app);
         var forwardedHeaders = new ForwardedHeadersOptions
         {
             ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
@@ -447,6 +453,7 @@ public class Program
                 context.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"
         });
         app.UseRequestLocalization();
+        app.UseMiddleware<SecondHandMarketplace.Web.Services.Currency.CurrencyMiddleware>();
         app.UseRouting();
         if (redisConnection is not null)
             app.UseMiddleware<DistributedRateLimitMiddleware>();
@@ -562,6 +569,134 @@ END;";
         }
 
         return true;
+    }
+
+    private static void EnsureAccountAppealSchema(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = """
+                IF OBJECT_ID(N'dbo.NguoiDung', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.NguoiDung', N'MocTinhViPham') IS NULL
+                        EXEC(N'ALTER TABLE dbo.NguoiDung ADD MocTinhViPham datetime2(3) NULL;');
+
+                    IF COL_LENGTH(N'dbo.NguoiDung', N'SoLanBiKhoa') IS NULL
+                    BEGIN
+                        EXEC(N'ALTER TABLE dbo.NguoiDung ADD SoLanBiKhoa int NOT NULL CONSTRAINT DF_NguoiDung_SoLanBiKhoa DEFAULT (0);');
+                        EXEC(N'UPDATE dbo.NguoiDung SET SoLanBiKhoa = 1 WHERE TrangThai = ''LOCKED'' AND SoLanBiKhoa = 0;');
+                    END;
+                END;
+                """;
+            db.Database.ExecuteSqlRaw(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema Khiếu nại tài khoản khi khởi động.");
+        }
+    }
+
+    private static void EnsureGapTrucTiepSchema(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = """
+                IF OBJECT_ID(N'dbo.DonHangGapTrucTiep', N'U') IS NULL AND OBJECT_ID(N'dbo.DonHang', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.DonHangGapTrucTiep (
+                        MaDonHang               int            NOT NULL,
+                        ThoiGianHenUtc          datetime2(3)   NULL,
+                        DiaDiemHen              nvarchar(500)  NOT NULL,
+                        GhiChuAnToan            nvarchar(500)  NULL,
+                        TienCocYeuCau           decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangGTT_TienCoc DEFAULT (0),
+                        TrangThaiCoc            varchar(25)    NOT NULL CONSTRAINT DF_DonHangGTT_TrangThaiCoc DEFAULT ('KHONG_COC'),
+                        MaXacNhanNguoiMua       varchar(12)    NOT NULL,
+                        MaXacNhanNguoiBan       varchar(12)    NOT NULL,
+                        NguoiMuaDaDenLuc        datetime2(3)   NULL,
+                        NguoiBanDaDenLuc        datetime2(3)   NULL,
+                        ThoiGianXacNhanHaiChieu datetime2(3)   NULL,
+                        TrangThaiHen            varchar(30)    NOT NULL CONSTRAINT DF_DonHangGTT_TrangThaiHen DEFAULT ('CHO_XAC_NHAN'),
+                        NguoiBaoNoShow          varchar(10)    NULL,
+                        LyDoNoShow              nvarchar(500)  NULL,
+                        BaoCaoNoShowLuc         datetime2(3)   NULL,
+                        GhiChuAdmin             nvarchar(500)  NULL,
+                        NgayTao                 datetime2(3)   NOT NULL CONSTRAINT DF_DonHangGTT_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayCapNhat             datetime2(3)   NOT NULL CONSTRAINT DF_DonHangGTT_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_DonHangGapTrucTiep PRIMARY KEY CLUSTERED (MaDonHang),
+                        CONSTRAINT FK_DonHangGapTrucTiep_DonHang FOREIGN KEY (MaDonHang) REFERENCES dbo.DonHang (MaDonHang)
+                    );
+                    CREATE NONCLUSTERED INDEX IX_DonHangGTT_TrangThaiHen_ThoiGian ON dbo.DonHangGapTrucTiep (TrangThaiHen, ThoiGianHenUtc);
+                END;
+
+                IF OBJECT_ID(N'dbo.DonHangGapTrucTiep', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'PhanLoaiKhoangCach') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD PhanLoaiKhoangCach varchar(25) NOT NULL CONSTRAINT DF_DonHangGTT_KhoangCach DEFAULT (''DIRECT_MEETUP'');');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KhuVucNguoiMua') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD KhuVucNguoiMua nvarchar(200) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KhungGioRanhMua') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD KhungGioRanhMua nvarchar(100) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'BanKinhMuaKm') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD BanKinhMuaKm int NOT NULL CONSTRAINT DF_DonHangGTT_BanKinhMua DEFAULT (5);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'PhuongTienMua') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD PhuongTienMua varchar(20) NOT NULL CONSTRAINT DF_DonHangGTT_PtMua DEFAULT (''XE_MAY'');');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KhuVucNguoiBan') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD KhuVucNguoiBan nvarchar(200) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KhungGioRanhBan') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD KhungGioRanhBan nvarchar(100) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'BanKinhBanKm') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD BanKinhBanKm int NOT NULL CONSTRAINT DF_DonHangGTT_BanKinhBan DEFAULT (5);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'PhuongTienBan') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD PhuongTienBan varchar(20) NOT NULL CONSTRAINT DF_DonHangGTT_PtBan DEFAULT (''XE_MAY'');');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'NguoiMuaDongYLich') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD NguoiMuaDongYLich bit NOT NULL CONSTRAINT DF_DonHangGTT_MuaDongY DEFAULT (0);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'NguoiBanDongYLich') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD NguoiBanDongYLich bit NOT NULL CONSTRAINT DF_DonHangGTT_BanDongY DEFAULT (0);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'BatDauKiemTraLuc') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD BatDauKiemTraLuc datetime2(3) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'ThoiLuongKiemTraPhut') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD ThoiLuongKiemTraPhut int NOT NULL CONSTRAINT DF_DonHangGTT_PhutKiemTra DEFAULT (15);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'BienBanKiemTra') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD BienBanKiemTra nvarchar(1000) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'AnhBanGiao') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD AnhBanGiao varchar(500) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'TrangThaiEscrow') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD TrangThaiEscrow varchar(30) NOT NULL CONSTRAINT DF_DonHangGTT_Escrow DEFAULT (''CHUA_THANH_TOAN'');');
+                END;
+
+                IF OBJECT_ID(N'dbo.DonHangGapTrucTiepDeXuat', N'U') IS NULL AND OBJECT_ID(N'dbo.DonHangGapTrucTiep', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.DonHangGapTrucTiepDeXuat (
+                        Id                       int           IDENTITY(1,1) NOT NULL,
+                        MaDonHang                int           NOT NULL,
+                        TenDiaDiem               nvarchar(300) NOT NULL,
+                        LoaiDiaDiem              nvarchar(100) NOT NULL,
+                        KhungGioDeXuat           nvarchar(100) NOT NULL,
+                        ThoiGianDiChuyenMuaPhut  int           NOT NULL,
+                        ThoiGianDiChuyenBanPhut  int           NOT NULL,
+                        DiemXepHang              decimal(5,2)  NOT NULL,
+                        LaPhuongAnChon           bit           NOT NULL CONSTRAINT DF_DonHangGTTDX_Chon DEFAULT (0),
+                        GhiChu                   nvarchar(300) NULL,
+                        NgayTao                  datetime2(3)  NOT NULL CONSTRAINT DF_DonHangGTTDX_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_DonHangGapTrucTiepDeXuat PRIMARY KEY CLUSTERED (Id),
+                        CONSTRAINT FK_DonHangGTTDX_DonHangGTT FOREIGN KEY (MaDonHang) REFERENCES dbo.DonHangGapTrucTiep (MaDonHang) ON DELETE CASCADE
+                    );
+                END;
+                """;
+            db.Database.ExecuteSqlRaw(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema DonHangGapTrucTiep khi khởi động.");
+        }
     }
 
 }

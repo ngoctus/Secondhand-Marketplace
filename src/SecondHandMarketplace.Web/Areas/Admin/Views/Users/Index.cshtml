@@ -13,7 +13,7 @@
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-3">
             <form method="get" class="row g-2 align-items-center">
-                <div class="col-md-5">
+                <div class="col-md-4">
                     <input name="search" value="@Model.Search" class="form-control" placeholder="@L["Admin_Users_SearchPlaceholder"]" />
                 </div>
                 <div class="col-md-3">
@@ -21,6 +21,14 @@
                         <option value="">@L["Common_AllStatuses"]</option>
                         <option value="ACTIVE" selected="@(Model.Status == "ACTIVE")">@L["Common_Active"]</option>
                         <option value="LOCKED" selected="@(Model.Status == "LOCKED")">@L["Common_Locked"]</option>
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select name="shopFilter" class="form-select">
+                        <option value="">@HienThi.Chon("Tất cả cửa hàng", "All shop states")</option>
+                        <option value="HAS_SHOP" selected="@(Model.ShopFilter == "HAS_SHOP")">@HienThi.Chon("Đã có shop", "Has shop")</option>
+                        <option value="NO_SHOP" selected="@(Model.ShopFilter == "NO_SHOP")">@HienThi.Chon("Chưa có shop", "No shop")</option>
+                        <option value="SHOP_LOCKED" selected="@(Model.ShopFilter == "SHOP_LOCKED")">@HienThi.Chon("Shop đang bị khóa", "Locked shop")</option>
                     </select>
                 </div>
                 <div class="col-auto">
@@ -61,6 +69,29 @@
                                     <span class="badge @(item.SoLanBiKhoa >= 3 ? "bg-dark" : item.SoLanBiKhoa == 2 ? "bg-warning text-dark" : "bg-secondary") ms-1">
                                         @HienThi.Chon($"Khóa lần {item.SoLanBiKhoa}", $"Lock #{item.SoLanBiKhoa}")
                                     </span>
+                                }
+                                @if (item.ShopId.HasValue)
+                                {
+                                    <div class="mt-1">
+                                        @if (item.ShopStatus == "LOCKED")
+                                        {
+                                            <a asp-controller="Sellers" asp-action="Index" asp-route-search="@item.ShopName"
+                                               class="badge bg-danger-subtle text-danger border border-danger-subtle text-decoration-none">
+                                                <i class="bi bi-shop-window me-1"></i>@HienThi.Chon($"Shop đang khóa: {item.ShopName}", $"Shop locked: {item.ShopName}")
+                                            </a>
+                                            @if (item.TrangThai == "ACTIVE" && !string.IsNullOrWhiteSpace(item.ShopLockReason))
+                                            {
+                                                <div class="small text-danger mt-1">@item.ShopLockReason</div>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <a asp-controller="Sellers" asp-action="Index" asp-route-search="@item.ShopName"
+                                               class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none">
+                                                <i class="bi bi-shop me-1"></i>@HienThi.Chon($"Có shop: {item.ShopName}", $"Shop: {item.ShopName}")
+                                            </a>
+                                        }
+                                    </div>
                                 }
                                 @if (item.PendingAppealId is int appealId)
                                 {
@@ -115,12 +146,12 @@
         <div class="d-flex gap-2 align-items-center">
             @if (Model.Page > 1)
             {
-                <a class="btn btn-sm btn-outline-secondary" asp-route-page="@(Model.Page - 1)" asp-route-search="@Model.Search" asp-route-status="@Model.Status">@L["Btn_Prev"]</a>
+                <a class="btn btn-sm btn-outline-secondary" asp-route-page="@(Model.Page - 1)" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-shopFilter="@Model.ShopFilter">@L["Btn_Prev"]</a>
             }
             <span class="small">@L["Common_Page"] @Model.Page / @Math.Max(1, Model.TotalPages)</span>
             @if (Model.Page < Model.TotalPages)
             {
-                <a class="btn btn-sm btn-outline-secondary" asp-route-page="@(Model.Page + 1)" asp-route-search="@Model.Search" asp-route-status="@Model.Status">@L["Btn_Next"]</a>
+                <a class="btn btn-sm btn-outline-secondary" asp-route-page="@(Model.Page + 1)" asp-route-search="@Model.Search" asp-route-status="@Model.Status" asp-route-shopFilter="@Model.ShopFilter">@L["Btn_Next"]</a>
             }
         </div>
     </div>

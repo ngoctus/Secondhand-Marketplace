@@ -364,13 +364,13 @@ public class OrderService : IOrderService
                     .Where(d => d.MaNguoiDung == maNguoiDung && danhSachMaDon.Contains(d.MaDon))
                     .Select(d => d.MaDonHang)
                     .ToListAsync();
-                DateTime? henUtc = model.ThoiGianHen.HasValue
-                    ? HienThi.TuGioVnSangUtc(model.ThoiGianHen.Value)
+                DateTime? henUtc = model.ThoiGianHenGap.HasValue
+                    ? HienThi.TuGioVnSangUtc(model.ThoiGianHenGap.Value)
                     : null;
                 var meetupSvc = _meetupService ?? new MeetupAssuranceService(_db, _notifications, null, _distributedCache);
                 foreach (var donId in createdOrderIds)
                 {
-                    await meetupSvc.KhoiTaoHoSoGapTrucTiepAsync(donId, henUtc, model.DiaChiNhan, model.GhiChuAnToan);
+                    await meetupSvc.EnsureForOrderAsync(donId, henUtc, model.GhiChuAnToanHen);
                 }
             }
 
@@ -432,11 +432,11 @@ public class OrderService : IOrderService
 
                 if (don != null && string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
                 {
-                    DateTime? henUtc = model.ThoiGianHen.HasValue
-                        ? HienThi.TuGioVnSangUtc(model.ThoiGianHen.Value)
+                    DateTime? henUtc = model.ThoiGianHenGap.HasValue
+                        ? HienThi.TuGioVnSangUtc(model.ThoiGianHenGap.Value)
                         : null;
                     var meetupSvc = _meetupService ?? new MeetupAssuranceService(_db, _notifications, null, _distributedCache);
-                    await meetupSvc.KhoiTaoHoSoGapTrucTiepAsync(don.MaDonHang, henUtc, model.DiaChiNhan, model.GhiChuAnToan);
+                    await meetupSvc.EnsureForOrderAsync(don.MaDonHang, henUtc, model.GhiChuAnToanHen);
                 }
 
                 var result = new DatHangResultViewModel
@@ -557,11 +557,11 @@ public class OrderService : IOrderService
 
                 if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
                 {
-                    DateTime? henUtc = model.ThoiGianHen.HasValue
-                        ? HienThi.TuGioVnSangUtc(model.ThoiGianHen.Value)
+                    DateTime? henUtc = model.ThoiGianHenGap.HasValue
+                        ? HienThi.TuGioVnSangUtc(model.ThoiGianHenGap.Value)
                         : null;
                     var meetupSvc = _meetupService ?? new MeetupAssuranceService(_db, _notifications, null, _distributedCache);
-                    await meetupSvc.KhoiTaoHoSoGapTrucTiepAsync(don.MaDonHang, henUtc, model.DiaChiNhan, model.GhiChuAnToan);
+                    await meetupSvc.EnsureForOrderAsync(don.MaDonHang, henUtc, model.GhiChuAnToanHen);
                 }
 
                 await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache);
@@ -1319,3 +1319,5 @@ public class OrderService : IOrderService
         return (hoTen, sdt, diaChi);
     }
 }
+
+

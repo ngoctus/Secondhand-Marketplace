@@ -1,31 +1,41 @@
-@model SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupCardVm
+@using SecondHandMarketplace.Web.Common
+@using SecondHandMarketplace.Web.Models.ViewModels.Meetup
 @using SecondHandMarketplace.Web.Services.Meetup
+@model MeetupAssuranceVm
 @{
-    var safeSpots = MeetupRules.LayDiemHenAnToanGoiY();
-    var collapseScheduleId = $"meetupScheduleBox_{Model.MaDonHang}";
-    var collapseNoShowId = $"meetupNoShowBox_{Model.MaDonHang}";
-    var defaultInputTime = Model.ThoiGianHenUtc.HasValue
-        ? HienThi.ChoInputGio(Model.ThoiGianHenUtc)
-        : HienThi.ChoInputGio(DateTime.UtcNow.AddHours(3));
+    var returnTarget = Model.IsSeller ? "seller" : "buyer";
+    var step = Model.CurrentStepIndex;
+    var suggestions = MeetupRules.GetSafePlaceSuggestions();
+    var myArea = Model.IsBuyer ? Model.KhuVucNguoiMua : Model.KhuVucNguoiBan;
+    var mySlot = Model.IsBuyer ? Model.KhungGioRanhMua : Model.KhungGioRanhBan;
+    var myRadius = Model.IsBuyer ? Model.BanKinhMuaKm : Model.BanKinhBanKm;
+    var myTransport = Model.IsBuyer ? Model.PhuongTienMua : Model.PhuongTienBan;
 }
+<link rel="stylesheet" href="~/css/features/meetup.css" asp-append-version="true" />
 
-<div class="rm-meetup-card" id="meetupAssuranceSection">
-    <div class="rm-meetup-header">
+<section class="rm-meetup-card" aria-label="@HienThi.Chon("Smart Meet-up & Escrow", "Smart Meet-up & Escrow")">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>
-            <div class="rm-meetup-title">
-                <i class="bi bi-shield-lock-fill text-success"></i>
-                <span>@HienThi.Chon("Cơ chế Bảo đảm Gặp mặt Trực tiếp", "In-Person Meetup Assurance")</span>
+            <h5 class="fw-bold text-dark mb-1">
+                <i class="bi bi-shield-check text-success me-1"></i>
+                @HienThi.Chon("Smart Meet-up & Escrow — Gặp mặt trực tiếp có bảo vệ", "Smart Meet-up & Escrow — Protected Meetup")
+            </h5>
+            <div class="d-flex flex-wrap gap-2 mt-1">
+                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2 py-1">
+                    <i class="bi bi-signpost-2 me-1"></i>@MeetupRules.TenPhanLoaiKhoangCach(Model.PhanLoaiKhoangCach)
+                </span>
+                <span class="badge @(Model.TrangThaiEscrow is MeetupRules.EscrowHeld or MeetupRules.EscrowReleased or MeetupRules.EscrowReleasePending ? "bg-success-subtle text-success border border-success-subtle" : Model.TrangThaiEscrow is MeetupRules.EscrowRefundPending or MeetupRules.EscrowRefunded ? "bg-warning-subtle text-warning-emphasis border border-warning-subtle" : "bg-light text-secondary border") rounded-pill px-2 py-1">
+                    <i class="bi bi-safe2 me-1"></i>@MeetupRules.TenTrangThaiEscrow(Model.TrangThaiEscrow)
+                </span>
             </div>
             <div class="text-muted small mt-1">
                 @HienThi.Chon(
                     "Bảo vệ 2 chiều bằng Điểm hẹn công cộng · Tiền cọc giữ chỗ · Điểm danh GPS/Thời gian · Mã PIN 6 số.",
                     "Two-way protection with Public Meetup Spot · Hold Deposit · Check-in Timestamp · 6-Digit PIN.")
-            </div>
         </div>
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-            <span class="badge rounded-pill px-3 py-2 @MeetupRules.LopTrangThaiHen(Model.TrangThaiHen)">
-                @MeetupRules.TenTrangThaiHen(Model.TrangThaiHen)
-            </span>
+        <span class="badge @(MeetupRules.DaKetThuc(Model.TrangThaiHen) ? (Model.TrangThaiHen == MeetupRules.StatusCompleted ? "bg-success" : "bg-danger") : "bg-primary") rounded-pill px-3 py-2">
+            @MeetupRules.TenTrangThaiHen(Model.TrangThaiHen)
+        </span>
             <span class="badge rounded-pill px-3 py-2 @MeetupRules.LopTrangThaiCoc(Model.TrangThaiCoc)">
                 @if (Model.TienCocYeuCau > 0)
                 {
@@ -36,331 +46,505 @@
                     @MeetupRules.TenTrangThaiCoc(Model.TrangThaiCoc)
                 }
             </span>
-        </div>
     </div>
 
-    <!-- Thanh tiến trình 4 bước -->
-    <div class="rm-meetup-stepper" aria-label="@HienThi.Chon("Tiến trình bảo đảm gặp mặt", "Meetup assurance progress")">
-        <div class="rm-meetup-step @(Model.CurrentStep > 1 ? "is-done" : "is-active")">
-            <div class="rm-meetup-step-num">1</div>
-            <div class="rm-meetup-step-label">@HienThi.Chon("Chốt lịch & Điểm hẹn", "Schedule & Spot")</div>
-            <div class="rm-meetup-step-sub">@HienThi.Chon("Công cộng, có camera", "Safe public spot")</div>
+    <!-- Thanh tiến trình 5 bước -->
+    @if (step > 0)
+    {
+        <div class="rm-meetup-steps" style="grid-template-columns: repeat(5, 1fr);">
+            <div class="rm-meetup-step @(step > 1 ? "done" : step == 1 ? "active" : "")">
+                <i class="bi bi-calendar-check d-block fs-5 mb-1"></i>
+                @HienThi.Chon("1. Chọn lịch 2 bên", "1. Agree Schedule")
+            </div>
+            <div class="rm-meetup-step @(step > 2 ? "done" : step == 2 ? "active" : "")">
+                <i class="bi bi-geo-alt d-block fs-5 mb-1"></i>
+                @HienThi.Chon("2. Đã chốt lịch", "2. Scheduled")
+            </div>
+            <div class="rm-meetup-step @(step > 3 ? "done" : step == 3 ? "active" : "")">
+                <i class="bi bi-person-check d-block fs-5 mb-1"></i>
+                @HienThi.Chon("3. Có mặt điểm hẹn", "3. Checked In")
+            </div>
+            <div class="rm-meetup-step @(step > 4 ? "done" : step == 4 ? "active" : "")">
+                <i class="bi bi-search d-block fs-5 mb-1"></i>
+                @HienThi.Chon($"4. Kiểm hàng ({Model.ThoiLuongKiemTraPhut}p)", $"4. Inspect ({Model.ThoiLuongKiemTraPhut}m)")
+            </div>
+            <div class="rm-meetup-step @(step == 5 ? "done" : "")">
+                <i class="bi bi-patch-check d-block fs-5 mb-1"></i>
+                @HienThi.Chon("5. Xác nhận 2 chiều", "5. 2-Way Verified")
+            </div>
         </div>
-        <div class="rm-meetup-step @(Model.CurrentStep > 2 ? "is-done" : Model.CurrentStep == 2 ? "is-active" : "")">
-            <div class="rm-meetup-step-num">2</div>
-            <div class="rm-meetup-step-label">@HienThi.Chon("Cọc giữ chỗ", "Hold Deposit")</div>
-            <div class="rm-meetup-step-sub">@(Model.TienCocYeuCau > 0 ? HienThi.Tien(Model.TienCocYeuCau) : HienThi.Chon("Miễn cọc (< 500k)", "Free (< 500k)"))</div>
-        </div>
-        <div class="rm-meetup-step @(Model.CurrentStep > 3 ? "is-done" : Model.CurrentStep == 3 ? "is-active" : "")">
-            <div class="rm-meetup-step-num">3</div>
-            <div class="rm-meetup-step-label">@HienThi.Chon("Điểm danh có mặt", "Check-in at Spot")</div>
-            <div class="rm-meetup-step-sub">@HienThi.Chon("Chống bùng kèo 30p", "30m no-show guard")</div>
-        </div>
-        <div class="rm-meetup-step @(Model.CurrentStep == 4 ? "is-done" : "")">
-            <div class="rm-meetup-step-num">4</div>
-            <div class="rm-meetup-step-label">@HienThi.Chon("PIN 2 chiều & Hoàn tất", "2-Way PIN & Done")</div>
-            <div class="rm-meetup-step-sub">@HienThi.Chon("Mở khóa hoàn tất đơn", "Verify & release hold")</div>
-        </div>
-    </div>
+    }
 
     @if (Model.TrangThaiHen is MeetupRules.HenStatus.NoShowMua or MeetupRules.HenStatus.NoShowBan)
     {
         <div class="alert alert-danger border rounded-3 mb-3">
-            <div class="fw-bold d-flex align-items-center gap-2 mb-1">
-                <i class="bi bi-exclamation-octagon-fill"></i>
-                <span>@MeetupRules.TenTrangThaiHen(Model.TrangThaiHen)</span>
-            </div>
+            <div class="fw-bold"><i class="bi bi-exclamation-octagon-fill"></i> @MeetupRules.TenTrangThaiHen(Model.TrangThaiHen)</div>
             <div class="small">
                 <strong>@HienThi.Chon("Người báo cáo:", "Reported by:")</strong> @HienThi.NguoiThucHien(Model.NguoiBaoNoShow ?? "")
                 @if (Model.BaoCaoNoShowLuc.HasValue)
                 {
-                    <text> · @HienThi.NgayGio(Model.BaoCaoNoShowLuc)</text>
+                    <span> · @HienThi.NgayGio(Model.BaoCaoNoShowLuc)</span>
                 }
             </div>
-            @if (!string.IsNullOrWhiteSpace(Model.LyDoNoShow))
-            {
-                <div class="small mt-1"><strong>@HienThi.Chon("Lý do:", "Reason:")</strong> @Model.LyDoNoShow</div>
-            }
-            @if (!string.IsNullOrWhiteSpace(Model.GhiChuAdmin))
-            {
-                <div class="small mt-2 pt-2 border-top border-danger-subtle">
-                    <strong><i class="bi bi-shield-check me-1"></i>@HienThi.Chon("Phán quyết của Admin:", "Admin Resolution:")</strong> @Model.GhiChuAdmin
-                </div>
-            }
         </div>
     }
     else if (Model.TrangThaiHen == MeetupRules.HenStatus.DaGapXacNhan)
     {
         <div class="alert alert-success border rounded-3 mb-3">
-            <div class="fw-bold d-flex align-items-center gap-2">
-                <i class="bi bi-patch-check-fill"></i>
-                <span>@HienThi.Chon("Giao dịch gặp mặt trực tiếp đã được xác nhận 2 chiều!", "2-way in-person meetup confirmed!")</span>
-            </div>
-            <div class="small mt-1">
-                @HienThi.Chon("Thời điểm xác nhận:", "Verified at:") @HienThi.NgayGio(Model.ThoiGianXacNhanHaiChieu)
-                @if (Model.TienCocYeuCau > 0)
-                {
-                    <text> · @MeetupRules.TenTrangThaiCoc(Model.TrangThaiCoc)</text>
-                }
-            </div>
+            <div class="fw-bold"><i class="bi bi-patch-check-fill"></i> @HienThi.Chon("Giao dịch gặp mặt trực tiếp đã được xác nhận 2 chiều!", "2-way in-person meetup confirmed!")</div>
         </div>
     }
 
-    <div class="rm-meetup-grid">
-        <!-- Cột 1: Lịch hẹn, điểm hẹn & Tiền cọc -->
-        <div class="rm-meetup-box">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h6 class="fw-bold mb-0 text-dark small text-uppercase">
-                    <i class="bi bi-geo-alt-fill text-danger me-1"></i> @HienThi.Chon("Lịch hẹn & Điểm hẹn an toàn", "Schedule & Safe Spot")
-                </h6>
-                @if (Model.CanUpdateSchedule)
+    <!-- Thông tin lịch hẹn, đồng ý 2 chiều & Cọc / Escrow -->
+    <div class="row g-3 mb-3">
+        <div class="col-md-7">
+            <div class="p-3 bg-white border rounded-3 h-100">
+                <div class="small text-muted mb-1"><i class="bi bi-clock me-1"></i> @HienThi.Chon("Thời gian hẹn dự kiến:", "Scheduled meetup time:")</div>
+                <div class="fw-semibold text-dark mb-2">
+                    @(Model.ThoiGianHenUtc.HasValue ? HienThi.NgayGio(Model.ThoiGianHenUtc.Value) + HienThi.Chon(" (Giờ VN)", " (GMT+7)") : HienThi.Chon("Chưa chốt giờ hẹn cụ thể (hãy chọn phương án bên dưới để 2 bên đồng ý)", "Not fixed yet (select a suggestion below for mutual agreement)"))
+                </div>
+                <div class="small text-muted mb-1"><i class="bi bi-pin-map me-1"></i> @HienThi.Chon("Địa điểm hẹn gặp công cộng:", "Public meetup location:")</div>
+                <div class="fw-semibold text-dark">@Model.DiaDiemHen</div>
+                <div class="d-flex flex-wrap gap-2 mt-2 pt-2 border-top small">
+                    <span class="badge @(Model.NguoiMuaDongYLich ? "bg-success-subtle text-success border border-success-subtle" : "bg-light text-muted border")">@HienThi.Chon("Người mua:", "Buyer:") @(Model.NguoiMuaDongYLich ? HienThi.Chon("Đã đồng ý", "Agreed") : HienThi.Chon("Chờ đồng ý", "Pending"))</span>
+                    <span class="badge @(Model.NguoiBanDongYLich ? "bg-success-subtle text-success border border-success-subtle" : "bg-light text-muted border")">@HienThi.Chon("Người bán:", "Seller:") @(Model.NguoiBanDongYLich ? HienThi.Chon("Đã đồng ý", "Agreed") : HienThi.Chon("Chờ đồng ý", "Pending"))</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Model.GhiChuAnToan))
                 {
-                    <button type="button" class="btn btn-sm btn-rm-outline rounded-pill px-2 py-0" style="font-size: 11.5px;"
-                            data-bs-toggle="collapse" data-bs-target="#@collapseScheduleId">
-                        <i class="bi bi-pencil me-1"></i>@HienThi.Chon("Đổi lịch / Điểm hẹn", "Edit Schedule")
-                    </button>
+                    <div class="small text-secondary mt-2"><strong>@HienThi.Chon("Ghi chú an toàn:", "Safety note:")</strong> @Model.GhiChuAnToan</div>
                 }
             </div>
-
-            <div class="small mb-1">
-                <span class="text-muted">@HienThi.Chon("Điểm hẹn:", "Location:")</span>
-                <strong class="text-dark">@Model.DiaDiemHen</strong>
-            </div>
-            <div class="small mb-1">
-                <span class="text-muted">@HienThi.Chon("Thời gian hẹn:", "Scheduled time:")</span>
-                <strong class="text-dark">
-                    @(Model.ThoiGianHenUtc.HasValue
-                        ? HienThi.NgayGio(Model.ThoiGianHenUtc)
-                        : HienThi.Chon("Chưa chốt giờ cụ thể (khuyến nghị chốt trước khi đi)", "Not yet scheduled (set a time before meeting)"))
-                </strong>
-            </div>
-            @if (!string.IsNullOrWhiteSpace(Model.GhiChuAnToan))
-            {
-                <div class="small mb-2">
-                    <span class="text-muted">@HienThi.Chon("Ghi chú an toàn:", "Safety note:")</span>
-                    <span class="text-dark">@Model.GhiChuAnToan</span>
+        </div>
+        <div class="col-md-5">
+            <div class="p-3 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="small text-muted mb-1"><i class="bi bi-cash-coin me-1"></i> @HienThi.Chon("Cọc giữ chỗ / Escrow:", "Assurance Deposit / Escrow:")</div>
+                    <div class="fs-5 fw-bold @(Model.TienCocYeuCau > 0 ? "text-warning-emphasis" : "text-success")">@(Model.TienCocYeuCau > 0 ? HienThi.Tien(Model.TienCocYeuCau) : HienThi.Chon("0đ (Miễn cọc)", "0 VND (No deposit)"))</div>
+                    <span class="badge bg-light text-dark border mt-1">@MeetupRules.TenTrangThaiCoc(Model.TrangThaiCoc)</span>
+                    <div class="small text-muted mt-2" style="font-size: 11.5px;">@HienThi.Chon("Khuyến nghị hoàn tất thanh toán Escrow sớm trước giờ hẹn (tối thiểu 5–30 phút) để hệ thống bảo vệ quyền lợi 2 bên.", "Complete Escrow payment ahead of the meetup (at least 5–30 mins early) for full protection.")</div>
                 </div>
-            }
-
-            @if (Model.CanUpdateSchedule)
-            {
-                <div class="collapse mt-3 pt-3 border-top" id="@collapseScheduleId">
-                    <form asp-area="User" asp-controller="Meetups" asp-action="CapNhatLichHen" method="post">
+                @if (Model.CanMarkDepositPaid)
+                {
+                    <form asp-area="User" asp-controller="Meetups" asp-action="ConfirmDepositPaid" method="post" class="mt-2">
                         @Html.AntiForgeryToken()
-                        <input type="hidden" name="MaDonHang" value="@Model.MaDonHang" />
-                        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                        <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
+                        <input type="hidden" name="returnTarget" value="@returnTarget" />
+                        <button type="submit" class="btn btn-sm btn-outline-success w-100"><i class="bi bi-check-circle me-1"></i> @HienThi.Chon("Xác nhận đã nhận cọc", "Confirm Deposit Received")</button>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
 
-                        <div class="mb-2">
-                            <label class="form-label small fw-semibold mb-1">@HienThi.Chon("Chọn nhanh điểm hẹn an toàn:", "Quick-pick safe public spot:")</label>
-                            <div class="d-flex flex-wrap gap-1 mb-2">
-                                @foreach (var spot in safeSpots)
-                                {
-                                    <button type="button" class="rm-meetup-spot-chip"
-                                            onclick="document.getElementById('meetupSpotInput_@Model.MaDonHang').value = this.dataset.spot;"
-                                            data-spot="@spot">
-                                        <i class="bi bi-shield-check text-success"></i> @spot
-                                    </button>
-                                }
-                            </div>
-                            <input type="text" name="DiaDiemHen" id="meetupSpotInput_@Model.MaDonHang"
-                                   value="@Model.DiaDiemHen" class="form-control form-control-sm rounded-3"
-                                   required minlength="4" maxlength="500"
-                                   placeholder="@HienThi.Chon("Nhập địa điểm công cộng có camera/bảo vệ...", "Enter public place with security/CCTV...")" />
-                        </div>
 
-                        <div class="mb-2">
-                            <label class="form-label small fw-semibold mb-1">@HienThi.Chon("Ngày giờ hẹn (giờ Việt Nam)", "Meetup Date & Time (VN)")</label>
-                            <input type="datetime-local" name="ThoiGianHen" value="@defaultInputTime"
-                                   class="form-control form-control-sm rounded-3" required />
+    <!-- Thuật toán gợi ý tối đa 5 địa điểm & thời gian trùng nhau -->
+    @if (!MeetupRules.DaKetThuc(Model.TrangThaiHen) && Model.OrderStatus is ("PENDING" or "CONFIRMED"))
+    {
+        <div class="p-3 bg-white border rounded-3 mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="fw-bold text-dark small">
+                    <i class="bi bi-stars text-primary me-1"></i>
+                    @HienThi.Chon("Đề xuất Smart Meet-up (Tối đa 5 phương án công cộng thuận tiện)", "Smart Meet-up Suggestions (Top 5 Public Spots)")
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" data-bs-toggle="collapse" data-bs-target="#collapsePref-@Model.MaDonHang">
+                    <i class="bi bi-sliders me-1"></i> @HienThi.Chon("Nhập lịch rảnh & phương tiện", "Set Availability & Transport")
+                </button>
+            </div>
+
+            <div class="collapse mb-3" id="collapsePref-@Model.MaDonHang">
+                <form asp-area="User" asp-controller="Meetups" asp-action="SavePreferences" method="post" class="p-2 bg-light rounded-3 border">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
+                    <input type="hidden" name="returnTarget" value="@returnTarget" />
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1">@HienThi.Chon("Khu vực gần đúng (không công khai số nhà)", "Approx. Area")</label>
+                            <input type="text" name="khuVuc" class="form-control form-control-sm" value="@myArea" placeholder="VD: Quận 9, TP. Thủ Đức" maxlength="200" />
                         </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">@HienThi.Chon("Khung giờ rảnh", "Free Time Slot")</label>
+                            <input type="text" name="khungGioRanh" class="form-control form-control-sm" value="@mySlot" placeholder="14:00-18:00" maxlength="100" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small fw-semibold mb-1">@HienThi.Chon("Bán kính (km)", "Radius (km)")</label>
+                            <input type="number" name="banKinhKm" class="form-control form-control-sm" value="@myRadius" min="1" max="50" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-semibold mb-1">@HienThi.Chon("Phương tiện", "Transport")</label>
+                            <select name="phuongTien" class="form-select form-select-sm">
+                                <option value="@MeetupRules.TransportMotorbike" selected="@(myTransport == MeetupRules.TransportMotorbike)">@MeetupRules.TenPhuongTien(MeetupRules.TransportMotorbike)</option>
+                                <option value="@MeetupRules.TransportCar" selected="@(myTransport == MeetupRules.TransportCar)">@MeetupRules.TenPhuongTien(MeetupRules.TransportCar)</option>
+                                <option value="@MeetupRules.TransportBus" selected="@(myTransport == MeetupRules.TransportBus)">@MeetupRules.TenPhuongTien(MeetupRules.TransportBus)</option>
+                                <option value="@MeetupRules.TransportWalk" selected="@(myTransport == MeetupRules.TransportWalk)">@MeetupRules.TenPhuongTien(MeetupRules.TransportWalk)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mt-2 text-end">
+                        <button type="submit" class="btn btn-sm btn-primary">@HienThi.Chon("Tìm & Xếp hạng 5 điểm hẹn", "Rank Top 5 Meetup Spots")</button>
+                    </div>
+                </form>
+            </div>
+            @if (Model.DeXuats.Count > 0)
+            {
+                <div class="row g-2">
+                    @foreach (var dx in Model.DeXuats)
+                    {
+                        <div class="col-12">
+                            <div class="p-2 rounded-3 border @(dx.LaPhuongAnChon ? "border-success bg-success-subtle bg-opacity-25" : "bg-light") d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                    <div class="fw-semibold small text-dark">
+                                        @if (dx.LaPhuongAnChon)
+                                        {
+                                            <span class="badge bg-success me-1">@HienThi.Chon("Đang chọn", "Selected")</span>
+                                        }
+                                        <span class="badge bg-primary-subtle text-primary me-1">@dx.DiemXepHang.ToString("0.0") điểm</span>
+                                        @dx.TenDiaDiem
+                                    </div>
+                                    <div class="text-muted" style="font-size: 11.5px;">
+                                        <i class="bi bi-clock me-1"></i>@dx.KhungGioDeXuat
+                                        • @HienThi.Chon($"Mua ~{dx.ThoiGianDiChuyenMuaPhut} phút", $"Buyer ~{dx.ThoiGianDiChuyenMuaPhut}m")
+                                        • @HienThi.Chon($"Bán ~{dx.ThoiGianDiChuyenBanPhut} phút", $"Seller ~{dx.ThoiGianDiChuyenBanPhut}m")
+                                        @if (!string.IsNullOrWhiteSpace(dx.GhiChu))
+                                        {
+                                            <span>• @dx.GhiChu</span>
+                                        }
+                                    </div>
+                                </div>
 
                         <div class="mb-2">
                             <label class="form-label small fw-semibold mb-1">@HienThi.Chon("Ghi chú nhận diện / an toàn", "Safety / identification note")</label>
                             <input type="text" name="GhiChuAnToan" value="@Model.GhiChuAnToan"
                                    class="form-control form-control-sm rounded-3" maxlength="500"
                                    placeholder="@HienThi.Chon("VD: Mặc áo xanh, đứng gần bàn bảo vệ, đi cùng bạn...", "e.g. Wearing blue jacket near security desk...")" />
+                                </div>
+                                <form asp-area="User" asp-controller="Meetups" asp-action="SelectSuggestion" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
+                                    <input type="hidden" name="suggestionId" value="@dx.Id" />
+                                    <input type="hidden" name="returnTarget" value="@returnTarget" />
+                                    <button type="submit" class="btn btn-sm @(dx.LaPhuongAnChon ? "btn-success" : "btn-outline-success")">
+                                        @(dx.LaPhuongAnChon ? HienThi.Chon("Đồng ý phương án này", "Confirm This Option") : HienThi.Chon("Chọn phương án", "Select"))
+                                    </button>
+                                </form>
+                            </div>
                         </div>
-
-                        <button type="submit" class="btn btn-rm-primary btn-sm rounded-pill px-3 w-100">
-                            <i class="bi bi-calendar-check me-1"></i> @HienThi.Chon("Lưu lịch & Thông báo đối phương", "Save Schedule & Notify Partner")
-                        </button>
-                    </form>
+                    }
                 </div>
             }
+        </div>
+    }
 
-            <!-- Tiền cọc giữ chỗ -->
-            <div class="mt-3 pt-3 border-top">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="small fw-semibold text-dark">
-                        <i class="bi bi-coin text-warning me-1"></i> @HienThi.Chon("Cọc giữ chỗ:", "Hold deposit:")
-                    </span>
-                    <strong class="small @(Model.TienCocYeuCau > 0 ? "text-primary" : "text-success")">
-                        @(Model.TienCocYeuCau > 0 ? HienThi.Tien(Model.TienCocYeuCau) : HienThi.Chon("0đ (Miễn cọc)", "0đ (No deposit)"))
-                    </strong>
-                </div>
-                <div class="text-muted" style="font-size: 11.5px;">
-                    @if (Model.TienCocYeuCau > 0)
-                    {
-                        @HienThi.Chon(
-                            "Đơn từ 500.000đ áp dụng cọc giữ chỗ 10% (50k–500k) để tránh bùng kèo. Khi xác nhận PIN 2 chiều, tiền cọc được giải phóng/khấu trừ vào giá mua.",
-                            "Orders from 500,000đ use a 10% hold deposit (50k–500k) to deter no-shows. Released upon 2-way PIN confirmation.")
-                    }
-                    else
-                    {
-                        @HienThi.Chon(
-                            "Đơn dưới 500.000đ được miễn đặt cọc, chỉ cần Điểm danh + Mã PIN 6 số 2 chiều.",
-                            "Orders under 500,000đ are deposit-free; secured by Check-in + 6-digit 2-way PIN.")
-                    }
-                </div>
-
-                @if (Model.CanConfirmDeposit)
+    <!-- Trạng thái Check-in có mặt của 2 bên -->
+    <div class="rm-meetup-checkin-grid mb-3">
+        <div class="rm-checkin-pill @(Model.NguoiMuaDaDenLuc.HasValue ? "checked" : "")">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="fw-semibold text-dark"><i class="bi bi-person me-1"></i> @HienThi.Chon("Người mua", "Buyer")</span>
+                @if (Model.NguoiMuaDaDenLuc.HasValue)
                 {
-                    <form asp-area="User" asp-controller="Meetups" asp-action="XacNhanCoc" method="post" class="mt-2"
-                          onsubmit="return confirm('@HienThi.Chon("Xác nhận bạn đã nhận đủ tiền cọc giữ chỗ từ người mua?", "Confirm deposit received from buyer?")');">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
-                        <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
-                        <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill w-100 fw-semibold">
-                            <i class="bi bi-check2-circle me-1"></i> @HienThi.Chon("Xác nhận đã nhận cọc giữ chỗ", "Confirm Deposit Received")
-                        </button>
-                    </form>
+                    <span class="badge bg-success">@HienThi.Chon("Đã có mặt", "Checked in")</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary">@HienThi.Chon("Chưa điểm danh", "Not checked in")</span>
                 }
             </div>
+            @if (Model.NguoiMuaDaDenLuc.HasValue)
+            {
+                <div class="small text-muted mt-1">@HienThi.NgayGioGiay(Model.NguoiMuaDaDenLuc)</div>
+            }
         </div>
-
-        <!-- Cột 2: Mã PIN 6 số, Điểm danh Check-in & Chống bùng kèo -->
-        <div class="rm-meetup-box">
-            <h6 class="fw-bold mb-2 text-dark small text-uppercase">
-                <i class="bi bi-key-fill text-success me-1"></i> @HienThi.Chon("Điểm danh & Mã PIN 2 chiều", "Check-in & 2-Way PIN")
-            </h6>
-
-            <!-- Mã PIN bí mật của chính mình -->
-            <div class="rm-meetup-pin-box mb-3">
-                <div>
-                    <div class="text-muted" style="font-size: 11px;">
-                        @(Model.IsBuyer
-                            ? HienThi.Chon("Mã PIN bí mật của NGƯỜI MUA (chỉ bạn thấy)", "BUYER secret PIN (only visible to you)")
-                            : HienThi.Chon("Mã PIN bí mật của NGƯỜI BÁN (chỉ bạn thấy)", "SELLER secret PIN (only visible to you)"))
-                    </div>
-                    <div class="rm-meetup-pin-code" id="myMeetupPin_@Model.MaDonHang">@Model.MyPin</div>
-                </div>
-                <button type="button" class="btn btn-sm btn-rm-outline rounded-pill px-3"
-                        onclick="rmCopyMeetupPin('@Model.MyPin', this)">
-                    <i class="bi bi-clipboard me-1"></i>@HienThi.Chon("Chép PIN", "Copy PIN")
-                </button>
+        <div class="rm-checkin-pill @(Model.NguoiBanDaDenLuc.HasValue ? "checked" : "")">
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="fw-semibold text-dark"><i class="bi bi-shop me-1"></i> @HienThi.Chon("Người bán", "Seller")</span>
+                @if (Model.NguoiBanDaDenLuc.HasValue)
+                {
+                    <span class="badge bg-success">@HienThi.Chon("Đã có mặt", "Checked in")</span>
+                }
+                else
+                {
+                    <span class="badge bg-secondary">@HienThi.Chon("Chưa điểm danh", "Not checked in")</span>
+                }
             </div>
-
-            <!-- Trạng thái điểm danh 2 bên -->
-            <div class="rm-meetup-checkin-row mb-3">
-                <div class="rm-meetup-checkin-pill @(Model.NguoiMuaDaDenLuc.HasValue ? "is-checked" : "")">
-                    <div class="fw-semibold text-dark">
-                        <i class="bi @(Model.NguoiMuaDaDenLuc.HasValue ? "bi-check-circle-fill text-success" : "bi-clock text-muted") me-1"></i>
-                        @HienThi.Chon("Người mua", "Buyer")
-                    </div>
-                    <div class="text-muted" style="font-size: 11px;">
-                        @(Model.NguoiMuaDaDenLuc.HasValue
-                            ? HienThi.Chon("Đã đến: ", "Arrived: ") + HienThi.NgayGio(Model.NguoiMuaDaDenLuc)
-                            : HienThi.Chon("Chưa điểm danh", "Not checked in"))
-                    </div>
-                </div>
-                <div class="rm-meetup-checkin-pill @(Model.NguoiBanDaDenLuc.HasValue ? "is-checked" : "")">
-                    <div class="fw-semibold text-dark">
-                        <i class="bi @(Model.NguoiBanDaDenLuc.HasValue ? "bi-check-circle-fill text-success" : "bi-clock text-muted") me-1"></i>
-                        @HienThi.Chon("Người bán", "Seller")
-                    </div>
-                    <div class="text-muted" style="font-size: 11px;">
-                        @(Model.NguoiBanDaDenLuc.HasValue
-                            ? HienThi.Chon("Đã đến: ", "Arrived: ") + HienThi.NgayGio(Model.NguoiBanDaDenLuc)
-                            : HienThi.Chon("Chưa điểm danh", "Not checked in"))
-                    </div>
-                </div>
-            </div>
-
-            @if (Model.CanCheckIn)
+            @if (Model.NguoiBanDaDenLuc.HasValue)
             {
-                <form asp-area="User" asp-controller="Meetups" asp-action="DiemDanh" method="post" class="mb-3">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
-                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
-                    <button type="submit" class="btn btn-outline-success btn-sm rounded-pill w-100 fw-semibold py-2">
-                        <i class="bi bi-geo-alt me-1"></i> @HienThi.Chon("Tôi đã đến điểm hẹn (Check-in)", "I Have Arrived at Meetup Spot (Check-in)")
-                    </button>
-                </form>
-            }
-
-            @if (Model.CanVerifyPin)
-            {
-                <form asp-area="User" asp-controller="Meetups" asp-action="XacNhanPin" method="post" class="p-2 bg-white rounded-3 border mb-2">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="MaDonHang" value="@Model.MaDonHang" />
-                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
-                    <label class="form-label small fw-semibold mb-1 text-dark">
-                        @(Model.IsBuyer
-                            ? HienThi.Chon("Nhập mã PIN 6 số của Người bán để hoàn tất:", "Enter Seller's 6-digit PIN to complete:")
-                            : HienThi.Chon("Nhập mã PIN 6 số của Người mua để hoàn tất:", "Enter Buyer's 6-digit PIN to complete:"))
-                    </label>
-                    <div class="input-group input-group-sm">
-                        <input type="text" name="PinDoiPhuong" class="form-control font-monospace fw-bold"
-                               inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required
-                               placeholder="@HienThi.Chon("6 chữ số...", "6 digits...")" />
-                        <button type="submit" class="btn btn-rm-primary fw-semibold px-3">
-                            <i class="bi bi-check2-all me-1"></i> @HienThi.Chon("Xác nhận 2 chiều", "Verify 2-Way")
-                        </button>
-                    </div>
-                    <div class="text-muted mt-1" style="font-size: 11px;">
-                        @HienThi.Chon("Chỉ nhập mã sau khi đã kiểm tra sản phẩm và thanh toán xong.", "Only enter after inspecting the item and completing payment.")
-                    </div>
-                </form>
-            }
-
-            <!-- Khu vực chống bùng kèo (No-Show) -->
-            @if (Model.OrderStatus is "CONFIRMED" or "SHIPPING" && !MeetupRules.LaTrangThaiKetThucHen(Model.TrangThaiHen))
-            {
-                <div class="mt-2 pt-2 border-top">
-                    @if (Model.CanReportNoShow)
-                    {
-                        <button type="button" class="btn btn-outline-danger btn-sm rounded-pill w-100 fw-semibold"
-                                data-bs-toggle="collapse" data-bs-target="#@collapseNoShowId">
-                            <i class="bi bi-person-x-fill me-1"></i> @HienThi.Chon("Báo cáo bùng kèo (No-Show)", "Report No-Show")
-                        </button>
-                        <div class="collapse mt-2" id="@collapseNoShowId">
-                            <form asp-area="User" asp-controller="Meetups" asp-action="BaoCaoNoShow" method="post"
-                                  onsubmit="return confirm('@HienThi.Chon("Báo cáo bùng kèo sẽ hủy đơn hàng, mở lại tồn kho và chuyển hồ sơ cho Admin phân xử cọc. Tiếp tục?", "Reporting a no-show will cancel the order and escalate deposit resolution to Admin. Continue?")');">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="MaDonHang" value="@Model.MaDonHang" />
-                                <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
-                                <textarea name="LyDo" rows="2" class="form-control form-control-sm mb-2" required minlength="10" maxlength="500"
-                                          placeholder="@HienThi.Chon("Mô tả chi tiết tình huống chờ tại điểm hẹn (tối thiểu 10 ký tự)...", "Describe waiting at the meetup spot (min 10 chars)...")"></textarea>
-                                <button type="submit" class="btn btn-danger btn-sm rounded-pill w-100 fw-semibold">
-                                    @HienThi.Chon("Gửi báo cáo bùng kèo", "Submit No-Show Report")
-                                </button>
-                            </form>
-                        </div>
-                    }
-                    else if (!string.IsNullOrWhiteSpace(Model.NoShowWaitReason))
-                    {
-                        <div class="text-muted" style="font-size: 11px;">
-                            <i class="bi bi-shield-exclamation me-1 text-warning"></i>@Model.NoShowWaitReason
-                        </div>
-                    }
-                </div>
+                <div class="small text-muted mt-1">@HienThi.NgayGioGiay(Model.NguoiBanDaDenLuc)</div>
             }
         </div>
     </div>
-</div>
+
+    <!-- Bước kiểm tra sản phẩm (15 phút) & Biên bản bàn giao -->
+    @if (Model.BatDauKiemTraLuc.HasValue || (!MeetupRules.DaKetThuc(Model.TrangThaiHen) && Model.OrderStatus is "CONFIRMED" or "SHIPPING"))
+    {
+        <div class="p-3 bg-white border rounded-3 mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <div class="fw-bold text-dark small">
+                    <i class="bi bi-clipboard2-check text-primary me-1"></i>
+                    @HienThi.Chon($"Kiểm tra sản phẩm tại chỗ ({Model.ThoiLuongKiemTraPhut} phút) & Biên bản bàn giao", $"On-site Inspection ({Model.ThoiLuongKiemTraPhut}m) & Handover Record")
+                </div>
+                @if (Model.BatDauKiemTraLuc.HasValue)
+                {
+                    var endInspectUtc = Model.BatDauKiemTraLuc.Value.AddMinutes(Model.ThoiLuongKiemTraPhut);
+                    <span class="badge bg-warning text-dark">
+                        <i class="bi bi-stopwatch me-1"></i>@HienThi.Chon("Bắt đầu:", "Started:") @HienThi.GioGiay(Model.BatDauKiemTraLuc.Value)
+                        • <span class="rm-inspect-timer" data-end="@HienThi.Iso(endInspectUtc)"></span>
+                    </span>
+                }
+                else if (Model.CanStartInspection)
+                {
+                    <form asp-area="User" asp-controller="Meetups" asp-action="StartInspection" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
+                        <input type="hidden" name="returnTarget" value="@returnTarget" />
+                        <button type="submit" class="btn btn-sm btn-outline-warning text-dark fw-semibold">
+                            <i class="bi bi-play-circle me-1"></i> @HienThi.Chon($"Bắt đầu kiểm hàng ({Model.ThoiLuongKiemTraPhut} phút)", $"Start {Model.ThoiLuongKiemTraPhut}m Inspection")
+                        </button>
+                    </form>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.BienBanKiemTra) || !string.IsNullOrWhiteSpace(Model.AnhBanGiao))
+            {
+                <div class="p-2 bg-light rounded border small mb-2">
+                    @if (!string.IsNullOrWhiteSpace(Model.BienBanKiemTra))
+                    {
+                        <div><strong>@HienThi.Chon("Biên bản:", "Record:")</strong> @Model.BienBanKiemTra</div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model.AnhBanGiao))
+                    {
+                        <div class="mt-1">
+                            <a href="@Model.AnhBanGiao" target="_blank" rel="noopener" class="small text-primary">
+                                <i class="bi bi-image me-1"></i>@HienThi.Chon("Xem ảnh bằng chứng bàn giao", "View handover evidence image")
+                            </a>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (!MeetupRules.DaKetThuc(Model.TrangThaiHen) && Model.OrderStatus is "CONFIRMED" or "SHIPPING" or "DELIVERED")
+            {
+                <form asp-area="User" asp-controller="Meetups" asp-action="SaveHandoverRecord" method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
+                    <input type="hidden" name="returnTarget" value="@returnTarget" />
+                    <div class="col-md-6">
+                        <label class="form-label small mb-1">@HienThi.Chon("Ghi chú kiểm tra ngoại quan / chức năng / phụ kiện", "Condition / Function / Accessories check")</label>
+                        <input type="text" name="bienBan" class="form-control form-control-sm" value="@Model.BienBanKiemTra" required minlength="5" maxlength="1000"
+                               placeholder="@HienThi.Chon("VD: Ngoại quan đúng ảnh, test chạy ổn, đủ sạc cáp...", "e.g., Matches photos, tested working, full accessories...")" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small mb-1">@HienThi.Chon("Ảnh bàn giao tại chỗ (tùy chọn)", "Handover photo (optional)")</label>
+                        <input type="file" name="anhBanGiao" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp" />
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-sm btn-outline-primary w-100">@HienThi.Chon("Lưu biên bản", "Save Record")</button>
+                    </div>
+                </form>
+            }
+        </div>
+    }
+
+    <!-- Khu vực thao tác trực tiếp tại điểm hẹn (PIN 2 chiều) -->
+    @if (!MeetupRules.DaKetThuc(Model.TrangThaiHen) && Model.OrderStatus is "CONFIRMED" or "SHIPPING" or "DELIVERED")
+    {
+        <div class="row g-3 mb-3">
+            <div class="col-md-5">
+                <div class="rm-pin-box h-100">
+                    <div class="small fw-semibold text-dark mb-1">
+                        <i class="bi bi-key-fill text-warning me-1"></i>
+                        @HienThi.Chon("Mã PIN xác nhận của bạn", "Your Secret Meetup PIN")
+                    </div>
+                    <div class="rm-pin-code my-1">@Model.MySecretPin</div>
+                    <div class="small text-muted">
+                        @HienThi.Chon(
+                            "Chỉ đọc/đưa mã này cho đối phương sau khi bạn đã kiểm tra kỹ sản phẩm & tiền hàng tại điểm hẹn.",
+                            "Only share this PIN with your partner after inspecting the item and completing handover at the meetup point.")
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-7">
+                <div class="p-3 bg-white border rounded-3 h-100 d-flex flex-column justify-content-between gap-2">
+                    @if (Model.CanMarkArrived)
+                    {
+                        <form asp-area="User" asp-controller="Meetups" asp-action="MarkArrived" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
+                            <input type="hidden" name="returnTarget" value="@returnTarget" />
+                            <button type="submit" class="btn btn-outline-primary w-100 fw-semibold">
+                                <i class="bi bi-geo-alt-fill me-1"></i>
+                                @HienThi.Chon("Tôi đã đến điểm hẹn (Check-in)", "I Have Arrived at Meetup Point")
+                            </button>
+                        </form>
+                    }
+
+                    @if (Model.CanConfirmPin)
+                    {
+                        <form asp-area="User" asp-controller="Meetups" asp-action="ConfirmPin" method="post"
+                              onsubmit="return confirm('@HienThi.Chon("Xác nhận đã gặp mặt, kiểm tra hàng & thanh toán xong? Đơn hàng sẽ hoàn tất ngay.", "Confirm meetup, item check & payment? Order will be marked Completed.")');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
+                            <input type="hidden" name="returnTarget" value="@returnTarget" />
+                            <label class="form-label small fw-semibold text-dark mb-1">
+                                @HienThi.Chon("Nhập mã PIN 6 số của đối phương để hoàn tất:", "Enter partner's 6-digit PIN to complete:")
+                            </label>
+                            <div class="input-group">
+                                <input type="text" name="partnerPin" class="form-control font-monospace fw-bold" maxlength="6" minlength="6"
+                                       pattern="[0-9]{6}" required placeholder="VD: 123456" />
+                                <button type="submit" class="btn btn-success fw-semibold px-3">
+                                    <i class="bi bi-check2-circle me-1"></i> @HienThi.Chon("Xác nhận 2 chiều", "Verify PIN")
+                                </button>
+                            </div>
+                    <div class="text-muted mt-1" style="font-size: 11px;">
+                        @HienThi.Chon("Chỉ nhập mã sau khi đã kiểm tra sản phẩm và thanh toán xong.", "Only enter after inspecting the item and completing payment.")
+                    </div>
+                        </form>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (Model.TrangThaiHen is MeetupRules.StatusBuyerNoShow or MeetupRules.StatusSellerNoShow or MeetupRules.StatusQualityRejected)
+    {
+        <div class="alert alert-danger mb-3">
+            <div class="fw-bold"><i class="bi bi-exclamation-octagon me-1"></i> @MeetupRules.TenTrangThaiHen(Model.TrangThaiHen)</div>
+            @if (!string.IsNullOrWhiteSpace(Model.NguoiBaoNoShow))
+            {
+                <div class="small mt-1">
+                    <strong>@HienThi.Chon("Người báo:", "Reported by:")</strong> @HienThi.NguoiThucHien(Model.NguoiBaoNoShow)
+                    @if (Model.BaoCaoNoShowLuc.HasValue)
+                    {
+                        <span>— @HienThi.NgayGio(Model.BaoCaoNoShowLuc)</span>
+                    }
+                </div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.LyDoNoShow))
+            {
+                <div class="small mt-1"><strong>@HienThi.Chon("Lý do:", "Reason:")</strong> @Model.LyDoNoShow</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.GhiChuAdmin))
+            {
+                <div class="small mt-1 text-dark"><strong>@HienThi.Chon("Ghi chú Admin:", "Admin note:")</strong> @Model.GhiChuAdmin</div>
+            }
+        </div>
+    }
+
+    <!-- Các nút phụ: Đổi lịch / Từ chối chất lượng / Báo bùng kèo -->
+    <div class="d-flex flex-wrap gap-2">
+        @if (Model.CanEditSchedule)
+        {
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#collapseEditMeetup-@Model.MaDonHang">
+                <i class="bi bi-calendar2-week me-1"></i> @HienThi.Chon("Cập nhật giờ / điểm hẹn tay", "Edit Time / Location Manually")
+            </button>
+        }
+        @if (Model.CanRejectQuality)
+        {
+            <button type="button" class="btn btn-sm btn-outline-warning text-dark" data-bs-toggle="collapse" data-bs-target="#collapseRejectQuality-@Model.MaDonHang">
+                <i class="bi bi-x-octagon me-1"></i> @HienThi.Chon("Từ chối nhận (Sai mô tả / Lỗi)", "Reject (Not as Described)")
+            </button>
+        }
+        @if (Model.CanReportNoShow)
+        {
+            <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="collapse" data-bs-target="#collapseNoShow-@Model.MaDonHang">
+                <i class="bi bi-person-x me-1"></i> @HienThi.Chon("Báo cáo bùng kèo (No-Show)", "Report No-Show")
+            </button>
+        }
+        else if (!string.IsNullOrWhiteSpace(Model.NoShowDisabledReason) && !MeetupRules.DaKetThuc(Model.TrangThaiHen))
+        {
+            <span class="small text-muted align-self-center">
+                <i class="bi bi-info-circle me-1"></i> @Model.NoShowDisabledReason
+            </span>
+        }
+    </div>
+
+    @if (Model.CanEditSchedule)
+    {
+        <div class="collapse mt-3" id="collapseEditMeetup-@Model.MaDonHang">
+            <form asp-area="User" asp-controller="Meetups" asp-action="UpdateSchedule" method="post" class="p-3 bg-white border rounded-3">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
+                <input type="hidden" name="returnTarget" value="@returnTarget" />
+                <div class="row g-2 mb-2">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold">@HienThi.Chon("Ngày & giờ hẹn (Giờ VN)", "Meetup Date & Time")</label>
+                        <input type="datetime-local" name="thoiGianHenVn" class="form-control form-control-sm"
+                               value="@HienThi.ChoInputGio(Model.ThoiGianHenUtc)" />
+                    </div>
+                    <div class="col-md-7">
+                        <label class="form-label small fw-semibold">@HienThi.Chon("Địa điểm hẹn gặp công cộng", "Public Meetup Location")</label>
+                        <input type="text" name="diaDiemHen" id="meetupLocInput-@Model.MaDonHang" class="form-control form-control-sm"
+                               value="@Model.DiaDiemHen" required maxlength="500" />
+                    </div>
+                </div>
+                <div class="mb-2 d-flex flex-wrap gap-1">
+                    <span class="small text-muted me-1">@HienThi.Chon("Gợi ý an toàn:", "Safe presets:")</span>
+                    @foreach (var s in suggestions)
+                    {
+                        <button type="button" class="btn btn-xs btn-light border py-0 px-2 small"
+                                onclick="document.getElementById('meetupLocInput-@Model.MaDonHang').value = this.dataset.val;"
+                                data-val="@s">@s</button>
+                    }
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-semibold">@HienThi.Chon("Ghi chú an toàn / Đặc điểm nhận diện", "Safety Note / Identification")</label>
+                    <input type="text" name="ghiChuAnToan" class="form-control form-control-sm" value="@Model.GhiChuAnToan" maxlength="500" />
+                </div>
+                <button type="submit" class="btn btn-sm btn-primary">@HienThi.Chon("Lưu lịch hẹn", "Save Schedule")</button>
+            </form>
+        </div>
+    }
+
+    @if (Model.CanRejectQuality)
+    {
+        <div class="collapse mt-3" id="collapseRejectQuality-@Model.MaDonHang">
+            <form asp-area="User" asp-controller="Meetups" asp-action="RejectQuality" method="post" enctype="multipart/form-data"
+                  class="p-3 bg-warning-subtle border border-warning-subtle rounded-3"
+                  onsubmit="return confirm('@HienThi.Chon("Xác nhận từ chối nhận hàng tại chỗ do không đúng mô tả? Đơn sẽ hủy và khởi tạo hoàn tiền (nếu đã thanh toán).", "Reject handover due to quality/description mismatch? Order will cancel and initiate refund.")');">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
+                <input type="hidden" name="returnTarget" value="@returnTarget" />
+                <label class="form-label small fw-bold text-dark">@HienThi.Chon("Lý do không đồng ý nhận hàng *", "Rejection reason *")</label>
+                <textarea name="lyDo" class="form-control form-control-sm mb-2" rows="2" required minlength="10" maxlength="500"
+                          placeholder="@HienThi.Chon("VD: Sản phẩm bị trầy xước màn hình nặng không giống mô tả, thiếu phụ kiện...", "e.g., Heavy screen scratches not disclosed, missing accessories...")"></textarea>
+                <div class="mb-2">
+                    <label class="form-label small">@HienThi.Chon("Ảnh bằng chứng sai mô tả (tùy chọn)", "Evidence photo (optional)")</label>
+                    <input type="file" name="anhBangChung" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.webp" />
+                </div>
+                <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold">@HienThi.Chon("Xác nhận từ chối & Yêu cầu hoàn tiền", "Confirm Rejection & Request Refund")</button>
+            </form>
+        </div>
+    }
+
+    @if (Model.CanReportNoShow)
+    {
+        <div class="collapse mt-3" id="collapseNoShow-@Model.MaDonHang">
+            <form asp-area="User" asp-controller="Meetups" asp-action="ReportNoShow" method="post" class="p-3 bg-danger-subtle border border-danger-subtle rounded-3"
+                  onsubmit="return confirm('@HienThi.Chon("Xác nhận báo cáo đối phương bùng kèo? Đơn hàng sẽ được hủy và chuyển trạng thái xử lý cọc.", "Confirm reporting no-show? The order will be cancelled and deposit rules applied.")');">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="maDonHang" value="@Model.MaDonHang" />
+                <input type="hidden" name="returnTarget" value="@returnTarget" />
+                <label class="form-label small fw-bold text-danger">@HienThi.Chon("Lý do báo cáo bùng kèo *", "No-show reason *")</label>
+                <textarea name="lyDo" class="form-control form-control-sm mb-2" rows="2" required minlength="10" maxlength="500"
+                          placeholder="@HienThi.Chon("VD: Đã đợi tại điểm hẹn hơn 30 phút, gọi điện đối phương không nghe máy...", "e.g., Waited over 30 minutes at the meetup point, partner unreachable...")"></textarea>
+                <button type="submit" class="btn btn-sm btn-danger">@HienThi.Chon("Gửi báo cáo bùng kèo", "Submit No-Show Report")</button>
+            </form>
+        </div>
+    }
+</section>
 
 <script>
-    if (typeof window.rmCopyMeetupPin !== 'function') {
-        window.rmCopyMeetupPin = function (pin, btn) {
-            if (!navigator.clipboard) return;
-            navigator.clipboard.writeText(pin).then(function () {
-                const orig = btn.innerHTML;
-                btn.innerHTML = '<i class="bi bi-check2"></i> OK';
-                if (typeof window.showToast === 'function') {
-                    window.showToast('Đã sao chép mã PIN: ' + pin, 'info', 2500);
-                }
-                setTimeout(function () { btn.innerHTML = orig; }, 1600);
-            });
-        };
-    }
+    (function () {
+        document.querySelectorAll('.rm-inspect-timer').forEach(el => {
+            const endMs = new Date(el.dataset.end).getTime();
+            if (!endMs) return;
+            const update = () => {
+                const diff = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+                const m = Math.floor(diff / 60);
+                const s = diff % 60;
+                el.textContent = diff > 0 ? `@HienThi.Chon("Còn", "Left") ${m}:${String(s).padStart(2, '0')}` : '@HienThi.Chon("Hết giờ kiểm tra", "Time up")';
+            };
+            update();
+            setInterval(update, 1000);
+        });
+    })();
 </script>
+

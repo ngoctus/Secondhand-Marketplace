@@ -7,11 +7,17 @@ using SecondHandMarketplace.Web.Data;
 using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Models.ViewModels.Products;
 using SecondHandMarketplace.Web.Models.ViewModels.Shop;
+using SecondHandMarketplace.Web.Services.Accounts;
 using SecondHandMarketplace.Web.Services.AuditLogs;
+using SecondHandMarketplace.Web.Services.ShopBan;
 
 namespace SecondHandMarketplace.Web.Services.Shops;
 
-public sealed class ShopService(AppDbContext db, IAuditLogService auditLog, IDistributedCache? distributedCache = null) : IShopService
+public sealed class ShopService(
+    AppDbContext db,
+    IAuditLogService auditLog,
+    IDistributedCache? distributedCache = null,
+    IShopBanOrderService? shopBanOrderService = null) : IShopService
 {
     public Task<CuaHang?> GetByOwnerAsync(int userId, CancellationToken cancellationToken = default) =>
         db.CuaHangs.AsNoTracking().SingleOrDefaultAsync(x => x.MaNguoiDung == userId, cancellationToken);
@@ -36,6 +42,9 @@ public sealed class ShopService(AppDbContext db, IAuditLogService auditLog, IDis
         if (bankError is not null) return (false, bankError);
 
         var shop = await db.CuaHangs.SingleOrDefaultAsync(x => x.MaNguoiDung == userId, cancellationToken);
+        if (shop is not null && !string.Equals(shop.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            return (false, "Cửa hàng đang bị khóa, không thể chỉnh sửa thông tin cửa hàng.");
+
         if (shop is null)
         {
             if (db.Database.IsRelational())
@@ -195,30 +204,94 @@ public sealed class ShopService(AppDbContext db, IAuditLogService auditLog, IDis
         reason = reason?.Trim();
         if (string.IsNullOrEmpty(reason) || reason.Length > 500)
             return (false, "Lý do khóa bắt buộc và tối đa 500 ký tự.");
-        var shop = await db.CuaHangs.SingleOrDefaultAsync(x => x.MaCuaHang == shopId, cancellationToken);
+        var shop = await db.CuaHangs
+            .Include(x => x.NguoiDung)
+            .SingleOrDefaultAsync(x => x.MaCuaHang == shopId, cancellationToken);
         if (shop is null) return (false, "Không tìm thấy cửa hàng.");
+        if (shop.NguoiDung is not null && string.Equals(shop.NguoiDung.VaiTro, "ADMIN", StringComparison.OrdinalIgnoreCase))
+            return (false, "Không được khóa cửa hàng của quản trị viên.");
         if (shop.TrangThai == "LOCKED") return (true, null);
 
+        var now = DateTime.UtcNow;
         shop.TrangThai = "LOCKED";
         shop.LyDoKhoa = reason;
-        shop.ThoiGianKhoa = DateTime.UtcNow;
-        shop.NgayCapNhat = DateTime.UtcNow;
+        shop.ThoiGianKhoa = now;
+        shop.NgayCapNhat = now;
+
+        // Hướng B: Khóa riêng shop vẫn tăng bộ đếm bậc khóa để áp dụng chính sách khiếu nại / tái phạm
+        // (không tăng trùng nếu tài khoản chủ shop đã bị khóa trước đó qua LockUserAsync).
+        if (shop.NguoiDung is not null && string.Equals(shop.NguoiDung.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+        {
+            shop.NguoiDung.SoLanBiKhoa = Math.Max(0, shop.NguoiDung.SoLanBiKhoa) + 1;
+            shop.NguoiDung.NgayCapNhat = now;
+
+            // Khi Admin khóa trực tiếp cửa hàng (actorId != null), gửi thông báo cho chủ shop (bấm vào đi thẳng tới /User/Shop)
+            if (actorId.HasValue)
+            {
+                db.ThongBaos.Add(new ThongBao
+                {
+                    MaNguoiDung = shop.MaNguoiDung,
+                    Loai = "SYSTEM",
+                    TieuDe = "Cửa hàng của bạn đã bị khóa",
+                    NoiDung = $"Cửa hàng \"{shop.TenShop}\" đã bị khóa. Lý do: {reason}. Bấm vào thông báo để xem chi tiết và gửi khiếu nại mở khóa.",
+                    MaThamChieu = shop.MaCuaHang,
+                    DaDoc = false,
+                    NgayTao = now
+                });
+            }
+        }
+
         await db.SaveChangesAsync(cancellationToken);
+        if (shopBanOrderService is not null)
+            await shopBanOrderService.HandleOrdersOnShopBannedAsync(shopId, actorId, reason, cancellationToken);
         await auditLog.LogAsync(actorId, "LOCK_SHOP", "CuaHang", shopId, "SUCCESS", reason);
         await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, cancellationToken);
         return (true, null);
     }
 
-    public async Task<(bool Success, string? Error)> UnlockShopAsync(int? actorId, int shopId, CancellationToken cancellationToken = default)
+    public Task<(bool Success, string? Error)> UnlockShopAsync(int? actorId, int shopId, CancellationToken cancellationToken = default) =>
+        UnlockShopAsync(actorId, shopId, giamSoLanBiKhoa: false, cancellationToken);
+
+    public async Task<(bool Success, string? Error)> UnlockShopAsync(int? actorId, int shopId, bool giamSoLanBiKhoa, CancellationToken cancellationToken = default)
     {
-        var shop = await db.CuaHangs.SingleOrDefaultAsync(x => x.MaCuaHang == shopId, cancellationToken);
+        var shop = await db.CuaHangs
+            .Include(x => x.NguoiDung)
+            .SingleOrDefaultAsync(x => x.MaCuaHang == shopId, cancellationToken);
         if (shop is null) return (false, "Không tìm thấy cửa hàng.");
         if (shop.TrangThai != "LOCKED") return (true, null);
 
+        // Chống mở khóa nửa vời: nếu tài khoản chủ shop đang LOCKED thì shop vẫn sẽ ẩn khỏi sàn.
+        if (shop.NguoiDung is not null && string.Equals(shop.NguoiDung.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "Tài khoản chủ shop hiện đang bị khóa. Vui lòng mở khóa tài khoản tại Quản lý người dùng (hệ thống sẽ tự động mở khóa cả cửa hàng).");
+        }
+
+        var now = DateTime.UtcNow;
         shop.TrangThai = "ACTIVE";
         shop.LyDoKhoa = null;
         shop.ThoiGianKhoa = null;
-        shop.NgayCapNhat = DateTime.UtcNow;
+        shop.NgayCapNhat = now;
+
+        if (shop.NguoiDung is not null)
+        {
+            shop.NguoiDung.MocTinhViPham = now;
+            if (giamSoLanBiKhoa)
+                shop.NguoiDung.SoLanBiKhoa = Math.Max(0, shop.NguoiDung.SoLanBiKhoa - 1);
+            shop.NguoiDung.NgayCapNhat = now;
+        }
+
+        // Tự động đóng đơn khiếu nại PENDING nếu Admin mở khóa trực tiếp tại Quản lý cửa hàng.
+        var pendingAppeals = await db.KhieuNaiTaiKhoans
+            .Where(k => k.MaNguoiDung == shop.MaNguoiDung && k.TrangThai == AccountAppealRules.StatusPending)
+            .ToListAsync(cancellationToken);
+        foreach (var appeal in pendingAppeals)
+        {
+            appeal.TrangThai = AccountAppealRules.StatusApproved;
+            appeal.GhiChuAdmin = "Cửa hàng đã được mở khóa trực tiếp bởi quản trị viên.";
+            appeal.NguoiXuLyId = actorId;
+            appeal.NgayXuLy = now;
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         await auditLog.LogAsync(actorId, "UNLOCK_SHOP", "CuaHang", shopId);
         await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, cancellationToken);

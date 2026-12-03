@@ -71,7 +71,7 @@
                     <div class="border rounded-3 p-3 mb-3">
                         <div class="d-flex justify-content-between flex-wrap gap-2 mb-3">
                             <strong>@string.Format(L["OrderConfirm_OrderShopLabel"].Value, don.MaDon, don.TenShop)</strong>
-                            <strong class="text-success">@don.TongTien.ToString("N0") ₫</strong>
+                            <strong class="text-success">@HienThi.Tien(don.TongTien)</strong>
                         </div>
                         @if (don.ThanhToanShop?.CoTheChuyenKhoan == true)
                         {
@@ -177,7 +177,7 @@
                                 <span class="badge @(don.TrangThaiThanhToan == "PAID" ? "bg-success" : don.TrangThaiThanhToan == "REFUNDED" ? "bg-info text-dark" : "bg-warning text-dark") rounded-pill px-2 py-1 small">
                                     @HienThi.TrangThaiThanhToan(don.TrangThaiThanhToan)
                                 </span>
-                                <span class="fw-bold text-success">@don.TongTien.ToString("N0") ₫</span>
+                                <span class="fw-bold text-success">@HienThi.Tien(don.TongTien)</span>
                             </div>
                         </div>
 
@@ -195,7 +195,7 @@
                                             @sp.TenSanPham
                                         </div>
                                         <div class="small text-muted font-monospace text-nowrap">
-                                            @sp.Gia.ToString("N0") ₫
+                                            @HienThi.Tien(sp.Gia)
                                         </div>
                                     </div>
                                 }

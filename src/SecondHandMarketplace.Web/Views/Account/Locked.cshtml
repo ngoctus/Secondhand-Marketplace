@@ -33,7 +33,10 @@
                     <div>
                         <div class="d-flex align-items-center gap-2 mb-1">
                             <span class="badge bg-danger fs-6 px-3 py-2 rounded-pill">
-                                <i class="bi bi-lock-fill me-1"></i> @L["Locked_HeaderBadge"]
+                                <i class="bi @(overview.ChiKhoaShop ? "bi-shop-window" : "bi-lock-fill") me-1"></i>
+                                @(overview.ChiKhoaShop
+                                    ? HienThi.Chon($"Cửa hàng bị khóa: {overview.TenShopBiKhoa}", $"Shop locked: {overview.TenShopBiKhoa}")
+                                    : L["Locked_HeaderBadge"].Value)
                             </span>
                             @if (overview.LanKhoaHienTai == 1)
                             {
@@ -54,9 +57,18 @@
                         </div>
                     </div>
                     <div>
-                        <a asp-action="Login" class="btn btn-rm-secondary btn-sm rounded-pill px-3">
-                            <i class="bi bi-arrow-left me-1"></i> @L["Btn_BackToLogin"]
-                        </a>
+                        @if (overview.ChiKhoaShop && User.Identity?.IsAuthenticated == true)
+                        {
+                            <a asp-area="User" asp-controller="Shop" asp-action="Index" class="btn btn-rm-secondary btn-sm rounded-pill px-3">
+                                <i class="bi bi-arrow-left me-1"></i> @HienThi.Chon("Quay lại Cửa hàng của tôi", "Back to My Shop")
+                            </a>
+                        }
+                        else
+                        {
+                            <a asp-action="Login" class="btn btn-rm-secondary btn-sm rounded-pill px-3">
+                                <i class="bi bi-arrow-left me-1"></i> @L["Btn_BackToLogin"]
+                            </a>
+                        }
                     </div>
                 </div>
 

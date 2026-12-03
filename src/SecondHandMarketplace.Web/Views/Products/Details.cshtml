@@ -162,7 +162,7 @@
             <div class="detail-actions-row">
                 @if (User.IsInRole("USER"))
                 {
-                    <form asp-area="User" asp-controller="Cart" asp-action="Them" method="post" class="rm-add-to-cart-form" data-product-id="@Model.Id" data-product-name="@Model.Name" data-product-price="@Model.Price.ToString("N0") ₫" data-product-image="@(Model.Images.FirstOrDefault() ?? "")">
+                    <form asp-area="User" asp-controller="Cart" asp-action="Them" method="post" class="rm-add-to-cart-form" data-product-id="@Model.Id" data-product-name="@Model.Name" data-product-price="@HienThi.Tien(Model.Price)" data-product-image="@(Model.Images.FirstOrDefault() ?? "")">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="maSanPham" value="@Model.Id" />
                         <input type="hidden" name="soLuong" id="cartQtyHidden" value="1" />

@@ -1,100 +1,90 @@
-using System.ComponentModel.DataAnnotations;
+using SecondHandMarketplace.Web.Common;
 
 namespace SecondHandMarketplace.Web.Models.ViewModels.Meetup;
 
-/// <summary>ViewModel hiển thị thẻ Cơ chế bảo đảm Gặp mặt trực tiếp cho cả Người mua và Người bán.</summary>
-public sealed class MeetupCardVm
+public sealed class MeetupSuggestionVm
+{
+    public int Id { get; set; }
+    public string TenDiaDiem { get; set; } = string.Empty;
+    public string LoaiDiaDiem { get; set; } = string.Empty;
+    public string KhungGioDeXuat { get; set; } = string.Empty;
+    public int ThoiGianDiChuyenMuaPhut { get; set; }
+    public int ThoiGianDiChuyenBanPhut { get; set; }
+    public decimal DiemXepHang { get; set; }
+    public bool LaPhuongAnChon { get; set; }
+    public string? GhiChu { get; set; }
+}
+
+public sealed class MeetupAssuranceVm
 {
     public int MaDonHang { get; set; }
     public string MaDon { get; set; } = string.Empty;
     public string OrderStatus { get; set; } = string.Empty;
     public string PaymentStatus { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = string.Empty;
-    public decimal TongTien { get; set; }
-
+    public decimal OrderTotal { get; set; }
     public bool IsBuyer { get; set; }
     public bool IsSeller { get; set; }
     public string ReturnUrl { get; set; } = string.Empty;
 
-    public string DiaDiemHen { get; set; } = string.Empty;
     public DateTime? ThoiGianHenUtc { get; set; }
+    public string DiaDiemHen { get; set; } = string.Empty;
     public string? GhiChuAnToan { get; set; }
     public decimal TienCocYeuCau { get; set; }
-    public string TrangThaiCoc { get; set; } = "KHONG_COC";
+    public string TrangThaiCoc { get; set; } = string.Empty;
 
-    /// <summary>Chỉ hiển thị mã PIN 6 số của chính người đang xem (không bao giờ lộ mã đối phương).</summary>
-    public string MyPin { get; set; } = string.Empty;
+    public string MySecretPin { get; set; } = string.Empty;
 
     public DateTime? NguoiMuaDaDenLuc { get; set; }
     public DateTime? NguoiBanDaDenLuc { get; set; }
     public DateTime? ThoiGianXacNhanHaiChieu { get; set; }
-    public string TrangThaiHen { get; set; } = "CHO_XAC_NHAN";
+    public string TrangThaiHen { get; set; } = string.Empty;
+
+    // Smart Meet-up & Escrow fields
+    public string PhanLoaiKhoangCach { get; set; } = "DIRECT_MEETUP";
+    public string? KhuVucNguoiMua { get; set; }
+    public string? KhungGioRanhMua { get; set; }
+    public int BanKinhMuaKm { get; set; } = 5;
+    public string PhuongTienMua { get; set; } = "XE_MAY";
+    public string? KhuVucNguoiBan { get; set; }
+    public string? KhungGioRanhBan { get; set; }
+    public int BanKinhBanKm { get; set; } = 5;
+    public string PhuongTienBan { get; set; } = "XE_MAY";
+    public bool NguoiMuaDongYLich { get; set; }
+    public bool NguoiBanDongYLich { get; set; }
+    public DateTime? BatDauKiemTraLuc { get; set; }
+    public int ThoiLuongKiemTraPhut { get; set; } = 15;
+    public string? BienBanKiemTra { get; set; }
+    public string? AnhBanGiao { get; set; }
+    public string TrangThaiEscrow { get; set; } = "CHUA_THANH_TOAN";
+    public List<MeetupSuggestionVm> DeXuats { get; set; } = new();
 
     public string? NguoiBaoNoShow { get; set; }
     public string? LyDoNoShow { get; set; }
     public DateTime? BaoCaoNoShowLuc { get; set; }
     public string? GhiChuAdmin { get; set; }
 
-    public bool MyCheckedIn => IsBuyer ? NguoiMuaDaDenLuc.HasValue : NguoiBanDaDenLuc.HasValue;
-    public bool OpponentCheckedIn => IsBuyer ? NguoiBanDaDenLuc.HasValue : NguoiMuaDaDenLuc.HasValue;
-
-    public bool CanUpdateSchedule { get; set; }
-    public bool CanConfirmDeposit { get; set; }
-    public bool CanCheckIn { get; set; }
-    public bool CanVerifyPin { get; set; }
+    public bool CanEditSchedule { get; set; }
+    public bool CanMarkArrived { get; set; }
+    public bool CanStartInspection { get; set; }
+    public bool CanConfirmPin { get; set; }
+    public bool CanRejectQuality { get; set; }
     public bool CanReportNoShow { get; set; }
-    public DateTime? NoShowAvailableAtUtc { get; set; }
-    public string? NoShowWaitReason { get; set; }
+    public bool CanMarkDepositPaid { get; set; }
+    public string? NoShowDisabledReason { get; set; }
 
-    public int CurrentStep
+    public int CurrentStepIndex => TrangThaiHen switch
     {
-        get
-        {
-            if (TrangThaiHen == "DA_GAP_XAC_NHAN" || OrderStatus == "COMPLETED") return 4;
-            if (NguoiMuaDaDenLuc.HasValue || NguoiBanDaDenLuc.HasValue || TrangThaiHen == "DANG_DEN_DIEM_HEN" || OrderStatus == "SHIPPING") return 3;
-            if (TienCocYeuCau <= 0 || TrangThaiCoc == "DA_COC" || OrderStatus == "CONFIRMED") return 2;
-            return 1;
-        }
-    }
+        "CHO_XAC_NHAN" => 1,
+        "DA_CHOT_LICH" => 2,
+        "DANG_DEN_DIEM_HEN" => 3,
+        "DANG_KIEM_TRA" => 4,
+        "DA_GAP_XAC_NHAN" => 5,
+        _ => 0
+    };
 }
 
-public sealed class UpdateMeetupScheduleVm
-{
-    [Required]
-    public int MaDonHang { get; set; }
-
-    [Required(ErrorMessage = "Vui lòng nhập điểm hẹn công cộng.")]
-    [StringLength(500, MinimumLength = 4, ErrorMessage = "Điểm hẹn từ 4 đến 500 ký tự.")]
-    public string DiaDiemHen { get; set; } = string.Empty;
-
-    [Required(ErrorMessage = "Vui lòng chọn ngày giờ hẹn.")]
-    public DateTime? ThoiGianHen { get; set; }
-
-    [StringLength(500)]
-    public string? GhiChuAnToan { get; set; }
-}
-
-public sealed class VerifyMeetupPinVm
-{
-    [Required]
-    public int MaDonHang { get; set; }
-
-    [Required(ErrorMessage = "Vui lòng nhập mã PIN 6 số của đối phương.")]
-    [RegularExpression(@"^[0-9]{6}$", ErrorMessage = "Mã PIN phải gồm đúng 6 chữ số.")]
-    public string PinDoiPhuong { get; set; } = string.Empty;
-}
-
-public sealed class ReportNoShowVm
-{
-    [Required]
-    public int MaDonHang { get; set; }
-
-    [Required(ErrorMessage = "Vui lòng nhập lý do báo cáo bùng kèo.")]
-    [StringLength(500, MinimumLength = 10, ErrorMessage = "Lý do cần ít nhất 10 ký tự để làm căn cứ phân xử.")]
-    public string LyDo { get; set; } = string.Empty;
-}
-
-public sealed class AdminMeetupItemVm
+public sealed class AdminMeetupRowVm
 {
     public int MaDonHang { get; set; }
     public string MaDon { get; set; } = string.Empty;
@@ -104,34 +94,41 @@ public sealed class AdminMeetupItemVm
     public string ShopName { get; set; } = string.Empty;
     public string SellerName { get; set; } = string.Empty;
     public string BuyerName { get; set; } = string.Empty;
-    public string BuyerPhone { get; set; } = string.Empty;
-
-    public string DiaDiemHen { get; set; } = string.Empty;
+    public decimal OrderTotal { get; set; }
     public DateTime? ThoiGianHenUtc { get; set; }
-    public string? GhiChuAnToan { get; set; }
+    public string DiaDiemHen { get; set; } = string.Empty;
     public decimal TienCocYeuCau { get; set; }
     public string TrangThaiCoc { get; set; } = string.Empty;
     public string TrangThaiHen { get; set; } = string.Empty;
+    public string TrangThaiEscrow { get; set; } = string.Empty;
+    public string PhanLoaiKhoangCach { get; set; } = string.Empty;
     public DateTime? NguoiMuaDaDenLuc { get; set; }
     public DateTime? NguoiBanDaDenLuc { get; set; }
     public DateTime? ThoiGianXacNhanHaiChieu { get; set; }
     public string? NguoiBaoNoShow { get; set; }
     public string? LyDoNoShow { get; set; }
     public DateTime? BaoCaoNoShowLuc { get; set; }
+    public string? BienBanKiemTra { get; set; }
+    public string? AnhBanGiao { get; set; }
     public string? GhiChuAdmin { get; set; }
     public DateTime NgayTao { get; set; }
 
     public bool CanResolveDeposit => TienCocYeuCau > 0 || TrangThaiHen is "NO_SHOW_MUA" or "NO_SHOW_BAN" or "QUA_HAN";
 }
 
-public sealed class AdminMeetupDashboardVm
+public sealed class AdminMeetupPageVm
 {
-    public string? Filter { get; set; }
-    public string? Q { get; set; }
+    public string? StatusFilter { get; set; }
+    public string? Keyword { get; set; }
+    public string? Q { get => Keyword; set => Keyword = value; }
+    public PagedResult<AdminMeetupRowVm> Result { get; set; } = PagedResult<AdminMeetupRowVm>.Empty(1, 15);
+    public int NoShowCount { get; set; }
+    public int ActiveCount { get; set; }
+    public int CompletedCount { get; set; }
     public int TongLichHen { get; set; }
-    public int DangThucHien { get; set; }
-    public int HoanTatHaiChieu { get; set; }
-    public int SuCoNoShow { get; set; }
+    public int SuCoNoShow { get => NoShowCount; set => NoShowCount = value; }
     public int QuaHanHoacChoCoc { get; set; }
-    public List<AdminMeetupItemVm> Items { get; set; } = new();
+    public int DangThucHien { get => ActiveCount; set => ActiveCount = value; }
+    public int HoanTatHaiChieu { get => CompletedCount; set => CompletedCount = value; }
+    public IReadOnlyList<AdminMeetupRowVm> Items => Result.Items;
 }

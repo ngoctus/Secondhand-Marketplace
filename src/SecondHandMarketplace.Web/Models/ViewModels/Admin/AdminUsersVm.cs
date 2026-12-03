@@ -5,6 +5,7 @@ public sealed class AdminUsersVm
     public IReadOnlyList<AdminUserRowVm> Items { get; set; } = [];
     public string? Search { get; set; }
     public string? Status { get; set; }
+    public string? ShopFilter { get; set; }
     public int Page { get; set; }
     public int TotalPages { get; set; }
     public int TotalItems { get; set; }
@@ -21,5 +22,9 @@ public sealed class AdminUserRowVm
     public string? LyDoKhoa { get; set; }
     public int SoLanBiKhoa { get; set; }
     public int? PendingAppealId { get; set; }
+    public int? ShopId { get; set; }
+    public string? ShopName { get; set; }
+    public string? ShopStatus { get; set; }
+    public string? ShopLockReason { get; set; }
     public DateTime NgayTao { get; set; }
 }

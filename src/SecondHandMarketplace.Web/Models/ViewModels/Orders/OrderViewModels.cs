@@ -42,12 +42,12 @@ public class CheckoutViewModel : IValidatableObject
     [StringLength(200)]
     public string? KhungGioNhan { get; set; }
 
-    /// <summary>Ngày giờ hẹn gặp mặt trực tiếp (giờ Việt Nam, dùng cho GAP_TRUC_TIEP).</summary>
-    public DateTime? ThoiGianHen { get; set; }
+    /// <summary>Ngày giờ hẹn gặp trực tiếp dự kiến (giờ Việt Nam) khi chọn GAP_TRUC_TIEP.</summary>
+    public DateTime? ThoiGianHenGap { get; set; }
 
-    /// <summary>Ghi chú nhận diện / an toàn tại điểm hẹn công cộng (dùng cho GAP_TRUC_TIEP).</summary>
     [StringLength(500)]
-    public string? GhiChuAnToan { get; set; }
+    public string? GhiChuAnToanHen { get; set; }
+
 
 
 

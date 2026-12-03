@@ -66,7 +66,7 @@ public sealed class RegistrationOtpService(
             Password = model.Password,
             Code = code,
             CreatedAtUtc = now,
-            ExpiresAtUtc = now.AddMinutes(10),
+            ExpiresAtUtc = now.AddMinutes(2),
             FailedAttempts = 0
         };
 
@@ -83,7 +83,7 @@ public sealed class RegistrationOtpService(
                 $"<p>Chào <strong>{System.Net.WebUtility.HtmlEncode(payload.FullName)}</strong>,</p>" +
                 $"<p>Cảm ơn bạn đã đăng ký tham gia sàn giao dịch đồ cũ Re:Market. Mã xác nhận OTP của bạn là:</p>" +
                 $"<div style='text-align:center;margin:24px 0'><span style='display:inline-block;padding:12px 28px;background:#f4f5f0;color:#68705A;font-size:30px;font-weight:700;letter-spacing:6px;border-radius:8px;border:2px dashed #68705A'>{safeCode}</span></div>" +
-                $"<p style='color:#64748b;font-size:14px'>Mã OTP này có hiệu lực trong vòng <strong>10 phút</strong>. Vì lý do bảo mật, vui lòng không chia sẻ mã này cho bất kỳ ai.</p>" +
+                $"<p style='color:#64748b;font-size:14px'>Mã OTP này có hiệu lực trong vòng <strong>2 phút</strong>. Vì lý do bảo mật, vui lòng không chia sẻ mã này cho bất kỳ ai.</p>" +
                 $"<hr style='border:none;border-top:1px solid #e2e8f0;margin:20px 0' />" +
                 $"<p style='color:#94a3b8;font-size:12px;margin-bottom:0'>Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email.</p>" +
                 $"</div>", cancellationToken);
@@ -101,8 +101,8 @@ public sealed class RegistrationOtpService(
 
         // Do not report an active OTP challenge unless the email was accepted for sending.
         await cache.SetStringAsync(cacheKey, token, CacheOptions(TimeSpan.FromSeconds(60)), cancellationToken);
-        await cache.SetStringAsync($"reg_otp_latest_{normalizedEmail}", token, CacheOptions(TimeSpan.FromMinutes(10)), cancellationToken);
-        await cache.SetStringAsync($"reg_otp_current_code_{normalizedEmail}", code, CacheOptions(TimeSpan.FromMinutes(10)), cancellationToken);
+        await cache.SetStringAsync($"reg_otp_latest_{normalizedEmail}", token, CacheOptions(TimeSpan.FromMinutes(15)), cancellationToken);
+        await cache.SetStringAsync($"reg_otp_current_code_{normalizedEmail}", code, CacheOptions(TimeSpan.FromMinutes(15)), cancellationToken);
         await cache.RemoveAsync($"reg_otp_attempts_{normalizedEmail}", cancellationToken);
         return (true, null, token);
     }
@@ -128,7 +128,7 @@ public sealed class RegistrationOtpService(
         var now = DateTime.UtcNow;
         if (payload.ExpiresAtUtc <= now)
         {
-            return (false, "Mã OTP đã hết hiệu lực (quá 10 phút). Vui lòng thực hiện đăng ký lại từ đầu.", null, null);
+            return (false, "Mã OTP đã hết hiệu lực (quá 2 phút). Vui lòng bấm gửi lại mã mới hoặc đăng ký lại.", null, null);
         }
 
         var currentCodeKey = $"reg_otp_current_code_{payload.Email}";
@@ -204,7 +204,7 @@ public sealed class RegistrationOtpService(
         }
 
         var now = DateTime.UtcNow;
-        if (payload.ExpiresAtUtc <= now)
+        if (payload.CreatedAtUtc.AddMinutes(15) <= now)
         {
             return (false, "Phiên đăng ký đã hết hạn. Vui lòng thực hiện đăng ký lại từ đầu.", null);
         }
@@ -238,7 +238,7 @@ public sealed class RegistrationOtpService(
         var newCode = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
         payload.Code = newCode;
         payload.CreatedAtUtc = now;
-        payload.ExpiresAtUtc = now.AddMinutes(10);
+        payload.ExpiresAtUtc = now.AddMinutes(2);
         payload.FailedAttempts = failedAttempts;
 
         try
@@ -251,7 +251,7 @@ public sealed class RegistrationOtpService(
                 $"<p>Chào <strong>{System.Net.WebUtility.HtmlEncode(payload.FullName)}</strong>,</p>" +
                 $"<p>Bạn vừa yêu cầu gửi lại mã xác nhận OTP đăng ký tài khoản. Mã mới của bạn là:</p>" +
                 $"<div style='text-align:center;margin:24px 0'><span style='display:inline-block;padding:12px 28px;background:#f4f5f0;color:#68705A;font-size:30px;font-weight:700;letter-spacing:6px;border-radius:8px;border:2px dashed #68705A'>{safeCode}</span></div>" +
-                $"<p style='color:#64748b;font-size:14px'>Mã OTP này có hiệu lực trong vòng <strong>10 phút</strong>.</p>" +
+                $"<p style='color:#64748b;font-size:14px'>Mã OTP này có hiệu lực trong vòng <strong>2 phút</strong>.</p>" +
                 $"</div>", cancellationToken);
         }
         catch (OperationCanceledException oce)
@@ -265,11 +265,11 @@ public sealed class RegistrationOtpService(
             return (false, "Chưa gửi được email xác nhận mới. Vui lòng thử lại sau.", token);
         }
 
-        await cache.SetStringAsync(resendCooldownKey, "1", CacheOptions(TimeSpan.FromSeconds(60)), cancellationToken);
+        await cache.SetStringAsync(resendCooldownKey, "1", CacheOptions(TimeSpan.FromSeconds(55)), cancellationToken);
         var newToken = _protector.Protect(JsonSerializer.Serialize(payload));
-        await cache.SetStringAsync($"reg_otp_cooldown_{payload.Email}", newToken, CacheOptions(TimeSpan.FromSeconds(60)), cancellationToken);
-        await cache.SetStringAsync($"reg_otp_latest_{payload.Email}", newToken, CacheOptions(TimeSpan.FromMinutes(10)), cancellationToken);
-        await cache.SetStringAsync(currentCodeKey, newCode, CacheOptions(TimeSpan.FromMinutes(10)), cancellationToken);
+        await cache.SetStringAsync($"reg_otp_cooldown_{payload.Email}", newToken, CacheOptions(TimeSpan.FromSeconds(55)), cancellationToken);
+        await cache.SetStringAsync($"reg_otp_latest_{payload.Email}", newToken, CacheOptions(TimeSpan.FromMinutes(15)), cancellationToken);
+        await cache.SetStringAsync(currentCodeKey, newCode, CacheOptions(TimeSpan.FromMinutes(15)), cancellationToken);
         return (true, null, newToken);
     }
 
