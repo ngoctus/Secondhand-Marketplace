@@ -20,6 +20,8 @@ public sealed class MeetupAssuranceService(
         DateTime? thoiGianHenUtc = null,
         string? diaDiemHen = null,
         string? ghiChuAnToan = null,
+        double? viDoDiemHen = null,
+        double? kinhDoDiemHen = null,
         CancellationToken ct = default)
     {
         var existing = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
@@ -40,6 +42,8 @@ public sealed class MeetupAssuranceService(
             MaDonHang = don.MaDonHang,
             ThoiGianHenUtc = thoiGianHenUtc,
             DiaDiemHen = diaDiem.Length > 500 ? diaDiem[..500] : diaDiem,
+            ViDoDiemHen = viDoDiemHen,
+            KinhDoDiemHen = kinhDoDiemHen,
             GhiChuAnToan = string.IsNullOrWhiteSpace(ghiChuAnToan) ? null : ghiChuAnToan.Trim(),
             TienCocYeuCau = tienCoc,
             TrangThaiCoc = tienCoc > 0 ? MeetupRules.CocStatus.ChoCoc : MeetupRules.CocStatus.KhongCoc,
@@ -99,6 +103,8 @@ public sealed class MeetupAssuranceService(
             IsSeller = !asBuyer,
             ReturnUrl = returnUrl,
             DiaDiemHen = string.IsNullOrWhiteSpace(meetup.DiaDiemHen) ? don.DiaChiNhan : meetup.DiaDiemHen,
+            ViDoDiemHen = meetup.ViDoDiemHen,
+            KinhDoDiemHen = meetup.KinhDoDiemHen,
             ThoiGianHenUtc = meetup.ThoiGianHenUtc,
             GhiChuAnToan = meetup.GhiChuAnToan,
             TienCocYeuCau = meetup.TienCocYeuCau,
@@ -128,10 +134,15 @@ public sealed class MeetupAssuranceService(
         string diaDiemHen,
         DateTime? thoiGianHenVn,
         string? ghiChuAnToan,
+        double? viDoDiemHen = null,
+        double? kinhDoDiemHen = null,
         CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(diaDiemHen) || diaDiemHen.Trim().Length < 4)
             return (false, HienThi.Chon("Vui lòng nhập điểm hẹn công cộng rõ ràng (tối thiểu 4 ký tự).", "Please enter a clear public meetup location."));
+
+        if (!viDoDiemHen.HasValue || !kinhDoDiemHen.HasValue)
+            return (false, HienThi.Chon("Vui lòng chọn vị trí điểm hẹn trên bản đồ.", "Please select the meetup point on the map."));
 
         if (!thoiGianHenVn.HasValue)
             return (false, HienThi.Chon("Vui lòng chọn ngày và giờ hẹn gặp.", "Please select a meetup date and time."));
@@ -153,6 +164,9 @@ public sealed class MeetupAssuranceService(
             return (false, HienThi.Chon("Chỉ được thay đổi lịch hẹn khi đơn ở trạng thái Chờ xác nhận hoặc Đã đồng ý hẹn.", "Schedule can only be updated while Pending or Confirmed."));
 
         var henUtc = HienThi.TuGioVnSangUtc(thoiGianHenVn.Value);
+        if (viDoDiemHen.HasValue != kinhDoDiemHen.HasValue ||
+            (viDoDiemHen.HasValue && (viDoDiemHen is < -90 or > 90 || kinhDoDiemHen is < -180 or > 180)))
+            return (false, HienThi.Chon("Tọa độ điểm hẹn không hợp lệ.", "Meetup coordinates are invalid."));
         var now = DateTime.UtcNow;
         if (henUtc < now.AddMinutes(-5))
             return (false, HienThi.Chon("Thời gian hẹn không thể nằm trong quá khứ.", "Meetup time cannot be in the past."));
@@ -167,6 +181,8 @@ public sealed class MeetupAssuranceService(
         var cleanLocation = diaDiemHen.Trim();
         var cleanNote = string.IsNullOrWhiteSpace(ghiChuAnToan) ? null : ghiChuAnToan.Trim();
         meetup.DiaDiemHen = cleanLocation.Length > 500 ? cleanLocation[..500] : cleanLocation;
+        meetup.ViDoDiemHen = viDoDiemHen;
+        meetup.KinhDoDiemHen = kinhDoDiemHen;
         meetup.ThoiGianHenUtc = henUtc;
         meetup.GhiChuAnToan = cleanNote;
         meetup.TrangThaiHen = MeetupRules.HenStatus.DaChotLich;

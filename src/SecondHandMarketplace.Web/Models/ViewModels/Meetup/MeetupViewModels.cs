@@ -17,6 +17,8 @@ public sealed class MeetupCardVm
     public string ReturnUrl { get; set; } = string.Empty;
 
     public string DiaDiemHen { get; set; } = string.Empty;
+    public double? ViDoDiemHen { get; set; }
+    public double? KinhDoDiemHen { get; set; }
     public DateTime? ThoiGianHenUtc { get; set; }
     public string? GhiChuAnToan { get; set; }
     public decimal TienCocYeuCau { get; set; }
@@ -66,6 +68,12 @@ public sealed class UpdateMeetupScheduleVm
     [Required(ErrorMessage = "Vui lòng nhập điểm hẹn công cộng.")]
     [StringLength(500, MinimumLength = 4, ErrorMessage = "Điểm hẹn từ 4 đến 500 ký tự.")]
     public string DiaDiemHen { get; set; } = string.Empty;
+
+    [Range(-90, 90, ErrorMessage = "Vĩ độ không hợp lệ.")]
+    public double? ViDoDiemHen { get; set; }
+
+    [Range(-180, 180, ErrorMessage = "Kinh độ không hợp lệ.")]
+    public double? KinhDoDiemHen { get; set; }
 
     [Required(ErrorMessage = "Vui lòng chọn ngày giờ hẹn.")]
     public DateTime? ThoiGianHen { get; set; }

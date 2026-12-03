@@ -98,6 +98,10 @@
                         <label asp-for="DiaChiChiTiet" class="form-label fw-semibold small">@L["Profile_StreetDetail"]</label>
                         <input asp-for="DiaChiChiTiet" class="form-control" maxlength="300" placeholder="@L["Profile_StreetPlaceholder"]" />
                         <span asp-validation-for="DiaChiChiTiet" class="text-danger small"></span>
+                        <button type="button" class="btn-rm-outline btn-sm mt-2" data-profile-locate data-location-reverse-url="/api/maps/reverse" data-location-detail="DiaChiChiTiet" data-location-province="kv-MaTinhThanh" data-location-ward="kv-MaPhuongXa">
+                            <i class="bi bi-crosshair me-1" aria-hidden="true"></i>Lấy vị trí hiện tại
+                        </button>
+                        <small class="d-block text-muted mt-1" data-profile-location-status aria-live="polite"></small>
                     </div>
                 </div>
 
@@ -156,6 +160,10 @@
                         <div class="col-12">
                             <label class="form-label small fw-semibold mb-1" for="backupDetail">@L["Profile_StreetDetail"] <span class="text-danger">*</span></label>
                             <input id="backupDetail" name="DiaChiChiTiet" class="form-control form-control-sm" maxlength="300" placeholder="@L["Profile_StreetPlaceholder"]" required />
+                            <button type="button" class="btn-rm-outline btn-sm mt-2" data-profile-locate data-location-reverse-url="/api/maps/reverse" data-location-detail="backupDetail" data-location-province="kv-BackupMaTinhThanh" data-location-ward="kv-BackupMaPhuongXa">
+                                <i class="bi bi-crosshair me-1" aria-hidden="true"></i>Lấy vị trí hiện tại
+                            </button>
+                            <small class="d-block text-muted mt-1" data-profile-location-status aria-live="polite"></small>
                         </div>
                         <div class="col-12 d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2">
                             <label class="form-check-label small d-inline-flex align-items-center gap-2">
@@ -255,6 +263,7 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/khu-vuc.js" asp-append-version="true"></script>
+    <script src="~/js/profile-address-location.js" asp-append-version="true"></script>
     <script>
         (() => {
             const input = document.getElementById('avatarFileInput');

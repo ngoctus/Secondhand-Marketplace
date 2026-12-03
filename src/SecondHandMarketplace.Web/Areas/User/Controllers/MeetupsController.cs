@@ -27,7 +27,7 @@ public sealed class MeetupsController(IMeetupAssuranceService meetupService) : U
         }
 
         var (ok, msg) = await meetupService.CapNhatLichHenAsync(
-            userId.Value, vm.MaDonHang, vm.DiaDiemHen, vm.ThoiGianHen, vm.GhiChuAnToan, ct);
+            userId.Value, vm.MaDonHang, vm.DiaDiemHen, vm.ThoiGianHen, vm.GhiChuAnToan, vm.ViDoDiemHen, vm.KinhDoDiemHen, ct);
         if (ok) this.ThongBaoThanhCong(msg ?? "Đã cập nhật lịch hẹn.");
         else this.ThongBaoLoi(msg ?? "Không thể cập nhật lịch hẹn.");
 

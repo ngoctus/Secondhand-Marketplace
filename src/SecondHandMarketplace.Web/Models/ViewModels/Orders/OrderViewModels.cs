@@ -45,6 +45,12 @@ public class CheckoutViewModel : IValidatableObject
     /// <summary>Ngày giờ hẹn gặp mặt trực tiếp (giờ Việt Nam, dùng cho GAP_TRUC_TIEP).</summary>
     public DateTime? ThoiGianHen { get; set; }
 
+    [Range(-90, 90, ErrorMessage = "Vĩ độ không hợp lệ.")]
+    public double? ViDoDiemHen { get; set; }
+
+    [Range(-180, 180, ErrorMessage = "Kinh độ không hợp lệ.")]
+    public double? KinhDoDiemHen { get; set; }
+
     /// <summary>Ghi chú nhận diện / an toàn tại điểm hẹn công cộng (dùng cho GAP_TRUC_TIEP).</summary>
     [StringLength(500)]
     public string? GhiChuAnToan { get; set; }
@@ -74,10 +80,10 @@ public class CheckoutViewModel : IValidatableObject
     {
         if (string.Equals(HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrWhiteSpace(DiaChiChiTiet) && !MaTinhThanh.HasValue && string.IsNullOrWhiteSpace(DiaChiNhan))
-            {
-                yield return new ValidationResult("Vui lòng nhập điểm hẹn công cộng hoặc chọn khu vực hẹn gặp.", new[] { nameof(DiaChiChiTiet) });
-            }
+            if (!ViDoDiemHen.HasValue || !KinhDoDiemHen.HasValue)
+                yield return new ValidationResult("Vui lòng chọn vị trí điểm hẹn trên bản đồ.", new[] { nameof(ViDoDiemHen) });
+            if (string.IsNullOrWhiteSpace(DiaChiChiTiet))
+                yield return new ValidationResult("Vui lòng nhập tên điểm hẹn công cộng để người kia nhận diện.", new[] { nameof(DiaChiChiTiet) });
             yield break;
         }
 

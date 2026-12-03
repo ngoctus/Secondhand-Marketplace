@@ -15,6 +15,8 @@ public interface IMeetupAssuranceService
         DateTime? thoiGianHenUtc = null,
         string? diaDiemHen = null,
         string? ghiChuAnToan = null,
+        double? viDoDiemHen = null,
+        double? kinhDoDiemHen = null,
         CancellationToken ct = default);
 
     Task<MeetupCardVm?> LayThongTinChoNguoiMuaAsync(int buyerId, int maDonHang, string returnUrl = "", CancellationToken ct = default);
@@ -26,6 +28,8 @@ public interface IMeetupAssuranceService
         string diaDiemHen,
         DateTime? thoiGianHenVn,
         string? ghiChuAnToan,
+        double? viDoDiemHen = null,
+        double? kinhDoDiemHen = null,
         CancellationToken ct = default);
 
     Task<(bool Ok, string? Message)> XacNhanDaNhanCocAsync(int sellerUserId, int maDonHang, CancellationToken ct = default);

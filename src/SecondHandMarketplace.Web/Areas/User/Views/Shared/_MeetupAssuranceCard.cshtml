@@ -1,5 +1,6 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupCardVm
 @using SecondHandMarketplace.Web.Services.Meetup
+@inject IConfiguration MapConfiguration
 @{
     var safeSpots = MeetupRules.LayDiemHenAnToanGoiY();
     var collapseScheduleId = $"meetupScheduleBox_{Model.MaDonHang}";
@@ -7,6 +8,7 @@
     var defaultInputTime = Model.ThoiGianHenUtc.HasValue
         ? HienThi.ChoInputGio(Model.ThoiGianHenUtc)
         : HienThi.ChoInputGio(DateTime.UtcNow.AddHours(3));
+    var mapStyleUrl = MapConfiguration["Maps:StyleUrl"] ?? "https://osrmroute.com/api/basemaps/light";
 }
 
 <div class="rm-meetup-card" id="meetupAssuranceSection">
@@ -18,8 +20,8 @@
             </div>
             <div class="text-muted small mt-1">
                 @HienThi.Chon(
-                    "Bảo vệ 2 chiều bằng Điểm hẹn công cộng · Tiền cọc giữ chỗ · Điểm danh GPS/Thời gian · Mã PIN 6 số.",
-                    "Two-way protection with Public Meetup Spot · Hold Deposit · Check-in Timestamp · 6-Digit PIN.")
+                    "Điểm hẹn trên bản đồ · Điểm danh thời gian · Mã PIN 6 số. Cọc trong bản demo chỉ mô phỏng, không giữ tiền thật.",
+                    "Mapped meetup point · Timestamp check-in · 6-digit PIN. Deposits are simulated in this demo; no real funds are held.")
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -126,6 +128,17 @@
                 <span class="text-muted">@HienThi.Chon("Điểm hẹn:", "Location:")</span>
                 <strong class="text-dark">@Model.DiaDiemHen</strong>
             </div>
+            @if (Model.ViDoDiemHen.HasValue && Model.KinhDoDiemHen.HasValue)
+            {
+                <div class="rm-meetup-map mt-2 mb-2" data-meetup-map data-map-style-url="@mapStyleUrl" data-map-readonly="true"
+                     data-initial-lat="@Model.ViDoDiemHen.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                     data-initial-lon="@Model.KinhDoDiemHen.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                     aria-label="OSRMRoute map"></div>
+            <a class="small text-success fw-semibold" target="_blank" rel="noopener noreferrer"
+                   href="https://www.openstreetmap.org/?mlat=@Model.ViDoDiemHen.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)&amp;mlon=@Model.KinhDoDiemHen.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)#map=16/@Model.ViDoDiemHen.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)/@Model.KinhDoDiemHen.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)">
+                    <i class="bi bi-box-arrow-up-right me-1"></i>@HienThi.Chon("Mở chỉ đường trên bản đồ", "Open location in map")
+                </a>
+            }
             <div class="small mb-1">
                 <span class="text-muted">@HienThi.Chon("Thời gian hẹn:", "Scheduled time:")</span>
                 <strong class="text-dark">
@@ -166,6 +179,21 @@
                                    value="@Model.DiaDiemHen" class="form-control form-control-sm rounded-3"
                                    required minlength="4" maxlength="500"
                                    placeholder="@HienThi.Chon("Nhập địa điểm công cộng có camera/bảo vệ...", "Enter public place with security/CCTV...")" />
+                        </div>
+
+                        <div class="rm-meetup-map-shell mb-3">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <span class="small text-muted">@HienThi.Chon("Tìm tối đa 5 địa điểm công cộng gần bạn:", "Find up to 5 public places near you:")</span>
+                                <button type="button" class="btn btn-sm btn-outline-success rounded-pill" data-map-locate><i class="bi bi-crosshair me-1"></i>@HienThi.Chon("Tìm điểm gần tôi", "Find places near me")</button>
+                            </div>
+                            <div class="rm-meetup-map" data-meetup-map data-map-style-url="@mapStyleUrl" data-map-nearby-url="/api/maps/nearby" data-map-lat-input="ViDoDiemHen" data-map-lon-input="KinhDoDiemHen" data-map-location-input="meetupSpotInput_@Model.MaDonHang"
+                                 data-initial-lat="@(Model.ViDoDiemHen?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                                 data-initial-lon="@(Model.KinhDoDiemHen?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" aria-label="OSRMRoute map"></div>
+                            <div class="rm-meetup-map-results mt-2" data-map-results hidden></div>
+                            <div class="small text-muted mt-2">@HienThi.Chon("Khi tìm, vị trí hiện tại được gửi tới máy chủ để tra cứu địa điểm qua OSRMRoute và không lưu vào đơn. Chỉ địa điểm bạn chọn mới được lưu.", "When searching, your current location is sent to the server to find places through OSRMRoute and is not saved to the order. Only your selected place is saved.")</div>
+                            <input type="hidden" name="ViDoDiemHen" value="@(Model.ViDoDiemHen?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" />
+                            <input type="hidden" name="KinhDoDiemHen" value="@(Model.KinhDoDiemHen?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" />
+                            <div class="small text-muted mt-2" data-map-coordinates>@HienThi.Chon("Chưa chọn tọa độ. Chọn ghim tại nơi công cộng.", "No coordinates selected. Place the pin at a public venue.")</div>
                         </div>
 
                         <div class="mb-2">
@@ -348,6 +376,12 @@
         </div>
     </div>
 </div>
+
+<style>.rm-meetup-map-shell { padding: 12px; border: 1px solid #e3e9e1; border-radius: 16px; background: #f9fbf8; } .rm-meetup-map { width: 100%; height: 300px; border-radius: 12px; overflow: hidden; z-index: 1; } .rm-meetup-map-results { display: grid; gap: 8px; } .rm-meetup-map-results[hidden] { display: none !important; } .rm-meetup-place-result { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid #e3e9e1; border-radius: 12px; background: #fff; text-align: left; } .rm-meetup-place-result:hover, .rm-meetup-place-result.is-selected { border-color: #62805d; background: #f1f6ef; }</style>
+<style>.rm-map-current-location-marker { display: block; width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; background: #4285f4; box-shadow: 0 1px 8px #2228; }</style>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" />
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script src="~/js/smart-meetup-map.js" asp-append-version="true"></script>
 
 <script>
     if (typeof window.rmCopyMeetupPin !== 'function') {
