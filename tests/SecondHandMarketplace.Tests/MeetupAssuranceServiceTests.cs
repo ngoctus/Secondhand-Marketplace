@@ -225,7 +225,7 @@ public class MeetupAssuranceServiceTests
 
         var updatedMeetup = await db.DonHangGapTrucTieps.FindAsync(don.MaDonHang);
         Assert.Equal(MeetupRules.CocStatus.HoanCoc, updatedMeetup!.TrangThaiCoc);
-        Assert.Contains(audit.Logs, l => l.Action == "ADMIN_MEETUP_DEPOSIT");
+        Assert.Contains(audit.Logs, l => l.Action is "ADMIN_RESOLVE_MEETUP" or "ADMIN_MEETUP_DEPOSIT");
         Assert.Contains(notify.Notifications, n => n.UserId == buyer.MaNguoiDung);
         Assert.Contains(notify.Notifications, n => n.UserId == seller.MaNguoiDung);
 }

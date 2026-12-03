@@ -298,9 +298,8 @@
                             @sp.TenSanPham
                         </a>
                     </div>
-                    <div class="text-muted small" style="font-size: 11px;">@HienThi.Chon($"Số lượng: {sp.SoLuong} × {sp.Gia:N0} ₫", $"Qty: {sp.SoLuong} × {sp.Gia:N0} ₫")</div>
+                    <div class="text-muted small" style="font-size: 11px;">@HienThi.Chon($"Số lượng: {sp.SoLuong}", $"Qty: {sp.SoLuong}")</div>
                 </div>
-                <div class="fw-bold text-success text-nowrap">@HienThi.Tien(sp.ThanhTien)</div>
             </div>
         }
 
@@ -343,7 +342,9 @@
                         <div class="text-muted small" style="font-size: 11px;">@HienThi.NgayGioGiay(ls.ThoiGian)</div>
                         @if (!string.IsNullOrEmpty(ls.LyDo))
                         {
-                            <div class="text-secondary small mt-1">@L["OrderDetail_TimelineNote"] @ls.LyDo</div>
+                            <div class="text-secondary mt-1" style="font-family: 'Be Vietnam Pro', sans-serif; font-size: 13px; line-height: 1.5;">
+                                <span class="fw-semibold text-dark">@L["OrderDetail_TimelineNote"]</span> @ls.LyDo
+                            </div>
                         }
                     </div>
                 }

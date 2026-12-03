@@ -478,8 +478,50 @@ public class Program
         });
         app.MapControllerRoute(name: "areas", pattern: "{area:exists}/{controller=Dashboard}/{action=Index}/{id?}").WithStaticAssets();
         app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}").WithStaticAssets();
+        await EnsureProductQuantitySchemaAsync(app);
         await EnsureGapTrucTiepSchemaAsync(app);
         await app.RunAsync();
+    }
+
+    private static async Task EnsureProductQuantitySchemaAsync(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = @"
+IF OBJECT_ID(N'dbo.SanPham', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.SanPham', N'SoLuong') IS NULL
+BEGIN
+    ALTER TABLE dbo.SanPham
+        ADD SoLuong int NOT NULL
+            CONSTRAINT DF_SanPham_SoLuong DEFAULT (1)
+            CONSTRAINT CK_SanPham_SoLuong CHECK (SoLuong >= 0);
+    EXEC(N'UPDATE dbo.SanPham SET SoLuong = 0 WHERE TrangThai IN (''RESERVED'', ''SOLD'') AND SoLuong = 1;');
+END;
+
+IF OBJECT_ID(N'dbo.GioHang', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.GioHang', N'SoLuong') IS NULL
+BEGIN
+    ALTER TABLE dbo.GioHang
+        ADD SoLuong int NOT NULL
+            CONSTRAINT DF_GioHang_SoLuong DEFAULT (1)
+            CONSTRAINT CK_GioHang_SoLuong CHECK (SoLuong >= 1);
+END;
+
+IF OBJECT_ID(N'dbo.ChiTietDonHang', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.ChiTietDonHang', N'SoLuong') IS NULL
+BEGIN
+    ALTER TABLE dbo.ChiTietDonHang
+        ADD SoLuong int NOT NULL
+            CONSTRAINT DF_ChiTietDonHang_SoLuong DEFAULT (1)
+            CONSTRAINT CK_ChiTietDonHang_SoLuong CHECK (SoLuong >= 1);
+END;";
+            await db.Database.ExecuteSqlRawAsync(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự đồng bộ cột SoLuong khi khởi động.");
+        }
     }
 
     private static async Task EnsureGapTrucTiepSchemaAsync(WebApplication app)

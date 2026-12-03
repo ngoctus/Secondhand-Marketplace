@@ -811,8 +811,12 @@ public sealed class MeetupAssuranceService(
 
         if (!string.IsNullOrWhiteSpace(status))
         {
-            if (status == "NO_SHOW")
+            if (status.Equals("NO_SHOW", StringComparison.OrdinalIgnoreCase))
                 query = query.Where(x => x.g.TrangThaiHen == MeetupRules.StatusBuyerNoShow || x.g.TrangThaiHen == MeetupRules.StatusSellerNoShow);
+            else if (status.Equals("incidents", StringComparison.OrdinalIgnoreCase))
+                query = query.Where(x => x.g.TrangThaiHen == MeetupRules.StatusBuyerNoShow
+                                      || x.g.TrangThaiHen == MeetupRules.StatusSellerNoShow
+                                      || x.g.TrangThaiHen == MeetupRules.HenStatus.QuaHan);
             else
                 query = query.Where(x => x.g.TrangThaiHen == status);
         }
@@ -895,6 +899,18 @@ public sealed class MeetupAssuranceService(
 
         if (audit is not null)
             await audit.LogAsync(adminId, "ADMIN_RESOLVE_MEETUP", "DonHangGapTrucTiep", maDonHang, "SUCCESS", gtt.GhiChuAdmin, $"TrangThaiCoc={trangThaiCoc};Escrow={gtt.TrangThaiEscrow}");
+
+        var donInfo = await db.DonHangs.AsNoTracking()
+            .Include(x => x.CuaHang)
+            .FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
+        if (donInfo is not null)
+        {
+            var msg = $"Admin đã phân xử cọc cho đơn #{donInfo.MaDon}: {MeetupRules.TenTrangThaiCoc(trangThaiCoc)}." +
+                      (string.IsNullOrWhiteSpace(gtt.GhiChuAdmin) ? "" : $" Ghi chú: {gtt.GhiChuAdmin}");
+            await NotifySafeAsync(donInfo.MaNguoiDung, maDonHang, "Kết quả phân xử cọc gặp mặt", msg, ct);
+            if (donInfo.CuaHang is not null)
+                await NotifySafeAsync(donInfo.CuaHang.MaNguoiDung, maDonHang, "Kết quả phân xử cọc gặp mặt", msg, ct);
+        }
 
         return (true, null);
     }
