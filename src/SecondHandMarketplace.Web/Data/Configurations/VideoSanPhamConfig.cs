@@ -8,7 +8,7 @@ public sealed class VideoSanPhamConfig : IEntityTypeConfiguration<VideoSanPham>
 {
     public void Configure(EntityTypeBuilder<VideoSanPham> e)
     {
-        e.ToTable("VideoSanPham");
+        e.ToTable("VideoSanPham", "dbo");
         e.HasKey(x => x.MaVideo);
         e.Property(x => x.DuongDan).IsUnicode(false).HasMaxLength(500);
         e.Property(x => x.TenFileGoc).HasMaxLength(255);

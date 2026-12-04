@@ -23,7 +23,26 @@ public sealed record ProductListItem(
     string? AnalysisStatus, string? Level,
     string? RiskLevel = null, string? Recommendation = null, string? ModelVersion = null, bool IsGreenLane = false);
 
-public sealed record ProductListPage(string Tab, IReadOnlyList<ProductListItem> Items, int Page, int TotalItems, int TotalPages);
+public sealed class ProductReviewFilter
+{
+    public string? Tab { get; set; }
+    public string? Q { get; set; }
+    public string? Lane { get; set; }
+    public string? Sort { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 10;
+}
+
+public sealed record ProductListPage(
+    string Tab,
+    IReadOnlyList<ProductListItem> Items,
+    int Page,
+    int TotalItems,
+    int TotalPages,
+    int PendingCount = 0,
+    int ActiveCount = 0,
+    int PageSize = 15,
+    ProductReviewFilter? Filter = null);
 
 public sealed record ReviewTurnRow(
     int MaLuotKiemDuyet, DateTime ThoiGianGui, string? QuyetDinh, string? LyDo, int? MaQuanTriVien, string? TenQuanTriVien,
@@ -103,9 +122,22 @@ public sealed record ViolationRow(
     DateTime ThoiGian, int? MaQuanTriVien, string? TenQuanTriVien, IReadOnlyList<KeywordMatch> Matches,
     int ViPhamHieuLuc = 0, bool LaViPhamHieuLuc = true, DateTime? MocTinhViPham = null);
 
+public sealed class ViolationFilter
+{
+    public int? SellerId { get; set; }
+    public string? Q { get; set; }
+    public string? Level { get; set; }
+    public string? Source { get; set; }
+    public string? Scope { get; set; }
+    public string? Sort { get; set; }
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 10;
+}
+
 public sealed record ViolationPage(
     int? SellerId, string? SellerName, IReadOnlyList<ViolationRow> Items, int Page, int TotalItems, int TotalPages, int Threshold,
-    int? SellerEffectiveViolations = null, int? SellerTotalViolations = null, DateTime? SellerViolationResetAt = null);
+    int? SellerEffectiveViolations = null, int? SellerTotalViolations = null, DateTime? SellerViolationResetAt = null,
+    int PageSize = 10, ViolationFilter? Filter = null);
 
 /// <summary>
 /// C1: kiểm duyệt sản phẩm và quản lý vi phạm (Admin). Chỉ gọi stored procedure có sẵn (sp_DuyetSanPham, sp_TuChoiSanPham,
@@ -116,6 +148,7 @@ public interface IProductReviewService
 {
     /// <summary>tab: "pending" (chờ duyệt, mặc định) hoặc "active" (đang bán, để gỡ sản phẩm vi phạm).</summary>
     Task<ProductListPage> GetListAsync(string? tab, int page, CancellationToken cancellationToken = default);
+    Task<ProductListPage> GetListAsync(ProductReviewFilter filter, CancellationToken cancellationToken = default);
 
     Task<ProductReviewDetail?> GetDetailAsync(int maSanPham, CancellationToken cancellationToken = default);
 
@@ -132,6 +165,9 @@ public interface IProductReviewService
     /// <summary>Từ chối: PENDING_REVIEW -> REJECTED, bắt buộc lý do (10-500 ký tự). Vi phạm LOW (nếu có) do trigger SQL ghi cùng quyết định.</summary>
     Task<ProductDecisionResult> RejectAsync(int adminId, int maSanPham, string? reason, CancellationToken cancellationToken = default);
 
+    /// <summary>Từ chối với tùy chọn có ghi nhận gậy vi phạm hay chỉ yêu cầu chỉnh sửa (recordViolation = false -> không đánh gậy).</summary>
+    Task<ProductDecisionResult> RejectAsync(int adminId, int maSanPham, string? reason, bool recordViolation, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Gỡ sản phẩm vi phạm: ACTIVE -> REMOVED qua sp_ChuyenTrangThaiSanPham (lý do bắt buộc). Không ghi vi phạm.
     /// D5 (xử lý báo cáo) gọi hàm này với adminId của Admin đang xử lý. Có nhật ký + thông báo người bán.
@@ -146,4 +182,5 @@ public interface IProductReviewService
 
     /// <summary>Lịch sử vi phạm (mới nhất trước); sellerId = null: tất cả người bán.</summary>
     Task<ViolationPage> GetViolationsAsync(int? sellerId, int page, CancellationToken cancellationToken = default);
+    Task<ViolationPage> GetViolationsAsync(ViolationFilter filter, CancellationToken cancellationToken = default);
 }

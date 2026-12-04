@@ -32,6 +32,8 @@ public sealed class ShopController(
             MoTa = shop.MoTa,
             Logo = shop.Logo,
             TrangThai = shop.TrangThai,
+            LyDoKhoa = shop.LyDoKhoa,
+            ThoiGianKhoa = shop.ThoiGianKhoa,
             MaTinhThanh = shop.MaTinhThanh,
             MaPhuongXa = shop.MaPhuongXa,
             DiaChiChiTiet = shop.DiaChiChiTiet,

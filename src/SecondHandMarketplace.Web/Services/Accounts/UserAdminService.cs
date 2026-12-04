@@ -2,10 +2,15 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using SecondHandMarketplace.Web.Data;
 using SecondHandMarketplace.Web.Services.AuditLogs;
+using SecondHandMarketplace.Web.Services.ShopBan;
 
 namespace SecondHandMarketplace.Web.Services.Accounts;
 
-public sealed class UserAdminService(AppDbContext db, IAuditLogService auditLog, IDistributedCache? distributedCache = null) : IUserAdminService
+public sealed class UserAdminService(
+    AppDbContext db,
+    IAuditLogService auditLog,
+    IDistributedCache? distributedCache = null,
+    IShopBanOrderService? shopBanOrderService = null) : IUserAdminService
 {
     public async Task<(bool Success, string? Error)> LockUserAsync(int? actorId, int userId, string? reason, CancellationToken cancellationToken = default)
     {
@@ -34,6 +39,11 @@ public sealed class UserAdminService(AppDbContext db, IAuditLogService auditLog,
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        if (shopBanOrderService is not null)
+        {
+            foreach (var s in shops)
+                await shopBanOrderService.HandleOrdersOnShopBannedAsync(s.MaCuaHang, actorId, reason, cancellationToken);
+        }
         await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, cancellationToken);
         await auditLog.LogAsync(actorId, "LOCK_USER", "NguoiDung", userId, "SUCCESS", reason);
         return (true, null);

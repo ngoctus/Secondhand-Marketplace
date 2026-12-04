@@ -8,7 +8,9 @@ using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Models.ViewModels.Cart;
 using SecondHandMarketplace.Web.Models.ViewModels.Orders;
 using SecondHandMarketplace.Web.Services.Carts;
+using SecondHandMarketplace.Web.Services.Meetup;
 using SecondHandMarketplace.Web.Services.Notifications;
+using SecondHandMarketplace.Web.Services.Payments;
 
 namespace SecondHandMarketplace.Web.Services.Orders;
 
@@ -18,14 +20,21 @@ public class OrderService : IOrderService
     private readonly ICartService _cartService;
     private readonly INotificationService? _notifications;
     private readonly IDistributedCache? _distributedCache;
+    private readonly IMeetupAssuranceService? _meetupService;
+    private readonly ISellerPayoutService? _payoutService;
+    private readonly IRefundExecutionService? _refundService;
 
     public OrderService(AppDbContext db, ICartService cartService, INotificationService? notifications = null,
-        IDistributedCache? distributedCache = null)
+        IDistributedCache? distributedCache = null, IMeetupAssuranceService? meetupService = null,
+        ISellerPayoutService? payoutService = null, IRefundExecutionService? refundService = null)
     {
         _db = db;
         _cartService = cartService;
         _notifications = notifications;
         _distributedCache = distributedCache;
+        _meetupService = meetupService;
+        _payoutService = payoutService;
+        _refundService = refundService;
     }
 
     public async Task<CheckoutViewModel> ChuanBiCheckoutTuGioAsync(int maNguoiDung)
@@ -355,6 +364,19 @@ public class OrderService : IOrderService
                 };
             }
 
+            if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+            {
+                var createdOrderIds = await _db.DonHangs.AsNoTracking()
+                    .Where(d => d.MaNguoiDung == maNguoiDung && danhSachMaDon.Contains(d.MaDon))
+                    .Select(d => d.MaDonHang)
+                    .ToListAsync();
+                var meetupSvc = _meetupService ?? new MeetupAssuranceService(_db, _notifications, null, _distributedCache);
+                foreach (var donId in createdOrderIds)
+                {
+                    await meetupSvc.EnsureForOrderAsync(donId, model.ThoiGianHenGap, model.GhiChuAnToanHen, diemHenDeXuatRaw: model.DiemHenDeXuatRaw);
+                }
+            }
+
             var result = new DatHangResultViewModel
             {
                 ThanhCong = true,
@@ -410,6 +432,12 @@ public class OrderService : IOrderService
 
                 var maDonHangMoi = (int)outParam.Value;
                 var don = await _db.DonHangs.FindAsync(maDonHangMoi);
+
+                if (don != null && string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+                {
+                    var meetupSvc = _meetupService ?? new MeetupAssuranceService(_db, _notifications, null, _distributedCache);
+                    await meetupSvc.EnsureForOrderAsync(don.MaDonHang, model.ThoiGianHenGap, model.GhiChuAnToanHen, diemHenDeXuatRaw: model.DiemHenDeXuatRaw);
+                }
 
                 var result = new DatHangResultViewModel
                 {
@@ -527,6 +555,12 @@ public class OrderService : IOrderService
 
                 await _db.SaveChangesAsync();
 
+                if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+                {
+                    var meetupSvc = _meetupService ?? new MeetupAssuranceService(_db, _notifications, null, _distributedCache);
+                    await meetupSvc.EnsureForOrderAsync(don.MaDonHang, model.ThoiGianHenGap, model.GhiChuAnToanHen, diemHenDeXuatRaw: model.DiemHenDeXuatRaw);
+                }
+
                 await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache);
 
                 return new DatHangResultViewModel
@@ -570,6 +604,7 @@ public class OrderService : IOrderService
             MaDon = d.MaDon,
             MaCuaHang = d.MaCuaHang,
             TenShop = d.CuaHang.TenShop,
+            TrangThaiShop = d.CuaHang.TrangThai,
             ThanhToanShop = TaoThongTinThanhToanShop(d.CuaHang),
             TienHang = d.TienHang,
             PhiVanChuyen = d.PhiVanChuyen,
@@ -578,6 +613,9 @@ public class OrderService : IOrderService
             TrangThaiThanhToan = d.TrangThaiThanhToan,
             PhuongThucThanhToan = d.PhuongThucThanhToan,
             HinhThucNhan = d.HinhThucNhan,
+            DonViVanChuyen = d.DonViVanChuyen,
+            MaVanDon = d.MaVanDon,
+            GhiChuVanChuyen = d.GhiChuVanChuyen,
             TenNguoiNhan = d.TenNguoiNhan,
             SoDienThoaiNhan = d.SoDienThoaiNhan,
             DiaChiNhan = d.DiaChiNhan,
@@ -620,6 +658,7 @@ public class OrderService : IOrderService
             MaDon = d.MaDon,
             MaCuaHang = d.MaCuaHang,
             TenShop = d.CuaHang.TenShop,
+            TrangThaiShop = d.CuaHang.TrangThai,
             ThanhToanShop = TaoThongTinThanhToanShop(d.CuaHang),
             TenNguoiNhan = d.TenNguoiNhan,
             SoDienThoaiNhan = d.SoDienThoaiNhan,
@@ -630,6 +669,9 @@ public class OrderService : IOrderService
             TongTien = d.TongTien,
             PhuongThucThanhToan = d.PhuongThucThanhToan,
             HinhThucNhan = d.HinhThucNhan,
+            DonViVanChuyen = d.DonViVanChuyen,
+            MaVanDon = d.MaVanDon,
+            GhiChuVanChuyen = d.GhiChuVanChuyen,
             TrangThaiThanhToan = d.TrangThaiThanhToan,
             TrangThai = d.TrangThai,
             NgayTao = d.NgayTao,
@@ -718,6 +760,44 @@ public class OrderService : IOrderService
                 await _db.SaveChangesAsync();
             }
 
+            var meetup = await _db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang);
+            if (meetup != null && !MeetupRules.LaTrangThaiKetThucHen(meetup.TrangThaiHen))
+            {
+                meetup.TrangThaiHen = MeetupRules.HenStatus.HuyHen;
+                if (meetup.TrangThaiCoc == MeetupRules.CocStatus.DaCoc)
+                    meetup.TrangThaiCoc = MeetupRules.CocStatus.HoanCoc;
+                else if (meetup.TrangThaiCoc == MeetupRules.CocStatus.ChoCoc)
+                    meetup.TrangThaiCoc = MeetupRules.CocStatus.KhongCoc;
+                meetup.NgayCapNhat = DateTime.UtcNow;
+                await _db.SaveChangesAsync();
+            }
+
+            if (_refundService is not null)
+            {
+                var updatedOrder = await _db.DonHangs.AsNoTracking().FirstOrDefaultAsync(d => d.MaDonHang == maDonHang);
+                var needsRefund = updatedOrder?.TrangThaiThanhToan is "PAID" or "REFUND_DUE"
+                    || await _db.GiaoDichNganHangs.AnyAsync(g => g.MaDonHang == maDonHang && g.TrangThai == "SUCCESS");
+                if (needsRefund && updatedOrder is not null)
+                {
+                    try
+                    {
+                        var bank = await _db.TaiKhoanNganHangNguoiDungs.AsNoTracking()
+                            .Where(b => b.MaNguoiDung == maNguoiDung)
+                            .OrderByDescending(b => b.MacDinh)
+                            .ThenByDescending(b => b.MaTaiKhoanNH)
+                            .FirstOrDefaultAsync();
+                        await _refundService.CreateRefundRequestAsync(new CreateRefundRequestDto(
+                            OrderId: maDonHang,
+                            RefundAmount: updatedOrder.TongTien,
+                            Reason: $"Người mua hủy đơn #{updatedOrder.MaDon}: {lyDo.Trim()}",
+                            BankName: bank?.MaNganHang ?? bank?.TenNganHang,
+                            BankAccountNumber: bank?.SoTaiKhoan,
+                            BankAccountHolder: bank?.TenChuTaiKhoan));
+                    }
+                    catch { /* Best effort */ }
+                }
+            }
+
             await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache);
             return (true, "Hủy đơn hàng thành công.");
         }
@@ -734,7 +814,15 @@ public class OrderService : IOrderService
             var donHang = await _db.DonHangs.FirstOrDefaultAsync(d => d.MaDonHang == maDonHang && d.MaNguoiDung == maNguoiDung);
             if (donHang == null) return (false, "Đơn hàng không tồn tại hoặc không thuộc quyền sở hữu của bạn.");
 
-            bool hopLe = donHang.TrangThai == "DELIVERED" || (donHang.HinhThucNhan == "GAP_TRUC_TIEP" && donHang.TrangThai == "SHIPPING");
+            var trangThaiShop = await _db.CuaHangs
+                .AsNoTracking()
+                .Where(c => c.MaCuaHang == donHang.MaCuaHang)
+                .Select(c => c.TrangThai)
+                .FirstOrDefaultAsync();
+            bool shopBiKhoa = trangThaiShop != null
+                && !string.Equals(trangThaiShop, "ACTIVE", StringComparison.OrdinalIgnoreCase);
+            bool hopLe = donHang.TrangThai == "DELIVERED"
+                || (donHang.TrangThai == "SHIPPING" && (donHang.HinhThucNhan == "GAP_TRUC_TIEP" || shopBiKhoa));
             if (!hopLe)
             {
                 return (false, "Chỉ có thể xác nhận khi đơn hàng đã được giao đến bạn (hoặc đang hẹn gặp trực tiếp).");
@@ -778,6 +866,26 @@ public class OrderService : IOrderService
                 await _db.SaveChangesAsync();
             }
 
+            var meetup = await _db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang);
+            if (meetup != null && !MeetupRules.LaTrangThaiKetThucHen(meetup.TrangThaiHen))
+            {
+                var nowMeetup = DateTime.UtcNow;
+                meetup.TrangThaiHen = MeetupRules.HenStatus.DaGapXacNhan;
+                meetup.ThoiGianXacNhanHaiChieu ??= nowMeetup;
+                if (meetup.TrangThaiCoc == MeetupRules.CocStatus.DaCoc)
+                    meetup.TrangThaiCoc = MeetupRules.CocStatus.HoanCoc;
+                else if (meetup.TrangThaiCoc == MeetupRules.CocStatus.ChoCoc)
+                    meetup.TrangThaiCoc = MeetupRules.CocStatus.KhongCoc;
+                meetup.NgayCapNhat = nowMeetup;
+                await _db.SaveChangesAsync();
+            }
+
+            if (_payoutService is not null)
+            {
+                try { await _payoutService.CreatePayoutIfEligibleAsync(maDonHang); }
+                catch { /* Best effort */ }
+            }
+
             return (true, "Đã xác nhận nhận hàng và hoàn tất đơn thành công.");
         }
         catch (Exception ex)
@@ -802,6 +910,7 @@ public class OrderService : IOrderService
             MaDon = d.MaDon,
             MaCuaHang = d.MaCuaHang,
             TenShop = d.CuaHang?.TenShop ?? "",
+            TrangThaiShop = d.CuaHang?.TrangThai ?? "ACTIVE",
             ThanhToanShop = d.CuaHang is null ? null : TaoThongTinThanhToanShop(d.CuaHang),
             TienHang = d.TienHang,
             PhiVanChuyen = d.PhiVanChuyen,
@@ -810,6 +919,9 @@ public class OrderService : IOrderService
             TrangThaiThanhToan = d.TrangThaiThanhToan,
             PhuongThucThanhToan = d.PhuongThucThanhToan,
             HinhThucNhan = d.HinhThucNhan,
+            DonViVanChuyen = d.DonViVanChuyen,
+            MaVanDon = d.MaVanDon,
+            GhiChuVanChuyen = d.GhiChuVanChuyen,
             NgayTao = d.NgayTao,
             ChiTiet = d.ChiTiet.Select(c => new ChiTietDonHangItemViewModel
             {
@@ -970,11 +1082,16 @@ public class OrderService : IOrderService
 
         if (don == null) return (false, "Đơn hàng không tồn tại hoặc không thuộc cửa hàng của bạn.");
         if (don.TrangThai == "CANCELLED") return (false, "Không thể xác nhận nhận tiền cho đơn hàng đã hủy.");
+        if (string.Equals(don.PhuongThucThanhToan, "COD", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "Đơn thanh toán khi nhận hàng (COD) sẽ tự động ghi nhận thanh toán khi người mua hoàn tất nhận hàng.");
+        }
         var trangThaiHopLe = new[] { "CONFIRMED", "SHIPPING", "DELIVERED", "COMPLETED" };
         if (!trangThaiHopLe.Contains(don.TrangThai))
         {
             return (false, "Chỉ có thể xác nhận nhận tiền cho đơn hàng đã được xác nhận hoặc đang thực hiện.");
         }
+        if (don.TrangThaiThanhToan == "REFUND_DUE") return (false, "Đơn hàng đang chờ hoàn tiền, không thể xác nhận nhận tiền.");
         if (don.TrangThaiThanhToan == "REFUNDED") return (false, "Đơn hàng đã được hoàn tiền.");
         if (don.TrangThaiThanhToan == "PAID") return (true, "Đơn hàng này đã được xác nhận thanh toán trước đó.");
 
@@ -1235,6 +1352,57 @@ public class OrderService : IOrderService
         return (true, $"Đã mô phỏng thanh toán thành công cho {daCapNhat} đơn hàng! Tất cả đơn đã chuyển sang trạng thái ĐÃ XÁC NHẬN & ĐÃ THANH TOÁN.");
     }
 
+    public async Task<decimal> TinhPhiVanChuyenDuKienAsync(int maNguoiDung, int? maSanPhamMuaNgay, int soLuongMuaNgay, int? maTinhNhan, string? hinhThucNhan, int? maPhuongXaNhan = null)
+    {
+        if (string.Equals(hinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+            return 0m;
+
+        int? maTinhShop = null;
+        int? maXaShop = null;
+
+        if (maSanPhamMuaNgay is int spId && spId > 0)
+        {
+            var sp = await _db.SanPhams.AsNoTracking()
+                .Include(s => s.CuaHang)
+                .FirstOrDefaultAsync(s => s.MaSanPham == spId && !s.DaXoa);
+            if (sp != null)
+            {
+                maTinhShop = sp.CuaHang?.MaTinhThanh;
+                maXaShop = sp.CuaHang?.MaPhuongXa;
+            }
+        }
+        else
+        {
+            var items = await _db.GioHangs.AsNoTracking()
+                .Include(g => g.SanPham)
+                    .ThenInclude(s => s.CuaHang)
+                .Where(g => g.MaNguoiDung == maNguoiDung && g.DaChon && g.SanPham.TrangThai == "ACTIVE" && !g.SanPham.DaXoa)
+                .ToListAsync();
+
+            var firstShop = items.Select(i => i.SanPham.CuaHang).FirstOrDefault(c => c != null && c.MaTinhThanh.HasValue);
+            maTinhShop = firstShop?.MaTinhThanh;
+            maXaShop = firstShop?.MaPhuongXa;
+        }
+
+        if (!maTinhNhan.HasValue || !maTinhShop.HasValue)
+            return 30_000m;
+
+        if (maTinhNhan.Value == maTinhShop.Value)
+        {
+            if (maPhuongXaNhan.HasValue && maXaShop.HasValue && maPhuongXaNhan.Value == maXaShop.Value)
+                return 15_000m; // Cùng phường/xã (nội khu rất gần)
+            return 25_000m; // Cùng tỉnh/thành phố
+        }
+
+        var khoangCachMaTinh = Math.Abs(maTinhNhan.Value - maTinhShop.Value);
+        if (khoangCachMaTinh <= 15)
+            return 40_000m; // Tỉnh lân cận / cùng miền
+        if (khoangCachMaTinh <= 40)
+            return 55_000m; // Khác miền / xa
+
+        return 75_000m; // Rất xa / xuyên Việt
+    }
+
     private static string LayThongBaoLoi(Exception ex) => SqlLoi.ThongBao(ex);
 
     private static (string ten, string sdt, string diaChi) LayThongTinNguoiNhanKhoiTao(NguoiDung? user)
@@ -1256,3 +1424,5 @@ public class OrderService : IOrderService
         return (hoTen, sdt, diaChi);
     }
 }
+
+

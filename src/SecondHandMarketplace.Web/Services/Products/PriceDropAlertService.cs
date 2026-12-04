@@ -57,7 +57,7 @@ public sealed class PriceDropAlertService(AppDbContext db) : IPriceDropAlertServ
                 MaNguoiDung = uid,
                 Loai = "PRODUCT",
                 TieuDe = $"Sản phẩm bạn yêu thích vừa giảm giá{pctText}!",
-                NoiDung = $"\"{tenSanPham}\" vừa giảm từ {HienThi.Tien(oldPrice)} xuống còn {HienThi.Tien(newPrice)}. Vào xem ngay kẻo lỡ!",
+                NoiDung = $"\"{tenSanPham}\" vừa giảm từ {HienThi.TienVnd(oldPrice)} xuống còn {HienThi.TienVnd(newPrice)}. Vào xem ngay kẻo lỡ!",
                 MaThamChieu = maSanPham,
                 DaDoc = false,
                 NgayTao = now

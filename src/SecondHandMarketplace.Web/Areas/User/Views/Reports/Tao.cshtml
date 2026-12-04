@@ -1,14 +1,25 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Reports.TaoBaoCaoViewModel
 @{
     ViewData["Title"] = L["Report_SubmitTitle"];
+    var loai = (Model.LoaiDoiTuong ?? "PRODUCT").Trim().ToUpperInvariant();
+    var targetTypeLabel = loai switch
+    {
+        "USER" => HienThi.Chon("Người dùng", "User"),
+        "SHOP" => HienThi.Chon("Cửa hàng", "Shop"),
+        _ => HienThi.Chon("Sản phẩm", "Product")
+    };
+    var rawReturnUrl = ViewBag.ReturnUrl as string;
+    var safeReturnUrl = !string.IsNullOrEmpty(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl)
+        ? rawReturnUrl
+        : Url.Action("Index");
 }
 
 <div class="container my-5" style="max-width: 600px;">
     <div class="card border-0 shadow-sm rounded-4 bg-white p-4 p-md-5">
         <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
-            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger" 
-                  style="width: 42px; height: 42px; font-size: 20px;">
-                <i class="bi bi-flag-fill"></i>
+            <span class="d-inline-flex align-items-center justify-content-center rounded-circle bg-danger-subtle text-danger fs-5"
+                  style="width: 42px; height: 42px;">
+                <i class="bi bi-flag-fill" aria-hidden="true"></i>
             </span>
             <div>
                 <h4 class="fw-bold text-dark mb-0">@L["Report_SubmitTitle"]</h4>
@@ -22,29 +33,51 @@
             @Html.AntiForgeryToken()
             <input type="hidden" asp-for="LoaiDoiTuong" />
             <input type="hidden" asp-for="MaDoiTuong" />
+            <input type="hidden" asp-for="TenDoiTuong" />
             <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
 
             <!-- Thông tin đối tượng bị báo cáo -->
             <div class="p-3 bg-light rounded-3 border mb-3">
                 <span class="text-muted small d-block">@L["Report_TargetLabel"]</span>
                 <div class="d-flex align-items-center gap-2 mt-1">
-                    <span class="badge bg-secondary rounded-pill small">@Model.LoaiDoiTuong</span>
+                    <span class="badge bg-secondary rounded-pill small">@targetTypeLabel</span>
                     <strong class="text-dark">@(string.IsNullOrEmpty(Model.TenDoiTuong) ? $"#{Model.MaDoiTuong}" : Model.TenDoiTuong)</strong>
                 </div>
             </div>
 
-            <!-- Lý do -->
+            <!-- Lý do phù hợp theo loại đối tượng -->
             <div class="mb-3">
                 <label asp-for="LyDo" class="form-label fw-semibold small text-dark">@L["Report_ReasonLabel"] <span class="text-danger">*</span></label>
                 <select asp-for="LyDo" class="form-select rounded-3">
                     <option value="">@L["Report_ReasonSelectDefault"]</option>
-                    <option value="Hàng giả / Hàng nhái">@L["Report_ReasonFake"]</option>
-                    <option value="Hàng cấm buôn bán">@L["Report_ReasonProhibited"]</option>
-                    <option value="Lừa đảo / Gian lận thông tin">@L["Report_ReasonFraud"]</option>
-                    <option value="Hình ảnh phản cảm / Vi phạm thuần phong mỹ tục">@L["Report_ReasonInappropriate"]</option>
-                    <option value="Người bán không trung thực về tình trạng">@L["Report_ReasonDishonest"]</option>
-                    <option value="Spam / Đăng tin lặp lại">@L["Report_ReasonSpam"]</option>
-                    <option value="Khác">@L["Report_ReasonOther"]</option>
+                    @if (loai == "USER")
+                    {
+                        <option value="Bùng hàng / Từ chối nhận hàng không chính đáng">@HienThi.Chon("Bùng hàng / Từ chối nhận hàng không chính đáng", "Refused delivery without valid reason")</option>
+                        <option value="Bùng lịch hẹn gặp mặt trực tiếp (No-Show)">@HienThi.Chon("Bùng lịch hẹn gặp mặt trực tiếp (No-Show)", "Meetup no-show")</option>
+                        <option value="Quấy rối / Ngôn từ thiếu văn hóa">@HienThi.Chon("Quấy rối / Ngôn từ thiếu văn hóa", "Harassment / abusive language")</option>
+                        <option value="Lừa đảo / Yêu cầu giao dịch ngoài sàn">@HienThi.Chon("Lừa đảo / Yêu cầu giao dịch ngoài sàn", "Fraud / off-platform transaction request")</option>
+                        <option value="Spam / Tài khoản giả mạo">@HienThi.Chon("Spam / Tài khoản giả mạo", "Spam / fake account")</option>
+                        <option value="Khác">@L["Report_ReasonOther"]</option>
+                    }
+                    else if (loai == "SHOP")
+                    {
+                        <option value="Cửa hàng lừa đảo / Yêu cầu chuyển cọc ngoài sàn">@HienThi.Chon("Cửa hàng lừa đảo / Yêu cầu chuyển cọc ngoài sàn", "Fraud / off-platform deposit request")</option>
+                        <option value="Giao hàng sai mô tả / hàng kém chất lượng">@HienThi.Chon("Giao hàng sai mô tả / hàng kém chất lượng", "Misleading item / poor quality")</option>
+                        <option value="Bán hàng giả / hàng cấm">@HienThi.Chon("Bán hàng giả / hàng cấm", "Counterfeit or prohibited items")</option>
+                        <option value="Quấy rối / Thái độ thiếu tôn trọng">@HienThi.Chon("Quấy rối / Thái độ thiếu tôn trọng", "Harassment / disrespectful conduct")</option>
+                        <option value="Spam / Đăng tin sai sự thật">@HienThi.Chon("Spam / Đăng tin sai sự thật", "Spam / misleading listings")</option>
+                        <option value="Khác">@L["Report_ReasonOther"]</option>
+                    }
+                    else
+                    {
+                        <option value="Hàng giả / Hàng nhái">@L["Report_ReasonFake"]</option>
+                        <option value="Hàng cấm buôn bán">@L["Report_ReasonProhibited"]</option>
+                        <option value="Lừa đảo / Gian lận thông tin">@L["Report_ReasonFraud"]</option>
+                        <option value="Hình ảnh phản cảm / Vi phạm thuần phong mỹ tục">@L["Report_ReasonInappropriate"]</option>
+                        <option value="Người bán không trung thực về tình trạng">@L["Report_ReasonDishonest"]</option>
+                        <option value="Spam / Đăng tin lặp lại">@L["Report_ReasonSpam"]</option>
+                        <option value="Khác">@L["Report_ReasonOther"]</option>
+                    }
                 </select>
                 <span asp-validation-for="LyDo" class="text-danger small"></span>
             </div>
@@ -58,11 +91,11 @@
 
             <!-- Nút gửi -->
             <div class="d-flex justify-content-between align-items-center">
-                <a href="@(string.IsNullOrEmpty(ViewBag.ReturnUrl) || !Url.IsLocalUrl(ViewBag.ReturnUrl) ? "/" : ViewBag.ReturnUrl)" class="btn btn-rm-secondary rounded-pill px-3 btn-sm">
+                <a href="@safeReturnUrl" class="btn btn-rm-secondary rounded-pill px-3 btn-sm">
                     &larr; @L["Report_CancelBtn"]
                 </a>
                 <button type="submit" class="btn btn-danger rounded-pill px-4 fw-semibold btn-sm">
-                    <i class="bi bi-send me-1"></i> @L["Report_SubmitBtn"]
+                    <i class="bi bi-send me-1" aria-hidden="true"></i> @L["Report_SubmitBtn"]
                 </button>
             </div>
         </form>

@@ -1,57 +1,406 @@
 @model AdminOrderListVm
+@using System.Globalization
 @{
     ViewData["Title"] = L["E_OrderAdminTitle"];
     var f = Model.Filter;
-}
-<div class="page-head"><div><h2>@L["E_OrderAdminTitle"]</h2><p class="muted">@L["E_OrderAdminSubtitle"]</p></div></div>
+    var rawReturnUrl = ViewBag.ReturnUrl as string ?? Context.Request.Query["returnUrl"].ToString();
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var statuses = new[] { "PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED" };
+    var pageSizes = new[] { 6, 10, 20 };
+    var pendingCount = Model.Summary.StatusCounts.GetValueOrDefault("PENDING");
+    var hasAnyFilter = !string.IsNullOrWhiteSpace(f.Status)
+        || !string.IsNullOrWhiteSpace(f.Q)
+        || f.ShopId.HasValue
+        || !string.IsNullOrWhiteSpace(f.DeliveryMethod)
+        || !string.IsNullOrWhiteSpace(f.PaymentMethod)
+        || !string.IsNullOrWhiteSpace(f.PaymentStatus)
+        || !string.IsNullOrWhiteSpace(f.Sort)
+        || f.From.HasValue
+        || f.To.HasValue;
 
-<form method="get" class="row g-2 mb-3">
-    <div class="col-md-3"><input name="q" value="@f.Q" class="form-control" placeholder="@L["E_OrderSearchPlaceholder"]" aria-label="@L["E_OrderSearchPlaceholder"]" /></div>
-    <div class="col-md-2">
-        <select name="status" class="form-select">
-            <option value="">@L["E_OrderAllStatuses"]</option>
-            @foreach (var s in new[] { "PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED" })
+    string BuildFilterUrl(
+        string? status = null,
+        bool keepStatus = true,
+        string? q = null,
+        bool keepQ = true,
+        int? shopId = null,
+        bool keepShop = true,
+        string? delivery = null,
+        bool keepDelivery = true,
+        string? paymentMethod = null,
+        bool keepPaymentMethod = true,
+        string? paymentStatus = null,
+        bool keepPayment = true,
+        string? sort = null,
+        bool keepSort = true,
+        DateTime? from = null,
+        bool keepFrom = true,
+        DateTime? to = null,
+        bool keepTo = true,
+        int? pageSize = null)
+    {
+        return Url.Action("Index", new
+        {
+            status = keepStatus ? (status ?? f.Status) : status,
+            q = keepQ ? (q ?? f.Q) : q,
+            shopId = keepShop ? (shopId ?? f.ShopId) : shopId,
+            deliveryMethod = keepDelivery ? (delivery ?? f.DeliveryMethod) : delivery,
+            paymentMethod = keepPaymentMethod ? (paymentMethod ?? f.PaymentMethod) : paymentMethod,
+            paymentStatus = keepPayment ? (paymentStatus ?? f.PaymentStatus) : paymentStatus,
+            sort = keepSort ? (sort ?? f.Sort) : sort,
+            from = keepFrom ? (from ?? f.From)?.ToString("yyyy-MM-dd") : from?.ToString("yyyy-MM-dd"),
+            to = keepTo ? (to ?? f.To)?.ToString("yyyy-MM-dd") : to?.ToString("yyyy-MM-dd"),
+            pageSize = pageSize ?? f.PageSize,
+            returnUrl = safeReturnUrl
+        }) ?? "#";
+    }
+
+    var vnToday = HienThi.SangGioVn(DateTime.UtcNow).Date;
+    var isTodayPreset = f.From?.Date == vnToday && f.To?.Date == vnToday;
+    var is7DaysPreset = f.From?.Date == vnToday.AddDays(-6) && f.To?.Date == vnToday;
+    var is30DaysPreset = f.From?.Date == vnToday.AddDays(-29) && f.To?.Date == vnToday;
+    var isAllDatesPreset = !f.From.HasValue && !f.To.HasValue;
+    var selectedShopName = f.ShopId.HasValue ? Model.Shops.FirstOrDefault(s => s.Id == f.ShopId.Value)?.Name : null;
+}
+
+<div data-rm-ajax-root data-rm-ajax-path="@Url.Action("Index")">
+<div class="page-head">
+    <div>
+        <h2>@L["E_OrderAdminTitle"]</h2>
+        <p class="muted">@L["E_OrderAdminSubtitle"]</p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2" data-rm-ajax-slot="header-actions">
+        @if (hasAnyFilter)
+        {
+            <a class="btn-rm-outline btn-sm text-decoration-none" asp-action="Index" asp-route-pageSize="@f.PageSize" asp-route-returnUrl="@safeReturnUrl">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                <span>@L["E_OrderClearFilter"]</span>
+            </a>
+        }
+        <a class="btn-rm-primary btn-sm text-decoration-none" asp-controller="Dashboard" asp-action="ExportCsv">
+            <i class="bi bi-download" aria-hidden="true"></i>
+            <span>@L["E_ExportCsv"]</span>
+        </a>
+    </div>
+</div>
+
+<!-- 4 ô tóm tắt nhanh theo bộ lọc hiện tại -->
+<section class="admin-stat-strip" data-rm-stagger data-rm-ajax-slot="stats" aria-label="@HienThi.Chon("Tóm tắt đơn hàng", "Order summary")">
+    <a class="admin-stat-tile" href="@BuildFilterUrl(status: null, keepStatus: false)">
+        <span class="admin-stat-icon"><i class="bi bi-receipt-cutoff" aria-hidden="true"></i></span>
+        <div>
+            <div class="admin-stat-label">@HienThi.Chon("Đơn khớp bộ lọc", "Matching orders")</div>
+            <div class="admin-stat-val" data-rm-count="@Model.Result.TotalItems" data-rm-duration="650">@Model.Result.TotalItems</div>
+        </div>
+    </a>
+    <div class="admin-stat-tile">
+        <span class="admin-stat-icon"><i class="bi bi-cash-coin" aria-hidden="true"></i></span>
+        <div>
+            <div class="admin-stat-label">@HienThi.Chon("Tổng giá trị lọc", "Filtered value")</div>
+            <div class="admin-stat-val" data-rm-count="preserve" data-rm-value="@Model.Summary.FilteredTotalAmount.ToString(CultureInfo.InvariantCulture)">@HienThi.Tien(Model.Summary.FilteredTotalAmount)</div>
+        </div>
+    </div>
+    <a class="admin-stat-tile" href="@BuildFilterUrl(status: "PENDING", keepStatus: false)">
+        <span class="admin-stat-icon is-warm"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span>
+        <div>
+            <div class="admin-stat-label">@HienThi.Chon("Chờ xác nhận", "Pending confirmation")</div>
+            <div class="admin-stat-val" data-rm-count="@pendingCount" data-rm-duration="650">@pendingCount</div>
+        </div>
+    </a>
+    <a class="admin-stat-tile" href="@BuildFilterUrl(delivery: "GAP_TRUC_TIEP", keepDelivery: false)">
+        <span class="admin-stat-icon is-success"><i class="bi bi-people-fill" aria-hidden="true"></i></span>
+        <div>
+            <div class="admin-stat-label">@HienThi.Chon("Gặp mặt trực tiếp", "In-person meetup")</div>
+            <div class="admin-stat-val" data-rm-count="@Model.Summary.MeetupOrders" data-rm-duration="650">@Model.Summary.MeetupOrders</div>
+        </div>
+    </a>
+</section>
+
+<!-- Dải tab trạng thái 1 chạm -->
+<nav class="admin-status-tabs" data-rm-ajax-slot="tabs" aria-label="@HienThi.Chon("Lọc nhanh theo trạng thái đơn", "Quick filter by order status")">
+    <a class="admin-status-tab @(string.IsNullOrEmpty(f.Status) ? "is-active" : "")"
+       href="@BuildFilterUrl(status: null, keepStatus: false)">
+        <span>@L["E_OrderAllStatuses"]</span>
+        <span class="admin-status-tab-count">@Model.Summary.TotalAllOrders</span>
+    </a>
+    @foreach (var s in statuses)
+    {
+        var count = Model.Summary.StatusCounts.GetValueOrDefault(s);
+        var isActive = string.Equals(f.Status, s, StringComparison.OrdinalIgnoreCase);
+        <a class="admin-status-tab @(isActive ? "is-active" : "")"
+           href="@BuildFilterUrl(status: s, keepStatus: false)">
+            <span>@HienThi.TrangThaiDon(s)</span>
+            <span class="admin-status-tab-count">@count</span>
+        </a>
+    }
+</nav>
+
+<!-- Bộ lọc đa tiêu chí thông minh -->
+<form method="get" class="admin-filter-card" id="adminOrderFilterForm" data-rm-ajax-form>
+    @if (!string.IsNullOrWhiteSpace(f.Status))
+    {
+        <input type="hidden" name="status" value="@f.Status" />
+    }
+    @if (f.ShopId.HasValue)
+    {
+        <input type="hidden" name="shopId" value="@f.ShopId" />
+    }
+    @if (!string.IsNullOrEmpty(safeReturnUrl))
+    {
+        <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+    }
+    <input type="hidden" name="pageSize" value="@f.PageSize" />
+    <div class="row g-2 align-items-center">
+        <div class="col-lg-4 col-md-6">
+            <input name="q" value="@f.Q" class="form-control"
+                   placeholder="@HienThi.Chon("Mã đơn, người mua, shop, sản phẩm...", "Code, buyer, shop, product...")"
+                   aria-label="@L["E_OrderSearchPlaceholder"]" />
+        </div>
+        <div class="col-lg-2 col-md-6">
+            <select name="deliveryMethod" class="form-select" aria-label="@HienThi.Chon("Hình thức nhận", "Delivery method")">
+                <option value="">@HienThi.Chon("Mọi hình thức nhận", "All delivery methods")</option>
+                <option value="GIAO_HANG" selected="@(f.DeliveryMethod == "GIAO_HANG")">@HienThi.Chon("Giao hàng tận nơi", "Home Delivery")</option>
+                <option value="GAP_TRUC_TIEP" selected="@(f.DeliveryMethod == "GAP_TRUC_TIEP")">@HienThi.Chon("Gặp mặt trực tiếp", "In-Person Meetup")</option>
+            </select>
+        </div>
+        <div class="col-lg-2 col-md-4">
+            <select name="paymentMethod" class="form-select" aria-label="@HienThi.Chon("Hình thức thanh toán", "Payment method")">
+                <option value="">@HienThi.Chon("Mọi hình thức TT", "All payment methods")</option>
+                @foreach (var pm in new[] { "COD", "BANK_TRANSFER", "ONLINE" })
+                {
+                    <option value="@pm" selected="@(f.PaymentMethod == pm)">@HienThi.PhuongThucThanhToan(pm)</option>
+                }
+            </select>
+        </div>
+        <div class="col-lg-2 col-md-4">
+            <select name="paymentStatus" class="form-select" aria-label="@L["E_OrderPayment"]">
+                <option value="">@HienThi.Chon("Mọi trạng thái TT", "All payment states")</option>
+                @foreach (var ps in new[] { "UNPAID", "PAID", "REFUND_DUE", "REFUNDED", "FAILED" })
+                {
+                    <option value="@ps" selected="@(f.PaymentStatus == ps)">@HienThi.TrangThaiThanhToan(ps)</option>
+                }
+            </select>
+        </div>
+        <div class="col-lg-2 col-md-4">
+            <select name="sort" class="form-select" aria-label="@HienThi.Chon("Sắp xếp", "Sort orders")">
+                <option value="" selected="@(string.IsNullOrEmpty(f.Sort) || f.Sort == "newest")">@HienThi.Chon("Mới nhất trước", "Newest first")</option>
+                <option value="oldest" selected="@(f.Sort == "oldest")">@HienThi.Chon("Cũ nhất trước", "Oldest first")</option>
+                <option value="total_desc" selected="@(f.Sort == "total_desc")">@HienThi.Chon("Giá trị cao nhất", "Highest value")</option>
+                <option value="total_asc" selected="@(f.Sort == "total_asc")">@HienThi.Chon("Giá trị thấp nhất", "Lowest value")</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="admin-filter-meta-row">
+        <div class="admin-quick-dates">
+            <span class="small fw-semibold text-muted me-1">@HienThi.Chon("Thời gian:", "Date range:")</span>
+            <button type="button" class="admin-quick-date-btn @(isAllDatesPreset ? "is-active" : "")" data-preset="all">@HienThi.Chon("Tất cả", "All")</button>
+            <button type="button" class="admin-quick-date-btn @(isTodayPreset ? "is-active" : "")" data-preset="today">@HienThi.Chon("Hôm nay", "Today")</button>
+            <button type="button" class="admin-quick-date-btn @(is7DaysPreset ? "is-active" : "")" data-preset="7d">@HienThi.Chon("7 ngày", "7 days")</button>
+            <button type="button" class="admin-quick-date-btn @(is30DaysPreset ? "is-active" : "")" data-preset="30d">@HienThi.Chon("30 ngày", "30 days")</button>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <input type="date" id="orderFilterFrom" name="from" value="@(f.From?.ToString("yyyy-MM-dd"))"
+                   class="form-control form-control-sm" style="width: auto;" title="@L["E_OrderFromDate"]" aria-label="@L["E_OrderFromDate"]" />
+            <span class="small text-muted">→</span>
+            <input type="date" id="orderFilterTo" name="to" value="@(f.To?.ToString("yyyy-MM-dd"))"
+                   class="form-control form-control-sm" style="width: auto;" title="@L["E_OrderToDate"]" aria-label="@L["E_OrderToDate"]" />
+            <button type="submit" class="btn-rm-primary btn-sm">
+                <i class="bi bi-funnel" aria-hidden="true"></i>
+                <span>@L["E_OrderFilter"]</span>
+            </button>
+        </div>
+    </div>
+
+    <div data-rm-ajax-slot="chips">
+    @if (hasAnyFilter)
+    {
+        <div class="admin-active-chips mt-3">
+            @if (!string.IsNullOrWhiteSpace(f.Status))
             {
-                <option value="@s" selected="@(f.Status == s)">@HienThi.TrangThaiDon(s)</option>
+                <a class="admin-filter-chip" href="@BuildFilterUrl(status: null, keepStatus: false)">
+                    <span>@HienThi.Chon("Trạng thái", "Status"): @HienThi.TrangThaiDon(f.Status)</span>
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </a>
             }
-        </select>
+            @if (!string.IsNullOrWhiteSpace(f.DeliveryMethod))
+            {
+                <a class="admin-filter-chip" href="@BuildFilterUrl(delivery: null, keepDelivery: false)">
+                    <span>@HienThi.TenHinhThucNhan(f.DeliveryMethod)</span>
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </a>
+            }
+            @if (!string.IsNullOrWhiteSpace(f.PaymentMethod))
+            {
+                <a class="admin-filter-chip" href="@BuildFilterUrl(paymentMethod: null, keepPaymentMethod: false)">
+                    <span>@HienThi.PhuongThucThanhToan(f.PaymentMethod)</span>
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </a>
+            }
+            @if (!string.IsNullOrWhiteSpace(f.PaymentStatus))
+            {
+                <a class="admin-filter-chip" href="@BuildFilterUrl(paymentStatus: null, keepPayment: false)">
+                    <span>@HienThi.Chon("Thanh toán", "Payment"): @HienThi.TrangThaiThanhToan(f.PaymentStatus)</span>
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </a>
+            }
+            @if (!string.IsNullOrWhiteSpace(selectedShopName))
+            {
+                <a class="admin-filter-chip" href="@BuildFilterUrl(shopId: null, keepShop: false)">
+                    <span>Shop: @selectedShopName</span>
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </a>
+            }
+            @if (!string.IsNullOrWhiteSpace(f.Q))
+            {
+                <a class="admin-filter-chip" href="@BuildFilterUrl(q: null, keepQ: false)">
+                    <span>"@f.Q"</span>
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </a>
+            }
+            @if (f.From.HasValue || f.To.HasValue)
+            {
+                <a class="admin-filter-chip" href="@BuildFilterUrl(from: null, keepFrom: false, to: null, keepTo: false)">
+                    <span>@(f.From?.ToString("dd/MM/yyyy") ?? "…") → @(f.To?.ToString("dd/MM/yyyy") ?? "…")</span>
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </a>
+            }
+        </div>
+    }
     </div>
-    <div class="col-md-3">
-        <select name="shopId" class="form-select">
-            <option value="">@L["E_OrderAllShops"]</option>
-            @foreach (var s in Model.Shops) { <option value="@s.Id" selected="@(f.ShopId == s.Id)">@s.Name</option> }
-        </select>
-    </div>
-    <div class="col-md-2"><input type="date" name="from" value="@(f.From?.ToString("yyyy-MM-dd"))" class="form-control" title="@L["E_OrderFromDate"]" aria-label="@L["E_OrderFromDate"]" /></div>
-    <div class="col-md-2"><input type="date" name="to" value="@(f.To?.ToString("yyyy-MM-dd"))" class="form-control" title="@L["E_OrderToDate"]" aria-label="@L["E_OrderToDate"]" /></div>
-    <div class="col-auto"><button class="btn btn-primary">@L["E_OrderFilter"]</button> <a class="btn btn-outline-secondary" asp-action="Index">@L["E_OrderClearFilter"]</a></div>
 </form>
 
-<div class="panel table-wrap">
-    <table class="table table-hover align-middle mb-0">
-        <thead><tr><th>@L["E_OrderCode"]</th><th>@L["E_OrderBuyer"]</th><th>@L["E_OrderShop"]</th><th>@L["E_OrderTotal"]</th><th>@L["E_OrderPayment"]</th><th>@L["E_OrderStatus"]</th><th>@L["E_OrderDate"]</th></tr></thead>
-        <tbody>
-        @foreach (var o in Model.Result.Items)
-        {
-            var detailUrl = Url.Action("Details", new { id = o.Id });
-            <tr class="admin-clickable-row" data-href="@detailUrl">
-                <td>
-                    <a href="@detailUrl" class="text-decoration-none text-dark admin-row-title">
-                        <b>@o.MaDon</b>
-                        <div class="small text-muted">@o.FirstItem@(o.ItemCount > 1 ? $" +{o.ItemCount - 1}" : "")</div>
-                    </a>
-                </td>
-                <td>@o.BuyerName</td>
-                <td>@o.ShopName</td>
-                <td><b>@HienThi.Tien(o.Total)</b></td>
-                <td class="small">@HienThi.TrangThaiThanhToan(o.PaymentStatus)</td>
-                <td><span class="@HienThi.LopTrangThai(o.Status)">@HienThi.TrangThaiDon(o.Status)</span></td>
-                <td class="small text-nowrap">@HienThi.NgayGio(o.CreatedAt)</td>
-            </tr>
-        }
-        @if (Model.Result.Items.Count == 0) { <tr><td colspan="7" class="text-center text-muted py-4">@L["E_OrderNoOrders"]</td></tr> }
-        </tbody>
-    </table>
+<!-- Bảng sổ cái đơn hàng -->
+<div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up" data-rm-ajax-slot="table">
+    <div class="admin-ledger-topbar">
+        <span class="muted small admin-tabular">@L["E_OrderTotalCount", Model.Result.TotalItems]</span>
+        <div class="admin-pagesize-bar" role="group" aria-label="@HienThi.Chon("Số dòng mỗi trang", "Rows per page")">
+            <span class="small text-muted">@HienThi.Chon("Hiển thị:", "Show:")</span>
+            @foreach (var size in pageSizes)
+            {
+                <a class="admin-pagesize-btn @(f.PageSize == size ? "is-active" : "")"
+                   href="@BuildFilterUrl(pageSize: size)">@size</a>
+            }
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 admin-table-stagger">
+            <thead>
+                <tr>
+                    <th>@L["E_OrderCode"]</th>
+                    <th>@L["E_OrderBuyer"] / @L["E_OrderShop"]</th>
+                    <th>@HienThi.Chon("Hình thức & Thanh toán", "Delivery & Payment")</th>
+                    <th class="text-end">@L["E_OrderTotal"]</th>
+                    <th>@L["E_OrderStatus"]</th>
+                    <th class="text-end">@L["E_OrderDate"]</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var o in Model.Result.Items)
+            {
+                var detailUrl = Url.Action("Details", new { id = o.Id, returnUrl = currentUrl });
+                var isMeetup = string.Equals(o.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase);
+                <tr class="admin-clickable-row" data-href="@detailUrl">
+                    <td>
+                        <a href="@detailUrl" class="admin-order-cell text-decoration-none">
+                            @if (!string.IsNullOrWhiteSpace(o.FirstImage))
+                            {
+                                <img src="@o.FirstImage" alt="@(o.FirstItem ?? o.MaDon)" class="admin-order-thumb" loading="lazy"
+                                     onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                                <span class="admin-order-thumb-fallback" style="display:none;" aria-hidden="true"><i class="bi bi-bag"></i></span>
+                            }
+                            else
+                            {
+                                <span class="admin-order-thumb-fallback" aria-hidden="true"><i class="bi bi-bag"></i></span>
+                            }
+                            <div class="min-w-0">
+                                <div class="admin-order-code admin-row-title">@o.MaDon</div>
+                                <div class="admin-order-item-sub">@(o.FirstItem ?? L["E_AdminProducts"].Value)@(o.ItemCount > 1 ? $" +{o.ItemCount - 1}" : "")</div>
+                            </div>
+                        </a>
+                    </td>
+                    <td>
+                        <div class="fw-semibold">@o.BuyerName</div>
+                        <div class="small text-muted"><i class="bi bi-shop me-1" aria-hidden="true"></i>@o.ShopName</div>
+                    </td>
+                    <td>
+                        <div class="mb-1">
+                            <span class="admin-delivery-pill @(isMeetup ? "is-meetup" : "")">
+                                <i class="bi @(isMeetup ? "bi-people-fill" : "bi-truck")" aria-hidden="true"></i>
+                                <span>@(isMeetup ? HienThi.Chon("Gặp trực tiếp", "Meetup") : HienThi.Chon("Giao hàng", "Delivery"))</span>
+                            </span>
+                        </div>
+                        <div class="small text-muted">@HienThi.PhuongThucThanhToan(o.PaymentMethod) · @HienThi.TrangThaiThanhToan(o.PaymentStatus)</div>
+                    </td>
+                    <td class="text-end admin-tabular"><strong>@HienThi.Tien(o.Total)</strong></td>
+                    <td><span class="@HienThi.LopTrangThai(o.Status)">@HienThi.TrangThaiDon(o.Status, o.HinhThucNhan)</span></td>
+                    <td class="text-end small text-nowrap admin-tabular">
+                        <span class="text-muted">@HienThi.NgayGio(o.CreatedAt)</span>
+                        <span class="admin-row-arrow ms-1" aria-hidden="true"><i class="bi bi-arrow-right-short"></i></span>
+                    </td>
+                </tr>
+            }
+            @if (Model.Result.Items.Count == 0)
+            {
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-5">
+                        <i class="bi bi-inbox fs-4 d-block mb-2" aria-hidden="true"></i>
+                        @L["E_OrderNoOrders"]
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
 </div>
-<div class="muted mt-2">@L["E_OrderTotalCount", Model.Result.TotalItems]</div>
-<partial name="_Pager" model="new PagerVm(Model.Result.Page, Model.Result.TotalPages)" />
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3" data-rm-ajax-slot="pager">
+    <div class="muted small admin-tabular">@L["E_OrderTotalCount", Model.Result.TotalItems]</div>
+    <partial name="_Pager" model="new PagerVm(Model.Result.Page, Model.Result.TotalPages)" />
+</div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const form = document.getElementById('adminOrderFilterForm');
+            const fromEl = document.getElementById('orderFilterFrom');
+            const toEl = document.getElementById('orderFilterTo');
+            if (!form || !fromEl || !toEl) return;
+
+            function formatVnDate(offsetDays) {
+                const now = new Date();
+                const vnMs = now.getTime() + (now.getTimezoneOffset() + 420) * 60000;
+                const d = new Date(vnMs);
+                d.setDate(d.getDate() + offsetDays);
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const day = String(d.getDate()).padStart(2, '0');
+                return y + '-' + m + '-' + day;
+            }
+
+            form.querySelectorAll('.admin-quick-date-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const p = btn.dataset.preset;
+                    if (p === 'all') {
+                        fromEl.value = '';
+                        toEl.value = '';
+                    } else if (p === 'today') {
+                        const t = formatVnDate(0);
+                        fromEl.value = t;
+                        toEl.value = t;
+                    } else if (p === '7d') {
+                        fromEl.value = formatVnDate(-6);
+                        toEl.value = formatVnDate(0);
+                    } else if (p === '30d') {
+                        fromEl.value = formatVnDate(-29);
+                        toEl.value = formatVnDate(0);
+                    }
+                    form.requestSubmit ? form.requestSubmit() : form.submit();
+                });
+            });
+        })();
+    </script>
+}

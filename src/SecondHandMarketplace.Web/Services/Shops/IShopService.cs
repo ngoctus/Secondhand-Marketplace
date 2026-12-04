@@ -27,4 +27,6 @@ public interface IShopService
 
     Task<(bool Success, string? Error)> LockShopAsync(int? actorId, int shopId, string? reason, CancellationToken cancellationToken = default);
     Task<(bool Success, string? Error)> UnlockShopAsync(int? actorId, int shopId, CancellationToken cancellationToken = default);
+    Task<(bool Success, string? Error)> UnlockShopAsync(int? actorId, int shopId, bool giamSoLanBiKhoa, CancellationToken cancellationToken = default) =>
+        UnlockShopAsync(actorId, shopId, cancellationToken);
 }

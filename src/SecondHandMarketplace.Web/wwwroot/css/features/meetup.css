@@ -1,0 +1,108 @@
+.rm-meetup-card {
+    border: 1px solid #d5e6dc;
+    border-radius: 16px;
+    background: #ffffff;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 4px 16px rgba(24, 62, 42, 0.06);
+}
+
+.rm-meetup-next-banner {
+    background: linear-gradient(135deg, #edf7f1 0%, #f7fbf8 100%);
+    border: 1px solid #b9dfc8;
+    border-left: 4px solid #1f5f3b;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+}
+
+.rm-meetup-next-banner.warn {
+    background: #fffbeb;
+    border-color: #fde68a;
+    border-left-color: #d97706;
+}
+
+.rm-meetup-next-banner.done {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    border-left-color: #16a34a;
+}
+
+.rm-meetup-next-banner.danger {
+    background: #fef2f2;
+    border-color: #fecaca;
+    border-left-color: #dc2626;
+}
+
+.rm-meetup-steps {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin: 12px 0 16px;
+}
+
+.rm-meetup-step {
+    background: #f4f6f5;
+    border-radius: 10px;
+    padding: 9px 6px;
+    text-align: center;
+    font-size: 11.5px;
+    color: #64748b;
+    border: 1px solid transparent;
+}
+
+.rm-meetup-step.done {
+    background: #eaf5ee;
+    color: #1f5f3b;
+    border-color: #bfe0cb;
+    font-weight: 600;
+}
+
+.rm-meetup-step.active {
+    background: #1f5f3b;
+    color: #fff;
+    font-weight: 600;
+}
+
+.rm-pin-box {
+    background: #fffbeb;
+    border: 1.5px dashed #d97706;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+
+.rm-pin-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 6px;
+    color: #92400e;
+}
+
+.rm-meetup-checkin-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.rm-checkin-pill {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    background: #f8fafc;
+    font-size: 13px;
+}
+
+.rm-checkin-pill.checked {
+    border-color: #86efac;
+    background: #f0fdf4;
+}
+
+@media (max-width: 768px) {
+    .rm-meetup-steps {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .rm-meetup-checkin-grid {
+        grid-template-columns: 1fr;
+    }
+}

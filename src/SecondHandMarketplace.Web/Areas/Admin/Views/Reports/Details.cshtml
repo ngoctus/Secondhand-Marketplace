@@ -1,0 +1,375 @@
+@model SecondHandMarketplace.Web.Models.ViewModels.Reports.AdminReportDetailViewModel
+@using System.Text.Json
+@{
+    var r = Model.Report;
+    ViewData["Title"] = HienThi.Chon($"Chi tiết báo cáo #{r.MaBaoCao}", $"Report #{r.MaBaoCao}");
+    ViewData["HasBackLink"] = true;
+    var isPending = r.TrangThai == "PENDING";
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var rawReturnUrl = ViewBag.ReturnUrl as string;
+    if (string.IsNullOrWhiteSpace(rawReturnUrl))
+    {
+        rawReturnUrl = Context.Request.Query["returnUrl"].ToString();
+    }
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+
+    string TypeLabel(string t) => t switch
+    {
+        "PRODUCT" => HienThi.Chon("Sản phẩm", "Product"),
+        "USER" => HienThi.Chon("Người dùng", "User"),
+        "SHOP" => HienThi.Chon("Cửa hàng", "Shop"),
+        _ => t
+    };
+
+    string StatusLabel(string s) => s switch
+    {
+        "PENDING" => HienThi.Chon("Chờ xử lý", "Pending"),
+        "RESOLVED" => HienThi.Chon("Đã giải quyết", "Resolved"),
+        "DISMISSED" => HienThi.Chon("Đã bỏ qua", "Dismissed"),
+        _ => s
+    };
+
+    var statusBadge = r.TrangThai switch
+    {
+        "PENDING" => "st st-pending",
+        "RESOLVED" => "st st-completed",
+        _ => "st st-dismissed"
+    };
+
+    var typePillClass = r.LoaiDoiTuong switch
+    {
+        "PRODUCT" => "rm-pill rm-pill-sage",
+        "SHOP" => "rm-pill rm-pill-warn",
+        _ => "rm-pill rm-pill-neutral"
+    };
+
+    var resolveActionHint = r.LoaiDoiTuong switch
+    {
+        "PRODUCT" => HienThi.Chon("Gỡ sản phẩm khỏi sàn, tính gậy vi phạm và gửi thông báo cho chủ shop.", "Removes the product, records violation strike, and notifies the shop owner."),
+        "SHOP" => HienThi.Chon("Khóa cửa hàng vi phạm và gửi thông báo tới chủ shop.", "Locks the offending shop and notifies the shop owner."),
+        "USER" => HienThi.Chon("Khóa tài khoản người dùng vi phạm và gửi thông báo.", "Locks the user account and sends a notification."),
+        _ => HienThi.Chon("Xử lý đối tượng vi phạm.", "Resolve violation.")
+    };
+
+    var confirmResolveJs = JsonSerializer.Serialize(HienThi.Chon("Xác nhận thực hiện xử lý báo cáo này?", "Confirm executing this moderation decision?"));
+}
+
+<div>
+    @if (safeReturnUrl is not null)
+    {
+        <a href="@safeReturnUrl" class="admin-back-link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@HienThi.NhanQuayLaiAdmin(safeReturnUrl)</span>
+        </a>
+    }
+    else
+    {
+        <a asp-action="Index" class="admin-back-link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@HienThi.Chon("Quay lại danh sách báo cáo", "Back to violation reports")</span>
+        </a>
+    }
+</div>
+
+<section class="admin-detail-header-card admin-reveal-section" data-rm-reveal="up">
+    <div class="admin-detail-header-top">
+        <div>
+            <h2 class="admin-detail-title admin-tabular">@HienThi.Chon($"Báo cáo vi phạm #{r.MaBaoCao}", $"Violation Report #{r.MaBaoCao}")</h2>
+            <div class="admin-detail-meta">
+                <span><i class="bi bi-bullseye" aria-hidden="true"></i> @r.TenDoiTuong</span>
+                <span><i class="bi bi-person" aria-hidden="true"></i> @r.TenNguoiBaoCao</span>
+                <span class="admin-tabular"><i class="bi bi-clock" aria-hidden="true"></i> @HienThi.NgayGio(r.NgayTao)</span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="@typePillClass">@TypeLabel(r.LoaiDoiTuong)</span>
+            <span class="@statusBadge">@StatusLabel(r.TrangThai)</span>
+        </div>
+    </div>
+</section>
+
+@if (Model.RelatedReportsCount > 0)
+{
+    <div class="admin-detail-alert admin-reveal-section justify-content-between align-items-center" data-rm-reveal="up">
+        <div class="d-flex align-items-start gap-2">
+            <i class="bi bi-exclamation-triangle-fill mt-1" aria-hidden="true"></i>
+            <div>
+                @HienThi.Chon(
+                    $"Đối tượng này còn có {Model.RelatedReportsCount} báo cáo khác trong hệ thống.",
+                    $"This target has {Model.RelatedReportsCount} other report(s) in the system.")
+            </div>
+        </div>
+        <a asp-action="Index" asp-route-q="@r.TenDoiTuong" class="btn-rm-outline btn-sm text-decoration-none flex-shrink-0">
+            <span>@HienThi.Chon("Xem các báo cáo liên quan", "View related reports")</span>
+            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        </a>
+    </div>
+}
+
+<div class="row g-4">
+    <!-- Cột trái: Nội dung phản ánh & Đối tượng bị báo cáo -->
+    <div class="col-lg-8">
+        <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+            <div class="admin-detail-card-head">
+                <h3>@HienThi.Chon("Nội dung phản ánh từ người dùng", "Submitted report details")</h3>
+            </div>
+
+            <div class="admin-detail-subcard mb-3" style="height:auto;">
+                <div class="admin-detail-kicker">@HienThi.Chon("Lý do báo cáo", "Report reason")</div>
+                <div class="fw-semibold">@r.LyDo</div>
+            </div>
+
+            <div class="admin-detail-subcard" style="height:auto;">
+                <div class="admin-detail-kicker">@HienThi.Chon("Mô tả chi tiết", "Detailed description")</div>
+                <div class="admin-report-desc">@(string.IsNullOrWhiteSpace(r.MoTa) ? HienThi.Chon("Người gửi không nhập mô tả bổ sung.", "No additional description provided.") : r.MoTa.Trim())</div>
+            </div>
+
+            @if (!isPending)
+            {
+                <div class="admin-detail-subcard mt-3" style="height:auto;">
+                    <div class="admin-detail-kicker">@HienThi.Chon("Kết quả xử lý của Admin", "Admin resolution")</div>
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1 small text-muted admin-tabular">
+                        <span class="fw-semibold text-dark">@(r.TenNguoiXuLy ?? HienThi.Chon("Quản trị viên", "Administrator"))</span>
+                        @if (r.NgayXuLy.HasValue)
+                        {
+                            <span>· @HienThi.NgayGio(r.NgayXuLy.Value)</span>
+                        }
+                    </div>
+                    <div class="small">@(string.IsNullOrWhiteSpace(r.GhiChuXuLy) ? "—" : r.GhiChuXuLy)</div>
+                </div>
+            }
+        </div>
+
+        <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+            <div class="admin-detail-card-head">
+                <h3>@HienThi.Chon("Đối tượng bị báo cáo", "Reported target")</h3>
+                <span class="admin-status-tab-count admin-tabular">ID #@r.MaDoiTuong</span>
+            </div>
+
+            @if (r.LoaiDoiTuong == "PRODUCT")
+            {
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div class="d-flex align-items-center gap-3 min-w-0">
+                        @if (!string.IsNullOrWhiteSpace(Model.ProductImage))
+                        {
+                            <img src="@Model.ProductImage" alt="@r.TenDoiTuong" class="admin-order-thumb" style="width:64px;height:64px;" loading="lazy"
+                                 onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                            <span class="admin-order-thumb-fallback" style="width:64px;height:64px;display:none;" aria-hidden="true"><i class="bi bi-bag"></i></span>
+                        }
+                        else
+                        {
+                            <span class="admin-order-thumb-fallback" style="width:64px;height:64px;" aria-hidden="true"><i class="bi bi-bag"></i></span>
+                        }
+                        <div class="min-w-0">
+                            <div class="fw-bold mb-1">@r.TenDoiTuong</div>
+                            <div class="small text-muted d-flex flex-wrap gap-2">
+                                @if (Model.ProductPrice.HasValue)
+                                {
+                                    <span class="fw-semibold text-dark admin-tabular">@HienThi.Tien(Model.ProductPrice.Value)</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(Model.ProductStatus))
+                                {
+                                    <span>· @HienThi.TrangThaiSanPham(Model.ProductStatus)</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(Model.ProductShopName))
+                                {
+                                    <span>· <i class="bi bi-shop" aria-hidden="true"></i> @Model.ProductShopName</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <a asp-controller="Products" asp-action="Details" asp-route-id="@r.MaDoiTuong" asp-route-returnUrl="@currentUrl" class="btn-rm-outline btn-sm text-decoration-none">
+                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                        <span>@HienThi.Chon("Kiểm duyệt sản phẩm", "Inspect product")</span>
+                    </a>
+                </div>
+            }
+            else if (r.LoaiDoiTuong == "SHOP")
+            {
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span class="fw-bold">@r.TenDoiTuong</span>
+                            @if (!string.IsNullOrWhiteSpace(Model.ShopStatus))
+                            {
+                                <span class="rm-pill @(Model.ShopStatus == "ACTIVE" ? "rm-pill-success" : "rm-pill-danger")">
+                                    @HienThi.TrangThaiTaiKhoan(Model.ShopStatus)
+                                </span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(Model.ShopOwnerName))
+                        {
+                            <div class="small text-muted">@HienThi.Chon("Chủ shop:", "Owner:") @Model.ShopOwnerName (@Model.ShopOwnerEmail)</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.ShopDescription))
+                        {
+                            <div class="small text-muted mt-2">@Model.ShopDescription</div>
+                        }
+                    </div>
+                    <a asp-controller="Sellers" asp-action="Details" asp-route-id="@r.MaDoiTuong" asp-route-returnUrl="@currentUrl" class="btn-rm-outline btn-sm text-decoration-none">
+                        <i class="bi bi-shop" aria-hidden="true"></i>
+                        <span>@HienThi.Chon("Xem cửa hàng", "View shop")</span>
+                    </a>
+                </div>
+            }
+            else if (r.LoaiDoiTuong == "USER")
+            {
+                <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span class="fw-bold">@r.TenDoiTuong</span>
+                            @if (!string.IsNullOrWhiteSpace(Model.TargetUserStatus))
+                            {
+                                <span class="rm-pill @(Model.TargetUserStatus == "ACTIVE" ? "rm-pill-success" : "rm-pill-danger")">
+                                    @HienThi.TrangThaiTaiKhoan(Model.TargetUserStatus)
+                                </span>
+                            }
+                        </div>
+                        <div class="small text-muted">
+                            @(Model.TargetUserEmail ?? "—")
+                            @if (!string.IsNullOrWhiteSpace(Model.TargetUserPhone))
+                            {
+                                <span> · @Model.TargetUserPhone</span>
+                            }
+                        </div>
+                    </div>
+                    <a asp-controller="Users" asp-action="Details" asp-route-id="@r.MaDoiTuong" asp-route-returnUrl="@currentUrl" class="btn-rm-outline btn-sm text-decoration-none">
+                        <i class="bi bi-people" aria-hidden="true"></i>
+                        <span>@HienThi.Chon("Xem người dùng", "View user")</span>
+                    </a>
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- Cột phải bám dính: Form xử lý & Người gửi -->
+    <div class="col-lg-4">
+        <div class="admin-detail-sticky">
+            <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                <div class="admin-detail-card-head">
+                    <h3>@HienThi.Chon("Xử lý báo cáo", "Moderation action")</h3>
+                    <i class="bi bi-shield-check text-muted" aria-hidden="true"></i>
+                </div>
+
+                @if (isPending)
+                {
+                    <form asp-action="XuLy" method="post" id="reportActionForm" onsubmit="return submitReportActionForm(this);">
+                        <input type="hidden" name="maBaoCao" value="@r.MaBaoCao" />
+                        <input type="hidden" name="returnTo" value="details" />
+
+                        <div class="d-flex flex-column gap-2 mb-3">
+                            <label class="admin-reject-option is-resolve">
+                                <input type="radio" name="hanhDong" value="RESOLVE" class="form-check-input mt-1" required onchange="syncReportActionUi('RESOLVE')" />
+                                <span>
+                                    <span class="fw-semibold d-block text-danger small"><i class="bi bi-shield-exclamation me-1" aria-hidden="true"></i>@HienThi.Chon("Xác nhận vi phạm", "Confirm violation")</span>
+                                    <span class="admin-muted d-block" style="font-size:12px;">@resolveActionHint</span>
+                                </span>
+                            </label>
+                            <label class="admin-reject-option is-safe">
+                                <input type="radio" name="hanhDong" value="DISMISS" class="form-check-input mt-1" required onchange="syncReportActionUi('DISMISS')" />
+                                <span>
+                                    <span class="fw-semibold d-block small"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>@HienThi.Chon("Bỏ qua báo cáo", "Dismiss report")</span>
+                                    <span class="admin-muted d-block" style="font-size:12px;">@HienThi.Chon("Không đủ căn cứ vi phạm; giữ nguyên đối tượng và phản hồi người gửi.", "No violation found; keep target unchanged and notify reporter.")</span>
+                                </span>
+                            </label>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="reportNoteInput">
+                                <span>@HienThi.Chon("Ghi chú lý do xử lý", "Resolution note")</span>
+                                <span id="reportNoteReqMark" class="text-danger" style="display:none;">*</span>
+                            </label>
+                            <textarea id="reportNoteInput" name="ghiChu" class="form-control" rows="3" maxlength="500"
+                                      placeholder="@HienThi.Chon("Ghi chú phản hồi cho người báo cáo hoặc lý do khóa/gỡ...", "Note for reporter or reason for enforcement...")"></textarea>
+                            <div id="reportNoteHint" class="small admin-muted mt-1" style="display:none;">
+                                @HienThi.Chon("Bắt buộc nhập lý do tối thiểu 5 ký tự khi xác nhận vi phạm.", "Please enter at least 5 characters when confirming a violation.")
+                            </div>
+                        </div>
+
+                        <button id="reportSubmitBtn" type="submit" class="btn-rm-primary w-100" disabled>
+                            <span id="reportSubmitText">@HienThi.Chon("Chọn hướng xử lý phía trên", "Select an action above")</span>
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <div class="note mb-0">
+                        @HienThi.Chon(
+                            "Báo cáo này đã hoàn tất xử lý và được lưu vào nhật ký hệ thống.",
+                            "This report has been finalized and recorded in the audit log.")
+                    </div>
+                }
+            </div>
+
+            <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                <div class="admin-detail-card-head">
+                    <h3>@HienThi.Chon("Thông tin người gửi", "Reporter info")</h3>
+                </div>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="text-muted">@HienThi.Chon("Họ tên", "Name")</span>
+                        <span class="fw-semibold text-end">@r.TenNguoiBaoCao</span>
+                    </div>
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="text-muted">Email</span>
+                        <span class="text-end text-break">@(r.EmailNguoiBaoCao ?? "—")</span>
+                    </div>
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="text-muted">@HienThi.Chon("Mã người dùng", "User ID")</span>
+                        <span class="admin-tabular fw-semibold">#@r.MaNguoiBaoCao</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function syncReportActionUi(mode) {
+            var btn = document.getElementById('reportSubmitBtn');
+            var txt = document.getElementById('reportSubmitText');
+            var note = document.getElementById('reportNoteInput');
+            var reqMark = document.getElementById('reportNoteReqMark');
+            var noteHint = document.getElementById('reportNoteHint');
+            var isResolve = mode === 'RESOLVE';
+            var hasChoice = mode === 'RESOLVE' || mode === 'DISMISS';
+
+            if (btn) {
+                btn.disabled = !hasChoice;
+                btn.classList.toggle('btn-rm-danger', isResolve);
+                btn.classList.toggle('btn-rm-primary', !isResolve);
+            }
+            if (note) {
+                note.required = isResolve;
+                if (isResolve) note.setAttribute('minlength', '5');
+                else note.removeAttribute('minlength');
+            }
+            if (reqMark) reqMark.style.display = isResolve ? 'inline' : 'none';
+            if (noteHint) noteHint.style.display = isResolve ? 'block' : 'none';
+            if (txt) {
+                if (!hasChoice) {
+                    txt.textContent = @Html.Raw(JsonSerializer.Serialize(HienThi.Chon("Chọn hướng xử lý phía trên", "Select an action above")));
+                } else {
+                    txt.textContent = isResolve
+                        ? @Html.Raw(JsonSerializer.Serialize(HienThi.Chon("Xác nhận xử lý vi phạm", "Enforce violation")))
+                        : @Html.Raw(JsonSerializer.Serialize(HienThi.Chon("Xác nhận bỏ qua báo cáo", "Dismiss report")));
+                }
+            }
+        }
+
+        function submitReportActionForm(form) {
+            var selected = form.querySelector('input[name="hanhDong"]:checked');
+            if (!selected) return false;
+            if (!confirm(@Html.Raw(confirmResolveJs))) return false;
+            var btn = document.getElementById('reportSubmitBtn');
+            if (btn) btn.disabled = true;
+            return true;
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            var selected = document.querySelector('#reportActionForm input[name="hanhDong"]:checked');
+            syncReportActionUi(selected ? selected.value : '');
+        });
+    </script>
+}

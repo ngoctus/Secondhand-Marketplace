@@ -33,7 +33,7 @@ namespace SecondHandMarketplace.Web;
 
 public class Program
 {
-    public static void Main(string[] args)
+    public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
         // Avoid a Windows Event Log provider failure taking down startup when the app
@@ -148,6 +148,11 @@ public class Program
         builder.Services.AddSignalR();
         builder.Services.AddDatabase(builder.Configuration);
         builder.Services.AddAppServices();
+        builder.Services.AddGapTrucTiepServices();
+        builder.Services.AddPaymentGatewayModule(builder.Configuration);
+        builder.Services.AddShopBanRefundModule();
+        builder.Services.AddCurrencyModule(builder.Configuration);
+        builder.Services.AddSellerEnhancementsModule();
         if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(builder.Configuration["Storage:S3:Bucket"]))
@@ -342,9 +347,16 @@ public class Program
                 options.ClientId = googleClientId!;
                 options.ClientSecret = googleClientSecret!;
                 options.SaveTokens = true;
+                options.ClaimActions.MapJsonKey("picture", "picture");
                 options.Events.OnRedirectToAuthorizationEndpoint = context =>
                 {
                     context.Response.Redirect(context.RedirectUri + "&prompt=select_account");
+                    return Task.CompletedTask;
+                };
+                options.Events.OnRemoteFailure = context =>
+                {
+                    context.HandleResponse();
+                    context.Response.Redirect("/Account/Login?oauthError=Google");
                     return Task.CompletedTask;
                 };
             });
@@ -363,10 +375,23 @@ public class Program
                 options.SignInScheme = "ExternalCookie";
                 options.AppId = fbAppId!;
                 options.AppSecret = fbAppSecret!;
+                options.Events.OnRemoteFailure = context =>
+                {
+                    context.HandleResponse();
+                    context.Response.Redirect("/Account/Login?oauthError=Facebook");
+                    return Task.CompletedTask;
+                };
             });
         }
 
         var app = builder.Build();
+
+        await app.Services.EnsureProductVideoSchemaAsync();
+        await app.Services.EnsureProductCommentSchemaAsync();
+
+        EnsureAccountAppealSchema(app);
+        EnsureGapTrucTiepSchema(app);
+        EnsureShippingTrackingAndPayoutSchema(app);
         var forwardedHeaders = new ForwardedHeadersOptions
         {
             ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
@@ -435,6 +460,7 @@ public class Program
                 context.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable"
         });
         app.UseRequestLocalization();
+        app.UseMiddleware<SecondHandMarketplace.Web.Services.Currency.CurrencyMiddleware>();
         app.UseRouting();
         if (redisConnection is not null)
             app.UseMiddleware<DistributedRateLimitMiddleware>();
@@ -459,7 +485,106 @@ public class Program
         });
         app.MapControllerRoute(name: "areas", pattern: "{area:exists}/{controller=Dashboard}/{action=Index}/{id?}").WithStaticAssets();
         app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}").WithStaticAssets();
+        await EnsureProductQuantitySchemaAsync(app);
+        await EnsureGapTrucTiepSchemaAsync(app);
         app.Run();
+    }
+
+    private static async Task EnsureProductQuantitySchemaAsync(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = @"
+IF OBJECT_ID(N'dbo.SanPham', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.SanPham', N'SoLuong') IS NULL
+BEGIN
+    ALTER TABLE dbo.SanPham
+        ADD SoLuong int NOT NULL
+            CONSTRAINT DF_SanPham_SoLuong DEFAULT (1)
+            CONSTRAINT CK_SanPham_SoLuong CHECK (SoLuong >= 0);
+    EXEC(N'UPDATE dbo.SanPham SET SoLuong = 0 WHERE TrangThai IN (''RESERVED'', ''SOLD'') AND SoLuong = 1;');
+END;
+
+IF OBJECT_ID(N'dbo.GioHang', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.GioHang', N'SoLuong') IS NULL
+BEGIN
+    ALTER TABLE dbo.GioHang
+        ADD SoLuong int NOT NULL
+            CONSTRAINT DF_GioHang_SoLuong DEFAULT (1)
+            CONSTRAINT CK_GioHang_SoLuong CHECK (SoLuong >= 1);
+END;
+
+IF OBJECT_ID(N'dbo.ChiTietDonHang', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.ChiTietDonHang', N'SoLuong') IS NULL
+BEGIN
+    ALTER TABLE dbo.ChiTietDonHang
+        ADD SoLuong int NOT NULL
+            CONSTRAINT DF_ChiTietDonHang_SoLuong DEFAULT (1)
+            CONSTRAINT CK_ChiTietDonHang_SoLuong CHECK (SoLuong >= 1);
+END;";
+            await db.Database.ExecuteSqlRawAsync(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự đồng bộ cột SoLuong khi khởi động.");
+        }
+    }
+
+    private static async Task EnsureGapTrucTiepSchemaAsync(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = @"
+IF OBJECT_ID(N'dbo.DonHangGapTrucTiep', N'U') IS NULL AND OBJECT_ID(N'dbo.DonHang', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.DonHangGapTrucTiep
+    (
+        MaDonHang               int           NOT NULL,
+        ThoiGianHenUtc          datetime2(3)  NULL,
+        DiaDiemHen              nvarchar(500) NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_DiaDiemHen DEFAULT N'',
+        GhiChuAnToan            nvarchar(500) NULL,
+        TienCocYeuCau           decimal(18,2) NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_TienCocYeuCau DEFAULT 0,
+        TrangThaiCoc            varchar(25)   NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_TrangThaiCoc DEFAULT 'KHONG_COC',
+        MaXacNhanNguoiMua       varchar(12)   NOT NULL,
+        MaXacNhanNguoiBan       varchar(12)   NOT NULL,
+        NguoiMuaDaDenLuc        datetime2(3)  NULL,
+        NguoiBanDaDenLuc        datetime2(3)  NULL,
+        ThoiGianXacNhanHaiChieu datetime2(3)  NULL,
+        TrangThaiHen            varchar(30)   NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_TrangThaiHen DEFAULT 'CHO_XAC_NHAN',
+        NguoiBaoNoShow          varchar(10)   NULL,
+        LyDoNoShow              nvarchar(500) NULL,
+        BaoCaoNoShowLuc         datetime2(3)  NULL,
+        GhiChuAdmin             nvarchar(500) NULL,
+        NgayTao                 datetime2(3)  NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_NgayTao DEFAULT SYSUTCDATETIME(),
+        NgayCapNhat             datetime2(3)  NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_NgayCapNhat DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT PK_DonHangGapTrucTiep PRIMARY KEY CLUSTERED (MaDonHang),
+        CONSTRAINT FK_DonHangGapTrucTiep_DonHang FOREIGN KEY (MaDonHang)
+            REFERENCES dbo.DonHang(MaDonHang) ON DELETE CASCADE,
+        CONSTRAINT CK_DonHangGapTrucTiep_TienCoc CHECK (TienCocYeuCau >= 0),
+        CONSTRAINT CK_DonHangGapTrucTiep_TrangThaiCoc CHECK (
+            TrangThaiCoc IN ('KHONG_COC', 'CHO_COC', 'DA_COC', 'HOAN_COC', 'TICH_THU_COC_MUA', 'TICH_THU_COC_BAN')
+        ),
+        CONSTRAINT CK_DonHangGapTrucTiep_TrangThaiHen CHECK (
+            TrangThaiHen IN ('CHO_XAC_NHAN', 'DA_CHOT_LICH', 'DANG_DEN_DIEM_HEN', 'DA_GAP_XAC_NHAN', 'NO_SHOW_MUA', 'NO_SHOW_BAN', 'QUA_HAN', 'HUY_HEN')
+        ),
+        CONSTRAINT CK_DonHangGapTrucTiep_NguoiBaoNoShow CHECK (
+            NguoiBaoNoShow IS NULL OR NguoiBaoNoShow IN ('BUYER', 'SELLER', 'ADMIN', 'SYSTEM')
+        )
+    );
+    CREATE INDEX IX_DonHangGapTrucTiep_TrangThaiHen_ThoiGian ON dbo.DonHangGapTrucTiep (TrangThaiHen, ThoiGianHenUtc);
+    CREATE INDEX IX_DonHangGapTrucTiep_TrangThaiCoc ON dbo.DonHangGapTrucTiep (TrangThaiCoc);
+END;";
+            await db.Database.ExecuteSqlRawAsync(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự đồng bộ bảng DonHangGapTrucTiep khi khởi động.");
+        }
     }
 
     private static Task WriteHealthResponseAsync(HttpContext context, HealthReport report) =>
@@ -477,22 +602,218 @@ public class Program
     {
         if (!int.TryParse(principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId)) return false;
         var db = httpContext.RequestServices.GetRequiredService<AppDbContext>();
-        var user = await db.NguoiDungs.AsNoTracking()
-            .Where(x => x.MaNguoiDung == userId)
-            .Select(x => new { x.TrangThai, x.MatKhauBam })
-            .FirstOrDefaultAsync(httpContext.RequestAborted);
-
-        if (user is null || user.TrangThai != "ACTIVE") return false;
-
-        var stamp = principal?.FindFirst("sec_stamp")?.Value;
-        if (!string.IsNullOrEmpty(stamp))
+        try
         {
-            var expectedStamp = DangNhapHelper.LaySecurityStamp(user.MatKhauBam);
-            if (!string.Equals(stamp, expectedStamp, StringComparison.Ordinal))
-                return false;
-        }
+            var user = await db.NguoiDungs.AsNoTracking()
+                .Where(x => x.MaNguoiDung == userId)
+                .Select(x => new { x.TrangThai, x.MatKhauBam })
+                .FirstOrDefaultAsync(httpContext.RequestAborted);
 
-        return true;
+            if (user is null || user.TrangThai != "ACTIVE") return false;
+
+            var stamp = principal?.FindFirst("sec_stamp")?.Value;
+            if (!string.IsNullOrEmpty(stamp))
+            {
+                var expectedStamp = DangNhapHelper.LaySecurityStamp(user.MatKhauBam);
+                if (!string.Equals(stamp, expectedStamp, StringComparison.Ordinal))
+                    return false;
+            }
+
+            return true;
+        }
+        catch (OperationCanceledException) when (httpContext.RequestAborted.IsCancellationRequested)
+        {
+            // A disconnected client is a normal request outcome, not an application failure.
+            return false;
+        }
+    }
+
+    private static void EnsureAccountAppealSchema(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = """
+                IF OBJECT_ID(N'dbo.NguoiDung', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.NguoiDung', N'MocTinhViPham') IS NULL
+                        EXEC(N'ALTER TABLE dbo.NguoiDung ADD MocTinhViPham datetime2(3) NULL;');
+
+                    IF COL_LENGTH(N'dbo.NguoiDung', N'SoLanBiKhoa') IS NULL
+                    BEGIN
+                        EXEC(N'ALTER TABLE dbo.NguoiDung ADD SoLanBiKhoa int NOT NULL CONSTRAINT DF_NguoiDung_SoLanBiKhoa DEFAULT (0);');
+                        EXEC(N'UPDATE dbo.NguoiDung SET SoLanBiKhoa = 1 WHERE TrangThai = ''LOCKED'' AND SoLanBiKhoa = 0;');
+                    END;
+                END;
+                """;
+            db.Database.ExecuteSqlRaw(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema Khiếu nại tài khoản khi khởi động.");
+        }
+    }
+
+    private static void EnsureGapTrucTiepSchema(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = """
+                IF OBJECT_ID(N'dbo.DonHangGapTrucTiep', N'U') IS NULL AND OBJECT_ID(N'dbo.DonHang', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.DonHangGapTrucTiep (
+                        MaDonHang               int            NOT NULL,
+                        ThoiGianHenUtc          datetime2(3)   NULL,
+                        DiaDiemHen              nvarchar(500)  NOT NULL,
+                        GhiChuAnToan            nvarchar(500)  NULL,
+                        TienCocYeuCau           decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangGTT_TienCoc DEFAULT (0),
+                        TrangThaiCoc            varchar(25)    NOT NULL CONSTRAINT DF_DonHangGTT_TrangThaiCoc DEFAULT ('KHONG_COC'),
+                        MaXacNhanNguoiMua       varchar(12)    NOT NULL,
+                        MaXacNhanNguoiBan       varchar(12)    NOT NULL,
+                        NguoiMuaDaDenLuc        datetime2(3)   NULL,
+                        NguoiBanDaDenLuc        datetime2(3)   NULL,
+                        ThoiGianXacNhanHaiChieu datetime2(3)   NULL,
+                        TrangThaiHen            varchar(30)    NOT NULL CONSTRAINT DF_DonHangGTT_TrangThaiHen DEFAULT ('CHO_XAC_NHAN'),
+                        NguoiBaoNoShow          varchar(10)    NULL,
+                        LyDoNoShow              nvarchar(500)  NULL,
+                        BaoCaoNoShowLuc         datetime2(3)   NULL,
+                        GhiChuAdmin             nvarchar(500)  NULL,
+                        NgayTao                 datetime2(3)   NOT NULL CONSTRAINT DF_DonHangGTT_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayCapNhat             datetime2(3)   NOT NULL CONSTRAINT DF_DonHangGTT_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_DonHangGapTrucTiep PRIMARY KEY CLUSTERED (MaDonHang),
+                        CONSTRAINT FK_DonHangGapTrucTiep_DonHang FOREIGN KEY (MaDonHang) REFERENCES dbo.DonHang (MaDonHang)
+                    );
+                    CREATE NONCLUSTERED INDEX IX_DonHangGTT_TrangThaiHen_ThoiGian ON dbo.DonHangGapTrucTiep (TrangThaiHen, ThoiGianHenUtc);
+                END;
+
+                IF OBJECT_ID(N'dbo.DonHangGapTrucTiep', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'PhanLoaiKhoangCach') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD PhanLoaiKhoangCach varchar(25) NOT NULL CONSTRAINT DF_DonHangGTT_KhoangCach DEFAULT (''DIRECT_MEETUP'');');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KhuVucNguoiMua') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD KhuVucNguoiMua nvarchar(200) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KhungGioRanhMua') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD KhungGioRanhMua nvarchar(100) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'BanKinhMuaKm') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD BanKinhMuaKm int NOT NULL CONSTRAINT DF_DonHangGTT_BanKinhMua DEFAULT (5);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'PhuongTienMua') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD PhuongTienMua varchar(20) NOT NULL CONSTRAINT DF_DonHangGTT_PtMua DEFAULT (''XE_MAY'');');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KhuVucNguoiBan') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD KhuVucNguoiBan nvarchar(200) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KhungGioRanhBan') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD KhungGioRanhBan nvarchar(100) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'BanKinhBanKm') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD BanKinhBanKm int NOT NULL CONSTRAINT DF_DonHangGTT_BanKinhBan DEFAULT (5);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'PhuongTienBan') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD PhuongTienBan varchar(20) NOT NULL CONSTRAINT DF_DonHangGTT_PtBan DEFAULT (''XE_MAY'');');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'NguoiMuaDongYLich') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD NguoiMuaDongYLich bit NOT NULL CONSTRAINT DF_DonHangGTT_MuaDongY DEFAULT (0);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'NguoiBanDongYLich') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD NguoiBanDongYLich bit NOT NULL CONSTRAINT DF_DonHangGTT_BanDongY DEFAULT (0);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'BatDauKiemTraLuc') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD BatDauKiemTraLuc datetime2(3) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'ThoiLuongKiemTraPhut') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD ThoiLuongKiemTraPhut int NOT NULL CONSTRAINT DF_DonHangGTT_PhutKiemTra DEFAULT (15);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'BienBanKiemTra') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD BienBanKiemTra nvarchar(1000) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'AnhBanGiao') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD AnhBanGiao varchar(500) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'NguoiMuaXacNhanNhanLuc') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD NguoiMuaXacNhanNhanLuc datetime2(3) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'AnhNguoiMuaNhan') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD AnhNguoiMuaNhan varchar(500) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'NguoiBanXacNhanGiaoLuc') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD NguoiBanXacNhanGiaoLuc datetime2(3) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'AnhNguoiBanGiao') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD AnhNguoiBanGiao varchar(500) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'DaNhacHen10Phut') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD DaNhacHen10Phut bit NOT NULL CONSTRAINT DF_DonHangGTT_Nhac10p DEFAULT (0);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'TrangThaiEscrow') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD TrangThaiEscrow varchar(30) NOT NULL CONSTRAINT DF_DonHangGTT_Escrow DEFAULT (''CHUA_THANH_TOAN'');');
+                END;
+
+                IF OBJECT_ID(N'dbo.DonHangGapTrucTiepDeXuat', N'U') IS NULL AND OBJECT_ID(N'dbo.DonHangGapTrucTiep', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.DonHangGapTrucTiepDeXuat (
+                        Id                       int           IDENTITY(1,1) NOT NULL,
+                        MaDonHang                int           NOT NULL,
+                        TenDiaDiem               nvarchar(300) NOT NULL,
+                        LoaiDiaDiem              nvarchar(100) NOT NULL,
+                        KhungGioDeXuat           nvarchar(100) NOT NULL,
+                        ThoiGianDiChuyenMuaPhut  int           NOT NULL,
+                        ThoiGianDiChuyenBanPhut  int           NOT NULL,
+                        DiemXepHang              decimal(5,2)  NOT NULL,
+                        LaPhuongAnChon           bit           NOT NULL CONSTRAINT DF_DonHangGTTDX_Chon DEFAULT (0),
+                        GhiChu                   nvarchar(300) NULL,
+                        NgayTao                  datetime2(3)  NOT NULL CONSTRAINT DF_DonHangGTTDX_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_DonHangGapTrucTiepDeXuat PRIMARY KEY CLUSTERED (Id),
+                        CONSTRAINT FK_DonHangGTTDX_DonHangGTT FOREIGN KEY (MaDonHang) REFERENCES dbo.DonHangGapTrucTiep (MaDonHang) ON DELETE CASCADE
+                    );
+                END;
+                """;
+            db.Database.ExecuteSqlRaw(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema DonHangGapTrucTiep khi khởi động.");
+        }
+    }
+
+    private static void EnsureShippingTrackingAndPayoutSchema(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = """
+                IF OBJECT_ID(N'dbo.DonHang', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.DonHang', N'DonViVanChuyen') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHang ADD DonViVanChuyen nvarchar(100) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHang', N'MaVanDon') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHang ADD MaVanDon varchar(100) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHang', N'GhiChuVanChuyen') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHang ADD GhiChuVanChuyen nvarchar(500) NULL;');
+                END;
+
+                IF OBJECT_ID(N'dbo.YeuCauGiaiNgan', N'U') IS NULL AND OBJECT_ID(N'dbo.CuaHang', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.YeuCauGiaiNgan (
+                        MaYeuCau         int IDENTITY(1,1) NOT NULL,
+                        MaCuaHang        int            NOT NULL,
+                        MaNguoiBan       int            NOT NULL,
+                        SoTien           decimal(18,2)  NOT NULL,
+                        TenNganHang      nvarchar(100)  NOT NULL,
+                        SoTaiKhoan       varchar(50)    NOT NULL,
+                        ChuTaiKhoan      nvarchar(150)  NOT NULL,
+                        TrangThai        varchar(20)    NOT NULL CONSTRAINT DF_YeuCauGiaiNgan_TrangThai DEFAULT ('PENDING'),
+                        GhiChuNguoiBan   nvarchar(500)  NULL,
+                        GhiChuAdmin      nvarchar(500)  NULL,
+                        MaGiaoDichNganHang varchar(100) NULL,
+                        NguoiXuLyId      int            NULL,
+                        NgayTao          datetime2(3)   NOT NULL CONSTRAINT DF_YeuCauGiaiNgan_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayXuLy         datetime2(3)   NULL,
+                        CONSTRAINT PK_YeuCauGiaiNgan PRIMARY KEY CLUSTERED (MaYeuCau),
+                        CONSTRAINT FK_YeuCauGiaiNgan_CuaHang FOREIGN KEY (MaCuaHang) REFERENCES dbo.CuaHang (MaCuaHang)
+                    );
+                    CREATE NONCLUSTERED INDEX IX_YeuCauGiaiNgan_Shop_TrangThai ON dbo.YeuCauGiaiNgan (MaCuaHang, TrangThai);
+                END;
+                """;
+            db.Database.ExecuteSqlRaw(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema vận chuyển & giải ngân khi khởi động.");
+        }
     }
 
 }

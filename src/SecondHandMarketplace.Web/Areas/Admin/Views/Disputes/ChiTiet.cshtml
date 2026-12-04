@@ -1,166 +1,358 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Disputes.TranhChapDetailViewModel
 @{
-    ViewData["Title"] = $"Chi tiết tranh chấp #{Model.MaTranhChap}";
+    ViewData["Title"] = HienThi.Chon($"Chi tiết tranh chấp #{Model.MaTranhChap}", $"Dispute #{Model.MaTranhChap}");
     var buyerEvidenceUrl = Model.BangChungAnh?.StartsWith("/uploads/disputes/", StringComparison.OrdinalIgnoreCase) == true
         ? $"/private-evidence/disputes/{Model.MaTranhChap}/buyer" : Model.BangChungAnh;
     var sellerEvidenceUrl = Model.AnhPhanHoi?.StartsWith("/uploads/disputes/", StringComparison.OrdinalIgnoreCase) == true
         ? $"/private-evidence/disputes/{Model.MaTranhChap}/seller" : Model.AnhPhanHoi;
+    var refundTicket = ViewBag.RefundTicket as SecondHandMarketplace.Web.Models.Entities.YeuCauHoanTien;
+    var manualVietQrUrl = ViewBag.ManualVietQrUrl as string;
+    ViewData["HasBackLink"] = true;
+    var rawReturnUrl = ViewBag.ReturnUrl as string;
+    if (string.IsNullOrWhiteSpace(rawReturnUrl))
+    {
+        rawReturnUrl = Context.Request.Query["returnUrl"].ToString();
+    }
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+
+    var disputePill = (Model.TrangThai, Model.TrangThaiThanhToan) switch
+    {
+        ("RESOLVED", "REFUND_DUE") => ("rm-pill rm-pill-warn", HienThi.Chon("Chờ hoàn tiền", "Refund due")),
+        ("RESOLVED", _) => ("rm-pill rm-pill-success", HienThi.TrangThaiTranhChap(Model.TrangThai)),
+        ("PROCESSING", _) => ("rm-pill rm-pill-sage", HienThi.TrangThaiTranhChap(Model.TrangThai)),
+        ("OPEN", _) => ("rm-pill rm-pill-warn", HienThi.TrangThaiTranhChap(Model.TrangThai)),
+        _ => ("rm-pill rm-pill-neutral", HienThi.TrangThaiTranhChap(Model.TrangThai))
+    };
+
+    var paymentPill = Model.TrangThaiThanhToan switch
+    {
+        "PAID" => "rm-pill rm-pill-success",
+        "REFUND_DUE" => "rm-pill rm-pill-warn",
+        "REFUNDED" => "rm-pill rm-pill-sage",
+        _ => "rm-pill rm-pill-neutral"
+    };
 }
 
-<div class="container-fluid py-4">
-    <div class="d-flex align-items-center justify-content-between mb-4">
-        <div>
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb mb-1">
-                    <li class="breadcrumb-item"><a asp-area="Admin" asp-controller="Disputes" asp-action="Index">Quản lý tranh chấp</a></li>
-                    <li class="breadcrumb-item active" aria-current="page">Tranh chấp #@Model.MaTranhChap</li>
-                </ol>
-            </nav>
-            <h4 class="fw-bold mb-0">Chi tiết tranh chấp #@Model.MaTranhChap</h4>
-        </div>
-        <a asp-area="Admin" asp-controller="Disputes" asp-action="Index" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-            <i class="bi bi-arrow-left me-1"></i> Quay lại danh sách
+<div>
+    @if (safeReturnUrl is not null)
+    {
+        <a href="@safeReturnUrl" class="admin-back-link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@HienThi.NhanQuayLaiAdmin(safeReturnUrl)</span>
         </a>
+    }
+    else
+    {
+        <a asp-area="Admin" asp-controller="Disputes" asp-action="Index" class="admin-back-link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@HienThi.Chon("Quay lại danh sách tranh chấp", "Back to disputes")</span>
+        </a>
+    }
+</div>
+
+<section class="admin-detail-header-card admin-reveal-section" data-rm-reveal="up">
+    <div class="admin-detail-header-top">
+        <div>
+            <h2 class="admin-detail-title admin-tabular">@HienThi.Chon($"Chi tiết tranh chấp #{Model.MaTranhChap}", $"Dispute #{Model.MaTranhChap}")</h2>
+            <div class="admin-detail-meta">
+                <span>
+                    <i class="bi bi-receipt" aria-hidden="true"></i>
+                    <a asp-area="Admin" asp-controller="Orders" asp-action="Details" asp-route-id="@Model.MaDonHang" asp-route-returnUrl="@currentUrl" class="admin-text-link admin-tabular">
+                        #@Model.MaDon
+                    </a>
+                </span>
+                <span><i class="bi bi-person" aria-hidden="true"></i> @Model.TenNguoiMua</span>
+                <span><i class="bi bi-shop" aria-hidden="true"></i> @Model.TenShop</span>
+                <span class="admin-tabular"><i class="bi bi-clock" aria-hidden="true"></i> @HienThi.NgayGio(Model.NgayTao)</span>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="@disputePill.Item1">@disputePill.Item2</span>
+            <span class="@paymentPill">@HienThi.TrangThaiThanhToan(Model.TrangThaiThanhToan)</span>
+        </div>
     </div>
+</section>
 
-    <div class="row g-4">
-        <div class="col-lg-8">
-            <div class="card border-0 shadow-sm rounded-4 mb-4">
-                <div class="card-body p-4">
-                    <h5 class="fw-bold mb-3 border-bottom pb-2">Nội dung khiếu nại của người mua</h5>
-                    <div class="mb-3">
-                        <label class="form-label text-muted small mb-1">Lý do khiếu nại</label>
-                        <div class="p-3 bg-light rounded-3 fw-medium text-danger">@Model.LyDo</div>
-                    </div>
-                    @if (UrlAnToan.HopLe(Model.BangChungAnh))
-                    {
-                        <div class="mb-3">
-                            <label class="form-label text-muted small mb-1">Bằng chứng hình ảnh</label>
-                            <div>
-                                <a href="@buyerEvidenceUrl" target="_blank" rel="noopener noreferrer">
-                                    <img src="@buyerEvidenceUrl" class="img-thumbnail rounded-3" style="max-height: 250px;" alt="Bằng chứng tranh chấp" />
-                                </a>
-                            </div>
-                        </div>
-                    }
-                    <div class="text-muted small">Thời gian tạo: @HienThi.NgayGio(Model.NgayTao)</div>
-                </div>
+<div class="row g-4">
+    <!-- Cột trái: Khiếu nại người mua, phản hồi shop & phán quyết -->
+    <div class="col-lg-8">
+        <div class="admin-detail-card mb-4 admin-reveal-section" data-rm-reveal="up">
+            <div class="admin-detail-card-head">
+                <h3>@HienThi.Chon("Nội dung khiếu nại của người mua", "Buyer complaint")</h3>
+                <span class="small admin-muted admin-tabular">@HienThi.NgayGio(Model.NgayTao)</span>
             </div>
-
-            <div class="card border-0 shadow-sm rounded-4 mb-4">
-                <div class="card-body p-4">
-                    <h5 class="fw-bold mb-3 border-bottom pb-2">Phản hồi của người bán</h5>
-                    @if (!string.IsNullOrWhiteSpace(Model.PhanHoiNguoiBan))
-                    {
-                        <div class="p-3 bg-light rounded-3 mb-2">@Model.PhanHoiNguoiBan</div>
-                        @if (!string.IsNullOrWhiteSpace(Model.AnhPhanHoi) && UrlAnToan.HopLe(Model.AnhPhanHoi))
-                        {
-                            <div class="mb-3">
-                                <label class="form-label text-muted small mb-1">Bằng chứng hình ảnh từ người bán</label>
-                                <div>
-                                    <a href="@sellerEvidenceUrl" target="_blank" rel="noopener noreferrer">
-                                        <img src="@sellerEvidenceUrl" class="img-thumbnail rounded-3" style="max-height: 250px;" alt="Bằng chứng từ người bán" />
-                                    </a>
-                                </div>
-                            </div>
-                        }
-                        <div class="text-muted small">Thời gian phản hồi: @HienThi.NgayGio(Model.NgayPhanHoi)</div>
-                    }
-                    else
-                    {
-                        <div class="text-muted fst-italic">Người bán chưa gửi nội dung phản hồi.</div>
-                    }
-                </div>
+            <div class="admin-detail-subcard mb-3">
+                <div class="admin-detail-kicker">@HienThi.Chon("Lý do khiếu nại", "Complaint reason")</div>
+                <div class="admin-report-desc fw-medium text-danger">@Model.LyDo.Trim()</div>
             </div>
-
-            @if (!string.IsNullOrWhiteSpace(Model.PhanQuyet))
+            @if (UrlAnToan.HopLe(Model.BangChungAnh))
             {
-                <div class="card border-0 shadow-sm rounded-4 mb-4 border-start border-4 border-success">
-                    <div class="card-body p-4">
-                        <h5 class="fw-bold mb-2 text-success"><i class="bi bi-hammer me-1"></i> Phán quyết của Ban quản trị</h5>
-                        <p class="fw-semibold mb-2">@Model.PhanQuyet</p>
-                        @if (!string.IsNullOrWhiteSpace(Model.GhiChuAdmin))
-                        {
-                            <div class="small text-secondary mb-2"><strong>Ghi chú nội bộ:</strong> @Model.GhiChuAdmin</div>
-                        }
-                        <div class="text-muted small">Thời gian giải quyết: @HienThi.NgayGio(Model.NgayGiaiQuyet) bởi Admin #@Model.NguoiXuLyId</div>
-                    </div>
+                <div>
+                    <div class="admin-detail-kicker mb-2">@HienThi.Chon("Bằng chứng hình ảnh", "Photo evidence")</div>
+                    <a href="@buyerEvidenceUrl" target="_blank" rel="noopener noreferrer">
+                        <img src="@buyerEvidenceUrl" class="img-thumbnail rounded-3" style="max-height: 260px;" alt="@HienThi.Chon("Bằng chứng tranh chấp", "Dispute evidence")" />
+                    </a>
                 </div>
             }
         </div>
 
-        <div class="col-lg-4">
-            <div class="card border-0 shadow-sm rounded-4 mb-4">
-                <div class="card-body p-4">
-                    <h5 class="fw-bold mb-3 border-bottom pb-2">Thông tin đơn hàng</h5>
-                    <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Mã đơn hàng:</span>
-                        <span class="fw-bold">@Model.MaDon</span>
+        <div class="admin-detail-card mb-4 admin-reveal-section" data-rm-reveal="up">
+            <div class="admin-detail-card-head">
+                <h3>@HienThi.Chon("Phản hồi của người bán", "Seller response")</h3>
+                @if (Model.NgayPhanHoi.HasValue)
+                {
+                    <span class="small admin-muted admin-tabular">@HienThi.NgayGio(Model.NgayPhanHoi)</span>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.PhanHoiNguoiBan))
+            {
+                <div class="admin-detail-subcard mb-3">
+                    <div class="admin-report-desc">@Model.PhanHoiNguoiBan.Trim()</div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Model.AnhPhanHoi) && UrlAnToan.HopLe(Model.AnhPhanHoi))
+                {
+                    <div>
+                        <div class="admin-detail-kicker mb-2">@HienThi.Chon("Bằng chứng hình ảnh từ người bán", "Seller photo evidence")</div>
+                        <a href="@sellerEvidenceUrl" target="_blank" rel="noopener noreferrer">
+                            <img src="@sellerEvidenceUrl" class="img-thumbnail rounded-3" style="max-height: 260px;" alt="@HienThi.Chon("Bằng chứng từ người bán", "Seller evidence")" />
+                        </a>
                     </div>
-                    <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Tổng tiền:</span>
-                        <span class="fw-bold text-success">@Model.TongTien.ToString("N0") đ</span>
+                }
+            }
+            else
+            {
+                <div class="small admin-muted fst-italic">@HienThi.Chon("Người bán chưa gửi nội dung phản hồi.", "Seller has not responded yet.")</div>
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(Model.PhanQuyet))
+        {
+            <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                <div class="admin-detail-card-head">
+                    <h3><i class="bi bi-hammer me-1" aria-hidden="true"></i>@HienThi.Chon("Phán quyết của Ban quản trị", "Admin verdict")</h3>
+                    <span class="rm-pill rm-pill-success">@HienThi.Chon("Đã phân xử", "Resolved")</span>
+                </div>
+                <div class="admin-inline-note is-success fw-semibold mb-3">@Model.PhanQuyet</div>
+                @if (!string.IsNullOrWhiteSpace(Model.GhiChuAdmin))
+                {
+                    <div class="admin-detail-subcard mb-2">
+                        <div class="admin-detail-kicker">@HienThi.Chon("Ghi chú nội bộ", "Internal note")</div>
+                        <div class="admin-report-desc small">@Model.GhiChuAdmin.Trim()</div>
                     </div>
-                    <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Người mua:</span>
-                        <span>@Model.TenNguoiMua (#@Model.MaNguoiMua)</span>
+                }
+                <div class="small admin-muted admin-tabular">
+                    @HienThi.Chon($"Thời gian giải quyết: {HienThi.NgayGio(Model.NgayGiaiQuyet)} bởi Admin #{Model.NguoiXuLyId}", $"Resolved at {HienThi.NgayGio(Model.NgayGiaiQuyet)} by Admin #{Model.NguoiXuLyId}")
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Cột phải bám dính: Đơn hàng, Form phán quyết & Hoàn tiền -->
+    <div class="col-lg-4">
+        <div class="admin-detail-sticky">
+            <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                <div class="admin-detail-card-head">
+                    <h3>@HienThi.Chon("Thông tin đơn hàng", "Order summary")</h3>
+                </div>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="admin-muted">@HienThi.Chon("Mã đơn hàng:", "Order ID:")</span>
+                        <a asp-area="Admin" asp-controller="Orders" asp-action="Details"
+                           asp-route-id="@Model.MaDonHang"
+                           asp-route-returnUrl="@currentUrl"
+                           class="admin-text-link admin-tabular">@Model.MaDon</a>
                     </div>
-                    <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Cửa hàng:</span>
-                        <span>@Model.TenShop</span>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="admin-muted">@HienThi.Chon("Tổng tiền:", "Order total:")</span>
+                        <strong class="admin-tabular text-success fs-6">@Model.TongTien.ToString("N0") ₫</strong>
                     </div>
-                    <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Trạng thái tranh chấp:</span>
-                        <span class="badge @(Model.TrangThai == "OPEN" ? "bg-warning text-dark" : Model.TrangThai == "RESOLVED" ? "bg-success" : Model.TrangThai == "REJECTED" ? "bg-secondary" : "bg-info")">
-                            @HienThi.TrangThaiTranhChap(Model.TrangThai)
-                        </span>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="admin-muted">@HienThi.Chon("Người mua:", "Buyer:")</span>
+                        <a asp-area="Admin" asp-controller="Users" asp-action="Details"
+                           asp-route-id="@Model.MaNguoiMua"
+                           asp-route-returnUrl="@currentUrl"
+                           class="admin-text-link text-end">@Model.TenNguoiMua <span class="admin-muted admin-tabular">(#@Model.MaNguoiMua)</span></a>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="admin-muted">@HienThi.Chon("Cửa hàng:", "Shop:")</span>
+                        <a asp-area="Admin" asp-controller="Sellers" asp-action="Index"
+                           asp-route-search="@Model.TenShop"
+                           asp-route-returnUrl="@currentUrl"
+                           class="admin-text-link text-end">@Model.TenShop</a>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="admin-muted">@HienThi.Chon("Trạng thái đơn:", "Order status:")</span>
+                        <span class="rm-pill rm-pill-neutral">@HienThi.TrangThaiDon(Model.TrangThaiDonHang, Model.HinhThucNhan)</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="admin-muted">@HienThi.Chon("Thanh toán:", "Payment method:")</span>
+                        <span class="fw-medium text-end">@HienThi.PhuongThucThanhToan(Model.PhuongThucThanhToan)</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="admin-muted">@HienThi.Chon("TT thanh toán:", "Payment status:")</span>
+                        <span class="@paymentPill">@HienThi.TrangThaiThanhToan(Model.TrangThaiThanhToan)</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="admin-muted">@HienThi.Chon("TT tranh chấp:", "Dispute status:")</span>
+                        <span class="@disputePill.Item1">@disputePill.Item2</span>
                     </div>
                 </div>
             </div>
 
             @if (Model.TrangThai == "OPEN" || Model.TrangThai == "PROCESSING")
             {
-                <div class="card border-0 shadow-sm rounded-4">
-                    <div class="card-body p-4">
-                        <h5 class="fw-bold mb-3 border-bottom pb-2"><i class="bi bi-hammer text-success me-1"></i> Đưa ra phán quyết</h5>
-                        <form asp-area="Admin" asp-controller="Disputes" asp-action="PhanQuyet" method="post">
+                <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                    <div class="admin-detail-card-head">
+                        <h3><i class="bi bi-hammer me-1" aria-hidden="true"></i>@HienThi.Chon("Đưa ra phán quyết", "Issue verdict")</h3>
+                    </div>
+                    <form asp-area="Admin" asp-controller="Disputes" asp-action="PhanQuyet" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="maTranhChap" value="@Model.MaTranhChap" />
+                        @if (safeReturnUrl is not null)
+                        {
+                            <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+                        }
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">@HienThi.Chon("Quyết định xử lý", "Decision") <span class="text-danger">*</span></label>
+                            @if (Model.TrangThaiDonHang == "CANCELLED")
+                            {
+                                <div class="admin-inline-note mb-2">
+                                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+                                    @HienThi.Chon("Đơn hàng này đã ở trạng thái Đã hủy. Chỉ có thể bác bỏ hoặc giữ nguyên khiếu nại.", "This order is already cancelled; you can only reject the complaint.")
+                                </div>
+                                <select name="phanQuyet" class="form-select form-select-sm" required>
+                                    <option value="">@HienThi.Chon("-- Chọn quyết định --", "-- Choose decision --")</option>
+                                    <option value="REJECT">@HienThi.Chon("Bác bỏ khiếu nại (Giữ nguyên trạng thái)", "Reject complaint (Keep status)")</option>
+                                </select>
+                            }
+                            else
+                            {
+                                <select name="phanQuyet" class="form-select form-select-sm" required>
+                                    <option value="">@HienThi.Chon("-- Chọn quyết định --", "-- Choose decision --")</option>
+                                    <option value="REFUND_BUYER">@HienThi.Chon("Hoàn tiền cho người mua (Hủy đơn hàng)", "Refund buyer (Cancel order)")</option>
+                                    @if (Model.TrangThaiDonHang == "DELIVERED" || Model.TrangThaiDonHang == "SHIPPING")
+                                    {
+                                        <option value="RELEASE_SELLER">@HienThi.Chon("Thanh toán cho người bán (Hoàn tất đơn)", "Release to seller (Complete order)")</option>
+                                    }
+                                    <option value="REJECT">@HienThi.Chon("Bác bỏ khiếu nại (Giữ nguyên trạng thái)", "Reject complaint (Keep status)")</option>
+                                </select>
+                            }
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">@HienThi.Chon("Ghi chú / Căn cứ phân xử", "Notes / Reason")</label>
+                            <textarea name="ghiChu" rows="3" class="form-control form-control-sm" maxlength="400" placeholder="@HienThi.Chon("Nhập căn cứ xử lý...", "Enter justification...")"></textarea>
+                        </div>
+                        <button type="submit" class="btn-rm-primary w-100">
+                            <i class="bi bi-check-lg" aria-hidden="true"></i>
+                            <span>@HienThi.Chon("Lưu phán quyết", "Submit verdict")</span>
+                        </button>
+                    </form>
+                </div>
+            }
+
+            @if (refundTicket is not null)
+            {
+                var bankInfo = VietQrBanks.TimTheoBin(refundTicket.NganHangNhan);
+                var refundBadge = refundTicket.TrangThai switch
+                {
+                    "COMPLETED" => ("rm-pill rm-pill-success", HienThi.Chon("Đã hoàn tiền", "Refunded")),
+                    "FAILED" => ("rm-pill rm-pill-danger", HienThi.Chon("Thất bại / Xử lý tay", "Failed / Manual")),
+                    "PROCESSING" => ("rm-pill rm-pill-sage", HienThi.Chon("Đang xử lý", "Processing")),
+                    _ => ("rm-pill rm-pill-warn", HienThi.Chon("Chờ chi hoàn", "Pending refund"))
+                };
+                <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                    <div class="admin-detail-card-head">
+                        <h3 class="admin-tabular"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>@HienThi.Chon($"Phiếu hoàn tiền #{refundTicket.MaHoanTien}", $"Refund Ticket #{refundTicket.MaHoanTien}")</h3>
+                        <span class="@refundBadge.Item1">@refundBadge.Item2</span>
+                    </div>
+
+                    <div class="d-flex flex-column gap-2 small mb-3">
+                        <div class="d-flex justify-content-between gap-2">
+                            <span class="admin-muted">@HienThi.Chon("Số tiền hoàn:", "Refund amount:")</span>
+                            <strong class="text-danger admin-tabular">@refundTicket.SoTienHoan.ToString("N0") ₫</strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-2">
+                            <span class="admin-muted">@HienThi.Chon("Phương thức:", "Method:")</span>
+                            <strong class="text-end">@(refundTicket.PhuongThucHoan == "GATEWAY_API" ? HienThi.Chon("Cổng thanh toán (API)", "Payment gateway (API)") : HienThi.Chon("Chuyển khoản VietQR", "VietQR transfer"))</strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-2">
+                            <span class="admin-muted">@HienThi.Chon("STK nhận hoàn:", "Bank account:")</span>
+                            @if (!string.IsNullOrWhiteSpace(refundTicket.SoTaiKhoanNhan))
+                            {
+                                <span class="text-end">
+                                    <strong class="admin-tabular">@(bankInfo?.TenNgan ?? refundTicket.NganHangNhan) — @refundTicket.SoTaiKhoanNhan</strong><br />
+                                    <span class="admin-muted">@refundTicket.TenChuTaiKhoan</span>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-danger fw-semibold">@HienThi.Chon("Chưa có STK người mua", "Missing buyer account")</span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(refundTicket.LoiGanNhat))
+                        {
+                            <div class="admin-inline-note is-danger mt-1">@refundTicket.LoiGanNhat</div>
+                        }
+                    </div>
+
+                    @if (refundTicket.TrangThai == "COMPLETED")
+                    {
+                        <div class="admin-inline-note is-success">
+                            <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+                            @HienThi.Chon("Mã đối soát:", "Reference:") <strong class="admin-tabular">@refundTicket.MaGiaoDichHoan</strong>
+                            @if (refundTicket.ThoiGianHoan.HasValue)
+                            {
+                                <div class="small admin-muted mt-1 admin-tabular">@HienThi.NgayGio(refundTicket.ThoiGianHoan.Value)</div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        @if (refundTicket.PhuongThucHoan == "GATEWAY_API")
+                        {
+                            <form asp-area="Admin" asp-controller="Payments" asp-action="ExecuteRefund" method="post" class="mb-3">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@refundTicket.MaHoanTien" />
+                                <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                <button type="submit" class="btn-rm-primary btn-sm w-100">
+                                    <i class="bi bi-send-check" aria-hidden="true"></i>
+                                    <span>@HienThi.Chon("Thực thi hoàn qua cổng API", "Execute via gateway API")</span>
+                                </button>
+                            </form>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(manualVietQrUrl))
+                        {
+                            <div class="admin-qr-frame mb-3">
+                                <img src="@manualVietQrUrl" alt="@HienThi.Chon("VietQR hoàn tiền", "Refund VietQR")" class="img-fluid rounded-2" style="max-height: 210px;" />
+                                <div class="small admin-muted mt-1">@HienThi.Chon("Quét QR để chuyển hoàn cho người mua", "Scan QR to transfer refund")</div>
+                            </div>
+                        }
+
+                        <form asp-area="Admin" asp-controller="Payments" asp-action="ConfirmManualRefund" method="post">
                             @Html.AntiForgeryToken()
-                            <input type="hidden" name="maTranhChap" value="@Model.MaTranhChap" />
-                            <div class="mb-3">
-                                <label class="form-label fw-semibold small">Quyết định xử lý <span class="text-danger">*</span></label>
-                                @if (Model.TrangThaiDonHang == "CANCELLED")
-                                {
-                                    <div class="alert alert-secondary py-2 small mb-2">
-                                        <i class="bi bi-info-circle me-1"></i> Đơn hàng này đã ở trạng thái <strong>Đã hủy</strong>. Chỉ có thể bác bỏ hoặc giữ nguyên khiếu nại.
-                                    </div>
-                                    <select name="phanQuyet" class="form-select form-select-sm rounded-2" required>
-                                        <option value="">-- Chọn quyết định --</option>
-                                        <option value="REJECT">Bác bỏ khiếu nại (Giữ nguyên trạng thái)</option>
-                                    </select>
-                                }
-                                else
-                                {
-                                    <select name="phanQuyet" class="form-select form-select-sm rounded-2" required>
-                                        <option value="">-- Chọn quyết định --</option>
-                                        <option value="REFUND_BUYER">Hoàn tiền cho người mua (Hủy đơn hàng)</option>
-                                        @if (Model.TrangThaiDonHang == "DELIVERED" || Model.TrangThaiDonHang == "SHIPPING")
-                                        {
-                                            <option value="RELEASE_SELLER">Thanh toán cho người bán (Hoàn tất đơn)</option>
-                                        }
-                                        <option value="REJECT">Bác bỏ khiếu nại (Giữ nguyên trạng thái)</option>
-                                    </select>
-                                }
+                            <input type="hidden" name="id" value="@refundTicket.MaHoanTien" />
+                            <input type="hidden" name="returnUrl" value="@currentUrl" />
+                            <div class="mb-2">
+                                <label class="form-label small fw-semibold mb-1">@HienThi.Chon("Mã giao dịch đối soát", "Bank transfer reference") <span class="text-danger">*</span></label>
+                                <input name="bankTransferRef" class="form-control form-control-sm" required maxlength="100" placeholder="VD: FT26338..." />
                             </div>
-                            <div class="mb-3">
-                                <label class="form-label fw-semibold small">Ghi chú / Căn cứ phân xử</label>
-                                <textarea name="ghiChu" rows="3" class="form-control form-control-sm rounded-2" maxlength="400" placeholder="Nhập căn cứ xử lý..."></textarea>
+                            <div class="mb-2">
+                                <input name="note" class="form-control form-control-sm" maxlength="300" placeholder="@HienThi.Chon("Ghi chú chi hoàn (tuỳ chọn)", "Refund note (optional)")" />
                             </div>
-                            <button type="submit" class="btn btn-success w-100 btn-sm rounded-pill py-2 fw-semibold"
-                                    style="background-color: var(--green, #285b43); border-color: var(--green, #285b43);">
-                                Lưu phán quyết
+                            <button type="submit" class="btn-rm-primary btn-sm w-100">
+                                <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                                <span>@HienThi.Chon("Xác nhận đã chuyển khoản hoàn tiền", "Confirm manual refund")</span>
                             </button>
                         </form>
-                    </div>
+
+                        <div class="text-center mt-3">
+                            <a asp-area="Admin" asp-controller="Payments" asp-action="Refunds" asp-route-returnUrl="@currentUrl" class="small admin-text-link">
+                                @HienThi.Chon("Mở danh sách Duyệt hoàn tiền", "Open refund queue") &rarr;
+                            </a>
+                        </div>
+                    }
                 </div>
             }
         </div>

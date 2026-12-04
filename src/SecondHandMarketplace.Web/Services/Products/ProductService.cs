@@ -42,7 +42,8 @@ public class ProductService : IProductService
     {
         f.GiaiPhanGia();
         var matchedCategoryIds = await TimDanhMucKhopTuKhoaAsync(f.Keyword);
-        var query = TaoTruyVanTimKiem(f, matchedCategoryIds);
+        var matchedShopIds = await TimCuaHangKhopTuKhoaAsync(f.Keyword);
+        var query = TaoTruyVanTimKiem(f, matchedCategoryIds, matchedShopIds);
         var page = Math.Clamp(f.Page, 1, 10000);
         var pageSize = Math.Clamp(f.PageSize, 1, 100);
         var total = await query.CountAsync();
@@ -99,7 +100,7 @@ public class ProductService : IProductService
     public async Task<(decimal Min, decimal Max)> LayBienGiaAsync(CancellationToken cancellationToken = default)
     {
         var bien = await _db.SanPhams.AsNoTracking()
-            .Where(p => p.TrangThai == "ACTIVE" && !p.DaXoa
+            .Where(p => p.TrangThai == "ACTIVE" && !p.DaXoa && p.SoLuong > 0
                         && p.CuaHang.TrangThai == "ACTIVE"
                         && p.CuaHang.NguoiDung.TrangThai == "ACTIVE"
                         && p.Gia != null)
@@ -110,18 +111,42 @@ public class ProductService : IProductService
         return bien is null ? (0m, 0m) : (bien.Min ?? 0m, bien.Max ?? 0m);
     }
 
+    private static string[] ParseKeywordTokens(string? keyword)
+    {
+        if (string.IsNullOrWhiteSpace(keyword)) return [];
+        var tuKhoa = keyword.Trim();
+        if (tuKhoa.Length > 200) tuKhoa = tuKhoa[..200];
+        var chuanHoa = TextHelper.ChuanHoa(tuKhoa);
+        return chuanHoa.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    private static bool MatchesAllTokens(string? rawText, string[] tokens)
+    {
+        if (tokens.Length == 0 || string.IsNullOrWhiteSpace(rawText)) return false;
+        var norm = TextHelper.ChuanHoa(rawText);
+        var padded = " " + norm + " ";
+        foreach (var token in tokens)
+        {
+            if (token.Length <= 3)
+            {
+                if (!padded.Contains(" " + token + " ", StringComparison.Ordinal))
+                    return false;
+            }
+            else if (!norm.Contains(token, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// <summary>
     /// Tìm danh mục khớp từ khóa theo chuẩn không dấu (ví dụ "thoi trang" hoặc "thời trang" đều khớp "Thời trang"),
     /// đồng thời bắt buộc khớp ranh giới từ đối với token ngắn (≤ 3 ký tự) để "ao" không khớp nhầm vào "Thể thao" (thao).
     /// </summary>
     private async Task<List<int>> TimDanhMucKhopTuKhoaAsync(string? keyword)
     {
-        if (string.IsNullOrWhiteSpace(keyword)) return [];
-
-        var tuKhoa = keyword.Trim();
-        if (tuKhoa.Length > 200) tuKhoa = tuKhoa[..200];
-        var chuanHoa = TextHelper.ChuanHoa(tuKhoa);
-        var tokens = chuanHoa.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tokens = ParseKeywordTokens(keyword);
         if (tokens.Length == 0) return [];
 
         var categories = await _db.DanhMucs.AsNoTracking()
@@ -131,36 +156,121 @@ public class ProductService : IProductService
         var matched = new List<int>();
         foreach (var c in categories)
         {
-            var catNorm = TextHelper.ChuanHoa(c.Ten);
-            var catPadded = " " + catNorm + " ";
-            var allMatch = true;
-            foreach (var token in tokens)
-            {
-                if (token.Length <= 3)
-                {
-                    if (!catPadded.Contains(" " + token + " ", StringComparison.Ordinal))
-                    {
-                        allMatch = false;
-                        break;
-                    }
-                }
-                else
-                {
-                    if (!catNorm.Contains(token, StringComparison.Ordinal))
-                    {
-                        allMatch = false;
-                        break;
-                    }
-                }
-            }
-            if (allMatch) matched.Add(c.MaDanhMuc);
+            if (MatchesAllTokens(c.Ten, tokens)) matched.Add(c.MaDanhMuc);
         }
         return matched;
     }
 
+    /// <summary>Tìm các cửa hàng ACTIVE (chủ shop ACTIVE) có tên khớp từ khóa theo chuẩn không dấu + ranh giới từ ngắn.</summary>
+    private async Task<List<int>> TimCuaHangKhopTuKhoaAsync(string? keyword)
+    {
+        var tokens = ParseKeywordTokens(keyword);
+        if (tokens.Length == 0) return [];
+
+        var shops = await _db.CuaHangs.AsNoTracking()
+            .Where(s => s.TrangThai == "ACTIVE" && s.NguoiDung.TrangThai == "ACTIVE")
+            .Select(s => new { s.MaCuaHang, s.TenShop })
+            .ToListAsync();
+
+        var matched = new List<int>();
+        foreach (var s in shops)
+        {
+            if (MatchesAllTokens(s.TenShop, tokens)) matched.Add(s.MaCuaHang);
+        }
+        return matched;
+    }
+
+    public async Task<List<MatchedShopCardVm>> SearchActiveShopsAsync(
+        string? keyword,
+        int? maTinhThanh = null,
+        int? maPhuongXa = null,
+        int maxResults = 6,
+        CancellationToken cancellationToken = default)
+    {
+        var tokens = ParseKeywordTokens(keyword);
+        if (tokens.Length == 0) return [];
+
+        var shopQuery = _db.CuaHangs.AsNoTracking()
+            .Where(s => s.TrangThai == "ACTIVE" && s.NguoiDung.TrangThai == "ACTIVE");
+
+        if (maTinhThanh != null)
+            shopQuery = shopQuery.Where(s => s.MaTinhThanh == maTinhThanh);
+        if (maPhuongXa != null)
+            shopQuery = shopQuery.Where(s => s.MaPhuongXa == maPhuongXa);
+
+        var candidates = await shopQuery
+            .Select(s => new
+            {
+                s.MaCuaHang,
+                s.TenShop,
+                s.Logo,
+                s.KhuVucHienThi,
+                ProvinceName = s.TinhThanh != null ? s.TinhThanh.TenTinhThanh : null,
+                WardName = s.PhuongXa != null ? s.PhuongXa.TenPhuongXa : null,
+                s.NgayTao
+            })
+            .ToListAsync(cancellationToken);
+
+        var normKeyword = string.Join(' ', tokens);
+        var matched = candidates
+            .Where(s => MatchesAllTokens(s.TenShop, tokens))
+            .OrderByDescending(s => string.Equals(TextHelper.ChuanHoa(s.TenShop), normKeyword, StringComparison.Ordinal))
+            .ThenByDescending(s => TextHelper.ChuanHoa(s.TenShop).StartsWith(normKeyword, StringComparison.Ordinal))
+            .ThenBy(s => s.TenShop)
+            .Take(Math.Clamp(maxResults, 1, 20))
+            .ToList();
+
+        if (matched.Count == 0) return [];
+
+        var shopIds = matched.Select(m => m.MaCuaHang).ToList();
+
+        var productCounts = await _db.SanPhams.AsNoTracking()
+            .Where(p => shopIds.Contains(p.MaCuaHang) && p.TrangThai == "ACTIVE" && !p.DaXoa)
+            .GroupBy(p => p.MaCuaHang)
+            .Select(g => new { ShopId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.ShopId, x => x.Count, cancellationToken);
+
+        var ratingStats = await _db.DanhGias.AsNoTracking()
+            .Where(d => shopIds.Contains(d.MaCuaHang) && d.TrangThai == "VISIBLE")
+            .GroupBy(d => d.MaCuaHang)
+            .Select(g => new { ShopId = g.Key, Avg = g.Average(x => (double)x.SoSao), Count = g.Count() })
+            .ToDictionaryAsync(x => x.ShopId, x => x, cancellationToken);
+
+        var result = new List<MatchedShopCardVm>(matched.Count);
+        foreach (var s in matched)
+        {
+            var area = !string.IsNullOrWhiteSpace(s.KhuVucHienThi)
+                ? s.KhuVucHienThi
+                : (!string.IsNullOrWhiteSpace(s.WardName) && !string.IsNullOrWhiteSpace(s.ProvinceName)
+                    ? $"{s.WardName}, {s.ProvinceName}"
+                    : s.ProvinceName ?? s.WardName);
+
+            productCounts.TryGetValue(s.MaCuaHang, out var activeCount);
+            ratingStats.TryGetValue(s.MaCuaHang, out var rating);
+
+            var logoUrl = s.Logo;
+            if (!string.IsNullOrWhiteSpace(logoUrl) && _environment is not null)
+                logoUrl = await ThumbnailIfPresentAsync(logoUrl);
+
+            result.Add(new MatchedShopCardVm(
+                Id: s.MaCuaHang,
+                Name: s.TenShop,
+                LogoUrl: logoUrl,
+                AreaText: area,
+                ActiveProductCount: activeCount,
+                AverageRating: rating is { Count: > 0 } ? Math.Round((decimal)rating.Avg, 1) : null,
+                ReviewCount: rating?.Count ?? 0));
+        }
+
+        return result;
+    }
+
     // Giống view vw_SanPhamCongKhai: chỉ sản phẩm đã duyệt (ACTIVE), chưa xóa mềm,
     // cửa hàng và chủ cửa hàng đều đang hoạt động.
-    private IQueryable<SanPham> TaoTruyVanTimKiem(ProductSearchVm f, IReadOnlyCollection<int> matchedCategoryIds)
+    private IQueryable<SanPham> TaoTruyVanTimKiem(
+        ProductSearchVm f,
+        IReadOnlyCollection<int> matchedCategoryIds,
+        IReadOnlyCollection<int> matchedShopIds)
     {
         var query = _db.SanPhams
             .AsNoTracking()
@@ -171,6 +281,7 @@ public class ProductService : IProductService
             .Include(p => p.DanhMuc)
             .Where(p => p.TrangThai == "ACTIVE"
                         && !p.DaXoa
+                        && p.SoLuong > 0
                         && p.CuaHang.TrangThai == "ACTIVE"
                         && p.CuaHang.NguoiDung.TrangThai == "ACTIVE");
 
@@ -184,6 +295,7 @@ public class ProductService : IProductService
             var tuKhoaChuanHoa = TextHelper.ChuanHoa(tuKhoa);
             var tokens = tuKhoaChuanHoa.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             var hasMatchedCategories = matchedCategoryIds.Count > 0;
+            var hasMatchedShops = matchedShopIds.Count > 0;
 
             if (tokens.Length <= 1)
             {
@@ -197,6 +309,7 @@ public class ProductService : IProductService
                     var boundaryTuKhoa = " " + tuKhoa + " ";
                     query = query.Where(p => (" " + p.ChuoiTimKiem + " ").Contains(boundaryToken)
                                              || (" " + p.Ten + " ").Contains(boundaryTuKhoa)
+                                             || (hasMatchedShops && matchedShopIds.Contains(p.MaCuaHang))
                                              || (hasMatchedCategories && p.MaDanhMuc != null && matchedCategoryIds.Contains(p.MaDanhMuc.Value)));
                 }
                 else
@@ -205,12 +318,13 @@ public class ProductService : IProductService
                                              || p.Ten.Contains(tuKhoa)
                                              || (p.MoTa != null && p.MoTa.Contains(tuKhoa))
                                              || p.CuaHang.TenShop.Contains(tuKhoa)
+                                             || (hasMatchedShops && matchedShopIds.Contains(p.MaCuaHang))
                                              || (hasMatchedCategories && p.MaDanhMuc != null && matchedCategoryIds.Contains(p.MaDanhMuc.Value)));
                 }
             }
             else
             {
-                // Tìm kiếm đa từ: mỗi từ khóa phải có mặt trong sản phẩm (hoặc sản phẩm thuộc danh mục khớp đủ từ khóa)
+                // Tìm kiếm đa từ: mỗi từ khóa phải có mặt trong sản phẩm (hoặc sản phẩm thuộc danh mục / cửa hàng khớp đủ từ khóa)
                 foreach (var t in tokens)
                 {
                     var token = t;
@@ -219,6 +333,7 @@ public class ProductService : IProductService
                         var boundaryToken = " " + token + " ";
                         query = query.Where(p => (" " + p.ChuoiTimKiem + " ").Contains(boundaryToken)
                                                  || (" " + p.Ten + " ").Contains(boundaryToken)
+                                                 || (hasMatchedShops && matchedShopIds.Contains(p.MaCuaHang))
                                                  || (hasMatchedCategories && p.MaDanhMuc != null && matchedCategoryIds.Contains(p.MaDanhMuc.Value)));
                     }
                     else
@@ -227,6 +342,7 @@ public class ProductService : IProductService
                                                  || p.Ten.Contains(token)
                                                  || (p.MoTa != null && p.MoTa.Contains(token))
                                                  || p.CuaHang.TenShop.Contains(token)
+                                                 || (hasMatchedShops && matchedShopIds.Contains(p.MaCuaHang))
                                                  || (hasMatchedCategories && p.MaDanhMuc != null && matchedCategoryIds.Contains(p.MaDanhMuc.Value)));
                     }
                 }
@@ -752,6 +868,7 @@ public class ProductService : IProductService
         {
             return (false, SqlLoi.ThongBao(ex));
         }
+        await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache, cancellationToken);
         return (true, null);
     }
 

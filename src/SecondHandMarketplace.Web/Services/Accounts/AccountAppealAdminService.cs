@@ -8,6 +8,7 @@ using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Services.AuditLogs;
 using SecondHandMarketplace.Web.Services.Auth;
 using SecondHandMarketplace.Web.Services.Notifications;
+using SecondHandMarketplace.Web.Services.Shops;
 
 namespace SecondHandMarketplace.Web.Services.Accounts;
 
@@ -21,7 +22,8 @@ public sealed class AccountAppealAdminService(
     INotificationService notifications,
     IAuditLogService auditLog,
     ILogger<AccountAppealAdminService> logger,
-    IEmailSender? emailSender = null) : IAccountAppealAdminService
+    IEmailSender? emailSender = null,
+    IShopService? shopService = null) : IAccountAppealAdminService
 {
     private const int MaxAttemptsPerCycleLimit = 20;
     private const int MaxCooldownMinutesLimit = 365 * 24 * 60;
@@ -58,7 +60,8 @@ public sealed class AccountAppealAdminService(
         }
 
         var totalItems = await query.CountAsync(cancellationToken);
-        var totalPages = totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)AccountAppealRules.PageSize);
+        var pageSize = filter.PageSize is 6 or 10 or 20 ? filter.PageSize : AccountAppealRules.PageSize;
+        var totalPages = totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)pageSize);
 
         var ordered = normalizedStatus == AccountAppealRules.StatusPending
             ? query.OrderBy(k => k.NgayTao).ThenBy(k => k.MaKhieuNai)
@@ -67,8 +70,8 @@ public sealed class AccountAppealAdminService(
                 .ThenByDescending(k => k.MaKhieuNai);
 
         var items = await ordered
-            .Skip((page - 1) * AccountAppealRules.PageSize)
-            .Take(AccountAppealRules.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(k => new AdminAccountAppealRowDto(
                 k.MaKhieuNai,
                 k.MaNguoiDung,
@@ -95,7 +98,8 @@ public sealed class AccountAppealAdminService(
             page,
             totalItems,
             totalPages,
-            pendingCount);
+            pendingCount,
+            pageSize);
     }
 
     public Task<int> CountPendingAsync(CancellationToken cancellationToken = default) =>
@@ -282,6 +286,7 @@ public sealed class AccountAppealAdminService(
 
         KhieuNaiTaiKhoan? appeal;
         bool giamSoLanBiKhoa;
+        bool chiMoKhoaShop = false;
         string userEmail;
         string userName;
         int targetUserId;
@@ -312,6 +317,7 @@ public sealed class AccountAppealAdminService(
             targetUserId = appeal.MaNguoiDung;
             loaiYeuCau = appeal.LoaiYeuCau;
             lanKhoaThu = appeal.LanKhoaThu;
+            var accountIsLocked = string.Equals(appeal.NguoiDung.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
 
             appeal.TrangThai = AccountAppealRules.StatusApproved;
             appeal.GhiChuAdmin = string.IsNullOrEmpty(cleanNote) ? null : cleanNote;
@@ -320,16 +326,56 @@ public sealed class AccountAppealAdminService(
 
             await db.SaveChangesAsync(cancellationToken);
 
-            var (unlocked, unlockError) = await userAdmin.UnlockUserAsync(
-                adminId,
-                targetUserId,
-                giamSoLanBiKhoa,
-                cancellationToken);
-
-            if (!unlocked)
+            if (accountIsLocked)
             {
-                if (tx is not null) await tx.RollbackAsync(cancellationToken);
-                return AdminAccountAppealActionResult.Fail(unlockError ?? "Không thể mở khóa tài khoản người dùng.");
+                var (unlocked, unlockError) = await userAdmin.UnlockUserAsync(
+                    adminId,
+                    targetUserId,
+                    giamSoLanBiKhoa,
+                    cancellationToken);
+
+                if (!unlocked)
+                {
+                    if (tx is not null) await tx.RollbackAsync(cancellationToken);
+                    return AdminAccountAppealActionResult.Fail(unlockError ?? "Không thể mở khóa tài khoản người dùng.");
+                }
+            }
+            else
+            {
+                // Hướng B: Tài khoản ACTIVE nhưng cửa hàng LOCKED -> mở khóa cửa hàng & reset mốc vi phạm
+                var lockedShop = await db.CuaHangs
+                    .FirstOrDefaultAsync(c => c.MaNguoiDung == targetUserId && c.TrangThai == "LOCKED", cancellationToken);
+
+                if (lockedShop is not null)
+                {
+                    chiMoKhoaShop = true;
+                    if (shopService is not null)
+                    {
+                        var (unlockedShop, shopErr) = await shopService.UnlockShopAsync(
+                            adminId,
+                            lockedShop.MaCuaHang,
+                            giamSoLanBiKhoa,
+                            cancellationToken);
+                        if (!unlockedShop)
+                        {
+                            if (tx is not null) await tx.RollbackAsync(cancellationToken);
+                            return AdminAccountAppealActionResult.Fail(shopErr ?? "Không thể mở khóa cửa hàng.");
+                        }
+                    }
+                    else
+                    {
+                        var now = DateTime.UtcNow;
+                        lockedShop.TrangThai = "ACTIVE";
+                        lockedShop.LyDoKhoa = null;
+                        lockedShop.ThoiGianKhoa = null;
+                        lockedShop.NgayCapNhat = now;
+                        appeal.NguoiDung.MocTinhViPham = now;
+                        if (giamSoLanBiKhoa)
+                            appeal.NguoiDung.SoLanBiKhoa = Math.Max(0, appeal.NguoiDung.SoLanBiKhoa - 1);
+                        appeal.NguoiDung.NgayCapNhat = now;
+                        await db.SaveChangesAsync(cancellationToken);
+                    }
+                }
             }
 
             if (tx is not null)
@@ -347,29 +393,34 @@ public sealed class AccountAppealAdminService(
 
         // Các tác vụ hậu xử lý best-effort (không đảo ngược giao dịch đã commit)
         var typeLabel = AccountAppealRules.RequestTypeLabel(loaiYeuCau, lanKhoaThu);
+        var scopeLabel = chiMoKhoaShop ? "Cửa hàng" : "Tài khoản và cửa hàng";
         var auditReason = string.IsNullOrEmpty(cleanNote)
-            ? $"Chấp thuận đơn #{maKhieuNai} ({typeLabel}); giamSoLanBiKhoa={giamSoLanBiKhoa}."
-            : $"Chấp thuận đơn #{maKhieuNai} ({typeLabel}); giamSoLanBiKhoa={giamSoLanBiKhoa}. Ghi chú: {cleanNote}";
+            ? $"Chấp thuận đơn #{maKhieuNai} ({typeLabel}); giamSoLanBiKhoa={giamSoLanBiKhoa}; chiMoKhoaShop={chiMoKhoaShop}."
+            : $"Chấp thuận đơn #{maKhieuNai} ({typeLabel}); giamSoLanBiKhoa={giamSoLanBiKhoa}; chiMoKhoaShop={chiMoKhoaShop}. Ghi chú: {cleanNote}";
 
         await TryAuditAsync(adminId, "APPROVE_ACCOUNT_APPEAL", "KhieuNaiTaiKhoan", maKhieuNai, auditReason);
 
         var notifyContent = giamSoLanBiKhoa
-            ? $"Đơn {typeLabel} (#{maKhieuNai}) của bạn đã được chấp thuận. Tài khoản và cửa hàng đã mở khóa, bộ đếm vi phạm được đặt lại về 0/3 và số lần bị khóa đã được giảm 1."
-            : $"Đơn {typeLabel} (#{maKhieuNai}) của bạn đã được chấp thuận. Tài khoản và cửa hàng đã mở khóa, bộ đếm vi phạm được đặt lại về 0/3.";
+            ? $"Đơn {typeLabel} (#{maKhieuNai}) của bạn đã được chấp thuận. {scopeLabel} đã mở khóa, bộ đếm vi phạm được đặt lại về 0/3 và số lần bị khóa đã được giảm 1."
+            : $"Đơn {typeLabel} (#{maKhieuNai}) của bạn đã được chấp thuận. {scopeLabel} đã mở khóa, bộ đếm vi phạm được đặt lại về 0/3.";
         if (!string.IsNullOrEmpty(cleanNote))
             notifyContent += $" Ghi chú từ quản trị viên: {cleanNote}";
 
         await TryNotifyAsync(
             targetUserId,
-            "Tài khoản của bạn đã được mở khóa",
+            chiMoKhoaShop ? "Cửa hàng của bạn đã được mở khóa" : "Tài khoản của bạn đã được mở khóa",
             Truncate(notifyContent, 1000),
             cancellationToken);
 
         await TrySendApprovalEmailAsync(userEmail, userName, maKhieuNai, typeLabel, giamSoLanBiKhoa, cleanNote, cancellationToken);
 
-        var resultMessage = giamSoLanBiKhoa
-            ? "Đã chấp thuận đơn khiếu nại khóa nhầm, mở khóa tài khoản, reset mốc vi phạm và giảm số lần bị khóa."
-            : "Đã chấp thuận cam kết mở khóa, mở khóa tài khoản và reset mốc vi phạm về 0/3.";
+        var resultMessage = chiMoKhoaShop
+            ? (giamSoLanBiKhoa
+                ? "Đã chấp thuận đơn khiếu nại khóa nhầm, mở khóa cửa hàng, reset mốc vi phạm và giảm số lần bị khóa."
+                : "Đã chấp thuận cam kết mở khóa, mở khóa cửa hàng và reset mốc vi phạm về 0/3.")
+            : (giamSoLanBiKhoa
+                ? "Đã chấp thuận đơn khiếu nại khóa nhầm, mở khóa tài khoản, reset mốc vi phạm và giảm số lần bị khóa."
+                : "Đã chấp thuận cam kết mở khóa, mở khóa tài khoản và reset mốc vi phạm về 0/3.");
 
         return AdminAccountAppealActionResult.Ok(resultMessage);
     }

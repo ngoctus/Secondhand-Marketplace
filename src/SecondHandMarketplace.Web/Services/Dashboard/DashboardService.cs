@@ -190,6 +190,63 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
             .Take(6)
             .ToListAsync(ct);
 
+        // Phân bổ kênh thanh toán & nhận hàng trên đơn hoàn tất đã thanh toán
+        var donHoanTatRaw = await db.DonHangs.AsNoTracking()
+            .Where(d => d.TrangThai == "COMPLETED" && d.TrangThaiThanhToan == "PAID")
+            .Select(d => new { d.PhuongThucThanhToan, d.HinhThucNhan, d.TongTien })
+            .ToListAsync(ct);
+
+        var doanhThuOnline = 0m;
+        var doanhThuGapMat = 0m;
+        var doanhThuCod = 0m;
+        foreach (var d in donHoanTatRaw)
+        {
+            var isOnline = string.Equals(d.PhuongThucThanhToan, "ONLINE", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(d.PhuongThucThanhToan, "BANK_TRANSFER", StringComparison.OrdinalIgnoreCase);
+            if (isOnline) doanhThuOnline += d.TongTien;
+            else if (string.Equals(d.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase)) doanhThuGapMat += d.TongTien;
+            else doanhThuCod += d.TongTien;
+        }
+
+        var donThanhToanOnline = await db.DonHangs.AsNoTracking()
+            .CountAsync(d => (d.PhuongThucThanhToan == "ONLINE" || d.PhuongThucThanhToan == "BANK_TRANSFER") && d.TrangThaiThanhToan == "PAID", ct);
+
+        var hoanTienChoXuLy = await db.YeuCauHoanTiens.AsNoTracking()
+            .CountAsync(r => r.TrangThai == "PENDING" || r.TrangThai == "FAILED", ct);
+
+        // Chuỗi 28 ngày gần nhất cho Ma trận hoạt động & Chuỗi lợi nhuận 14 ngày
+        var start28Vn = nowVn.Date.AddDays(-27);
+        var start28Utc = HienThi.TuGioVnSangUtc(start28Vn);
+        var don28Tao = await db.DonHangs.AsNoTracking()
+            .Where(d => d.NgayTao >= start28Utc)
+            .Select(d => d.NgayTao)
+            .ToListAsync(ct);
+        var don28HoanTat = await db.DonHangs.AsNoTracking()
+            .Where(d => d.TrangThai == "COMPLETED" && d.TrangThaiThanhToan == "PAID" && (d.ThoiGianHoanTat ?? d.NgayTao) >= start28Utc)
+            .Select(d => new { T = d.ThoiGianHoanTat ?? d.NgayTao, d.TongTien })
+            .ToListAsync(ct);
+
+        var donTheoNgay = don28Tao.GroupBy(t => HienThi.SangGioVn(t).Date).ToDictionary(g => g.Key, g => g.Count());
+        var dtTheoNgay = don28HoanTat.GroupBy(x => HienThi.SangGioVn(x.T).Date).ToDictionary(g => g.Key, g => g.Sum(x => x.TongTien));
+        var hoatDong28Ngay = Enumerable.Range(0, 28)
+            .Select(i => start28Vn.AddDays(i))
+            .Select(d =>
+            {
+                var rev = dtTheoNgay.GetValueOrDefault(d);
+                return new DailyActivityPointVm
+                {
+                    IsoDate = d.ToString("yyyy-MM-dd"),
+                    DateLabel = d.ToString("dd/MM"),
+                    FullDateLabel = d.ToString("dd/MM/yyyy"),
+                    DayNumber = d.Day,
+                    Orders = donTheoNgay.GetValueOrDefault(d),
+                    Revenue = rev,
+                    RevenueFormatted = HienThi.Tien(rev),
+                    Profit = Math.Round(rev * tyLePhiSan, 0)
+                };
+            })
+            .ToList();
+
         return new AdminDashboardVm
         {
             TongNguoiDung = tk.TongNguoiDung,
@@ -216,7 +273,13 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
             PhienDangMo = await db.PhienDauGias.AsNoTracking().CountAsync(p => p.TrangThai == "SCHEDULED" || p.TrangThai == "RUNNING", ct),
             DonTheoTrangThai = theoTrangThai,
             TopDanhMuc = topDanhMuc,
-            DonMoiNhat = moiNhat
+            DonMoiNhat = moiNhat,
+            DonThanhToanOnline = donThanhToanOnline,
+            DoanhThuOnline = doanhThuOnline,
+            DoanhThuCod = doanhThuCod,
+            DoanhThuGapMat = doanhThuGapMat,
+            HoanTienChoXuLy = hoanTienChoXuLy,
+            HoatDong28Ngay = hoatDong28Ngay
         };
     }
 
@@ -244,6 +307,126 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
 
     public Task<ChartDataVm> GetAdminChartAsync(string mode, CancellationToken ct = default) =>
         BuildChartAsync(db.DonHangs.AsNoTracking(), mode, ct);
+
+    public async Task<ActivityMatrixVm> GetAdminActivityMatrixAsync(int? year = null, int? month = null, CancellationToken ct = default)
+    {
+        var nowVn = HienThi.SangGioVn(DateTime.UtcNow);
+        DateTime startVn;
+        DateTime endVnExclusive;
+        string rangeLabel;
+        int? selYear = null;
+        int? selMonth = null;
+
+        if (month is >= 1 and <= 12)
+        {
+            var y = year is >= 2020 and <= 2100 ? year.Value : nowVn.Year;
+            startVn = new DateTime(y, month.Value, 1);
+            var daysInMonth = DateTime.DaysInMonth(y, month.Value);
+            endVnExclusive = startVn.AddDays(daysInMonth);
+            rangeLabel = $"{startVn:dd/MM/yyyy} – {endVnExclusive.AddDays(-1):dd/MM/yyyy}";
+            selYear = y;
+            selMonth = month.Value;
+        }
+        else if (year is >= 2020 and <= 2100 && !month.HasValue)
+        {
+            // Nếu chỉ chọn Năm (Tháng = "28 ngày" nhưng chọn năm khác thì lấy tháng hiện tại hoặc mặc định 28 ngày gần nhất)
+            if (year.Value != nowVn.Year)
+            {
+                startVn = new DateTime(year.Value, 12, 1);
+                endVnExclusive = startVn.AddMonths(1);
+                rangeLabel = $"{startVn:dd/MM/yyyy} – {endVnExclusive.AddDays(-1):dd/MM/yyyy}";
+                selYear = year.Value;
+                selMonth = 12;
+            }
+            else
+            {
+                startVn = nowVn.Date.AddDays(-27);
+                endVnExclusive = nowVn.Date.AddDays(1);
+                rangeLabel = $"{startVn:dd/MM/yyyy} – {nowVn.Date:dd/MM/yyyy}";
+            }
+        }
+        else
+        {
+            startVn = nowVn.Date.AddDays(-27);
+            endVnExclusive = nowVn.Date.AddDays(1);
+            rangeLabel = $"{startVn:dd/MM/yyyy} – {nowVn.Date:dd/MM/yyyy}";
+        }
+
+        var startUtc = HienThi.TuGioVnSangUtc(startVn);
+        var endUtc = HienThi.TuGioVnSangUtc(endVnExclusive);
+
+        var donTao = await db.DonHangs.AsNoTracking()
+            .Where(d => d.NgayTao >= startUtc && d.NgayTao < endUtc)
+            .Select(d => d.NgayTao)
+            .ToListAsync(ct);
+
+        var donHoanTat = await db.DonHangs.AsNoTracking()
+            .Where(d => d.TrangThai == "COMPLETED" && d.TrangThaiThanhToan == "PAID" && (d.ThoiGianHoanTat ?? d.NgayTao) >= startUtc && (d.ThoiGianHoanTat ?? d.NgayTao) < endUtc)
+            .Select(d => new { T = d.ThoiGianHoanTat ?? d.NgayTao, d.TongTien })
+            .ToListAsync(ct);
+
+        var donTheoNgay = donTao.GroupBy(t => HienThi.SangGioVn(t).Date).ToDictionary(g => g.Key, g => g.Count());
+        var dtTheoNgay = donHoanTat.GroupBy(x => HienThi.SangGioVn(x.T).Date).ToDictionary(g => g.Key, g => g.Sum(x => x.TongTien));
+
+        var totalDays = (int)(endVnExclusive - startVn).TotalDays;
+        const decimal tyLePhiSan = 0.05m;
+        var days = Enumerable.Range(0, totalDays)
+            .Select(i => startVn.AddDays(i))
+            .Select(d =>
+            {
+                var rev = dtTheoNgay.GetValueOrDefault(d);
+                return new DailyActivityPointVm
+                {
+                    IsoDate = d.ToString("yyyy-MM-dd"),
+                    DateLabel = d.ToString("dd/MM"),
+                    FullDateLabel = d.ToString("dd/MM/yyyy"),
+                    DayNumber = d.Day,
+                    Orders = donTheoNgay.GetValueOrDefault(d),
+                    Revenue = rev,
+                    RevenueFormatted = HienThi.Tien(rev),
+                    Profit = Math.Round(rev * tyLePhiSan, 0)
+                };
+            })
+            .ToList();
+
+        return new ActivityMatrixVm
+        {
+            RangeLabel = rangeLabel,
+            TotalOrders = days.Sum(x => x.Orders),
+            MaxOrders = days.Count > 0 ? Math.Max(1, days.Max(x => x.Orders)) : 1,
+            SelectedYear = selYear,
+            SelectedMonth = selMonth,
+            Days = days
+        };
+    }
+
+    public async Task<List<DailyOrderPreviewVm>> GetAdminOrdersByDateAsync(DateTime dateVn, CancellationToken ct = default)
+    {
+        var dayStartUtc = HienThi.TuGioVnSangUtc(dateVn.Date);
+        var dayEndUtc = HienThi.TuGioVnSangUtc(dateVn.Date.AddDays(1));
+
+        var rows = await OrderManagementService.Rows(
+                db.DonHangs.AsNoTracking()
+                    .Where(d => d.NgayTao >= dayStartUtc && d.NgayTao < dayEndUtc)
+                    .OrderByDescending(d => d.NgayTao)
+                    .ThenByDescending(d => d.MaDonHang))
+            .Take(25)
+            .ToListAsync(ct);
+
+        return rows.Select(o => new DailyOrderPreviewVm
+        {
+            Id = o.Id,
+            MaDon = o.MaDon,
+            FirstItem = o.FirstItem ?? HienThi.Chon("Sản phẩm", "Product"),
+            BuyerName = o.BuyerName,
+            Total = o.Total,
+            TotalFormatted = HienThi.Tien(o.Total),
+            Status = o.Status,
+            StatusLabel = HienThi.TrangThaiDon(o.Status, o.HinhThucNhan),
+            StatusCss = HienThi.LopTrangThai(o.Status),
+            CreatedAtLabel = HienThi.NgayGio(o.CreatedAt)
+        }).ToList();
+    }
 
     /// <summary>mode = "day" (30 ngày gần nhất) hoặc "month" (12 tháng gần nhất). Doanh thu tính theo ngày hoàn tất, số đơn theo ngày tạo.</summary>
     private static async Task<ChartDataVm> BuildChartAsync(IQueryable<DonHang> q, string mode, CancellationToken ct)

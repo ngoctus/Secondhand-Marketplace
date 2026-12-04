@@ -1,102 +1,308 @@
 @model IReadOnlyList<SecondHandMarketplace.Web.Models.Entities.CuaHang>
 @{
     ViewData["Title"] = L["Admin_Sellers_Title"].Value;
-}
-<div class="container-fluid py-4">
-    <h2 class="h4 fw-bold mb-3">@L["Admin_Sellers_Title"]</h2>
+    var rawReturnUrl = ViewBag.ReturnUrl as string;
+    if (string.IsNullOrWhiteSpace(rawReturnUrl))
+    {
+        rawReturnUrl = Context.Request.Query["returnUrl"].ToString();
+    }
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    ViewData["HasBackLink"] = safeReturnUrl is not null;
+    var backLabel = safeReturnUrl switch
+    {
+        var u when u is not null && u.Contains("/Admin/Reports/Details", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại chi tiết báo cáo", "Back to report details"),
+        var u when u is not null && u.Contains("/Admin/Users", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại danh sách người dùng", "Back to users"),
+        var u when u is not null && u.Contains("/Admin/Disputes", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại chi tiết tranh chấp", "Back to dispute"),
+        not null => HienThi.Chon("Quay lại trang trước", "Back to previous page"),
+        _ => null
+    };
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var page = (int)(ViewBag.Page ?? 1);
+    var pageSize = (int)(ViewBag.PageSize ?? 10);
+    var totalPages = Math.Max(1, (int)(ViewBag.TotalPages ?? 1));
+    var total = (int)(ViewBag.Total ?? Model.Count);
+    var search = ViewBag.Search as string;
+    var status = ViewBag.Status as string;
+    var pageSizes = new[] { 6, 10, 20 };
+    var hasFilter = !string.IsNullOrWhiteSpace(search) || !string.IsNullOrWhiteSpace(status);
 
-    <div class="card border-0 shadow-sm rounded-4 mb-4">
-        <div class="card-body p-3">
-            <form method="get" class="row g-2 align-items-center">
-                <div class="col-md-5">
-                    <input name="search" value="@ViewBag.Search" class="form-control" placeholder="@L["Admin_Sellers_SearchPlaceholder"]" />
-                </div>
-                <div class="col-md-3">
-                    <select name="status" class="form-select">
-                        <option value="">@L["Common_AllStatuses"]</option>
-                        <option value="ACTIVE" selected="@(ViewBag.Status as string == "ACTIVE")">@L["Common_Active"]</option>
-                        <option value="LOCKED" selected="@(ViewBag.Status as string == "LOCKED")">@L["Common_Locked"]</option>
-                    </select>
-                </div>
-                <div class="col-auto">
-                    <button class="btn btn-primary px-4"><i class="bi bi-funnel me-1"></i>@L["Btn_Filter"]</button>
-                </div>
-            </form>
+    string BuildUrl(int? size = null) =>
+        Url.Action("Index", new { search, status, pageSize = size ?? pageSize, returnUrl = safeReturnUrl }) ?? "#";
+}
+
+<div data-rm-ajax-root data-rm-ajax-path="@Url.Action("Index")">
+    @if (safeReturnUrl is not null)
+    {
+        <div>
+            <a href="@safeReturnUrl" class="admin-back-link">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                <span>@backLabel</span>
+            </a>
+        </div>
+    }
+
+    <div class="page-head">
+        <div>
+            <h2>@L["Admin_Sellers_Title"]</h2>
+            <p class="muted">@HienThi.Chon("Quản lý hoạt động cửa hàng, trạng thái khóa và liên kết tới tài khoản chủ shop.", "Manage shop status, restrictions, and owner account links.")</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2" data-rm-ajax-slot="header-actions">
+            @if (hasFilter)
+            {
+                <a class="btn-rm-outline btn-sm text-decoration-none" asp-action="Index" asp-route-pageSize="@pageSize" asp-route-returnUrl="@safeReturnUrl">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    <span>@HienThi.Chon("Xóa lọc", "Clear filters")</span>
+                </a>
+            }
+            <span class="rm-pill rm-pill-neutral admin-tabular">
+                <i class="bi bi-shop" aria-hidden="true"></i>
+                <span>@HienThi.Chon($"{total} cửa hàng", $"{total} shops")</span>
+            </span>
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <!-- Bộ lọc -->
+    <form method="get" class="admin-filter-card" id="adminSellersFilterForm" data-rm-ajax-form>
+        @if (safeReturnUrl is not null)
+        {
+            <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+        }
+        <input type="hidden" name="pageSize" value="@pageSize" />
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-md flex-grow-1">
+                <input name="search" value="@search" class="form-control" placeholder="@L["Admin_Sellers_SearchPlaceholder"]" aria-label="@L["Admin_Sellers_SearchPlaceholder"]" />
+            </div>
+            <div class="col-lg-3 col-md-4">
+                <select name="status" class="form-select" aria-label="@L["Common_Status"]">
+                    <option value="">@L["Common_AllStatuses"]</option>
+                    <option value="ACTIVE" selected="@(status == "ACTIVE")">@L["Common_Active"]</option>
+                    <option value="LOCKED" selected="@(status == "LOCKED")">@L["Common_Locked"]</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button class="btn-rm-primary btn-sm" type="submit">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>@L["Btn_Filter"]</span>
+                </button>
+            </div>
+        </div>
+    </form>
+
+    <!-- Bảng danh sách cửa hàng -->
+    <div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up" data-rm-ajax-slot="table">
+        <div class="admin-ledger-topbar">
+            <span class="muted small admin-tabular">@HienThi.Chon($"Tổng cộng: {total} cửa hàng", $"{total} shops total")</span>
+            <div class="admin-pagesize-bar" role="group" aria-label="@HienThi.Chon("Số dòng mỗi trang", "Rows per page")">
+                <span class="small text-muted">@HienThi.Chon("Hiển thị:", "Show:")</span>
+                @foreach (var size in pageSizes)
+                {
+                    <a class="admin-pagesize-btn @(pageSize == size ? "is-active" : "")"
+                       href="@BuildUrl(size: size)">@size</a>
+                }
+            </div>
+        </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+            <table class="table table-hover align-middle mb-0 admin-table-stagger">
+                <thead>
                     <tr>
-                        <th class="ps-3">@L["Admin_Sellers_ColShop"]</th>
+                        <th>@L["Admin_Sellers_ColShop"]</th>
                         <th>@L["Admin_Sellers_ColOwner"]</th>
                         <th>@L["Admin_Sellers_ColContact"]</th>
                         <th>@L["Admin_Sellers_ColArea"]</th>
                         <th>@L["Common_Status"]</th>
-                        <th class="pe-3">@L["Common_Actions"]</th>
+                        <th class="text-end" style="width: 155px;">@L["Common_Actions"]</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var shop in Model)
                     {
                         <tr>
-                            <td class="ps-3">
-                                <strong>@shop.TenShop</strong>
-                                <div class="small text-muted">@shop.MoTa</div>
+                            <td style="max-width: 280px;">
+                                <a asp-action="Details" asp-route-id="@shop.MaCuaHang" asp-route-returnUrl="@currentUrl"
+                                   class="admin-row-title admin-text-link">@shop.TenShop</a>
+                                @if (!string.IsNullOrWhiteSpace(shop.MoTa))
+                                {
+                                    <div class="small admin-muted text-truncate" title="@shop.MoTa">@shop.MoTa</div>
+                                }
                             </td>
                             <td>
-                                @shop.NguoiDung.HoTen<br />
-                                <small class="text-muted">@shop.NguoiDung.Email</small>
+                                <a asp-controller="Users" asp-action="Details" asp-route-id="@shop.MaNguoiDung" asp-route-returnUrl="@currentUrl"
+                                   class="admin-row-title admin-text-link">@shop.NguoiDung.HoTen</a>
+                                <div class="small admin-muted">@shop.NguoiDung.Email</div>
+                                @if (shop.NguoiDung.TrangThai == "LOCKED")
+                                {
+                                    <div class="mt-1">
+                                        <a asp-controller="Users" asp-action="Details" asp-route-id="@shop.MaNguoiDung" asp-route-returnUrl="@currentUrl"
+                                           class="rm-pill rm-pill-danger text-decoration-none">
+                                            <i class="bi bi-person-lock" aria-hidden="true"></i>
+                                            <span>@HienThi.Chon("Tài khoản chủ shop đang bị khóa", "Owner account locked")</span>
+                                        </a>
+                                    </div>
+                                }
                             </td>
-                            <td>@shop.SoDienThoaiLienHe</td>
-                            <td>
+                            <td class="small admin-tabular">@shop.SoDienThoaiLienHe</td>
+                            <td class="small admin-muted">
                                 @if (shop.PhuongXa is not null && shop.TinhThanh is not null)
                                 {
                                     <span>@shop.PhuongXa.TenPhuongXa, @shop.TinhThanh.TenTinhThanh</span>
                                 }
                                 else
                                 {
-                                    <span class="text-muted">@L["Common_NotUpdated"]</span>
+                                    <span>@L["Common_NotUpdated"]</span>
                                 }
                             </td>
                             <td>
                                 @if (shop.TrangThai == "LOCKED")
                                 {
-                                    <span class="badge bg-danger">@HienThi.TrangThaiTaiKhoan("LOCKED")</span>
-                                    <div class="small text-muted">@shop.LyDoKhoa</div>
+                                    <span class="st st-locked">@HienThi.TrangThaiTaiKhoan("LOCKED")</span>
+                                    @if (!string.IsNullOrWhiteSpace(shop.LyDoKhoa))
+                                    {
+                                        <div class="small admin-muted mt-1">@shop.LyDoKhoa</div>
+                                    }
                                 }
                                 else
                                 {
-                                    <span class="badge bg-success">@HienThi.TrangThaiTaiKhoan("ACTIVE")</span>
+                                    <span class="st st-active">@HienThi.TrangThaiTaiKhoan("ACTIVE")</span>
                                 }
                             </td>
-                            <td class="pe-3">
-                                @if (shop.TrangThai == "ACTIVE")
-                                {
-                                    <form asp-action="Lock" method="post" class="d-flex gap-1">
-                                        <input type="hidden" name="id" value="@shop.MaCuaHang" />
-                                        <input name="reason" class="form-control form-control-sm" placeholder="@L["Admin_Users_LockReasonPlaceholder"]" required maxlength="500" />
-                                        <button class="btn btn-sm btn-danger text-nowrap">@L["Btn_Lock"]</button>
-                                    </form>
-                                }
-                                else
-                                {
-                                    <form asp-action="Unlock" method="post">
-                                        <input type="hidden" name="id" value="@shop.MaCuaHang" />
-                                        <button class="btn btn-sm btn-success">@L["Btn_Unlock"]</button>
-                                    </form>
-                                }
+                            <td class="text-end">
+                                <div class="admin-action-group">
+                                    <a asp-action="Details" asp-route-id="@shop.MaCuaHang" asp-route-returnUrl="@currentUrl"
+                                       class="btn-rm-outline btn-sm text-decoration-none text-nowrap">
+                                        <span>@L["Admin_Details"]</span>
+                                    </a>
+
+                                    <div class="dropdown">
+                                        <button type="button" class="admin-kebab-btn" data-bs-toggle="dropdown"
+                                                data-bs-popper-config='{"strategy":"fixed"}' data-bs-auto-close="true"
+                                                aria-label="@HienThi.Chon("Thêm thao tác", "More actions")">
+                                            <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end admin-kebab-menu">
+                                            <li>
+                                                <a class="dropdown-item" asp-controller="Reviews" asp-action="Details"
+                                                   asp-route-id="@shop.MaCuaHang" asp-route-returnUrl="@currentUrl">
+                                                    <i class="bi bi-star" aria-hidden="true"></i>
+                                                    <span>@HienThi.Chon("Rà soát đánh giá", "Reviews & Audit")</span>
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a class="dropdown-item" asp-controller="Users" asp-action="Details"
+                                                   asp-route-id="@shop.MaNguoiDung" asp-route-returnUrl="@currentUrl">
+                                                    <i class="bi bi-person" aria-hidden="true"></i>
+                                                    <span>@HienThi.Chon("Hồ sơ chủ shop", "Owner profile")</span>
+                                                </a>
+                                            </li>
+                                            <li><hr class="dropdown-divider my-1" /></li>
+                                            @if (shop.TrangThai == "ACTIVE")
+                                            {
+                                                <li>
+                                                    <button type="button" class="dropdown-item is-danger"
+                                                            data-bs-toggle="modal" data-bs-target="#modalKhoaShopIndex"
+                                                            data-shop-id="@shop.MaCuaHang" data-shop-name="@shop.TenShop">
+                                                        <i class="bi bi-lock" aria-hidden="true"></i>
+                                                        <span>@L["Btn_Lock"]</span>
+                                                    </button>
+                                                </li>
+                                            }
+                                            else if (shop.NguoiDung.TrangThai == "LOCKED")
+                                            {
+                                                <li>
+                                                    <a class="dropdown-item" asp-controller="Users" asp-action="Details"
+                                                       asp-route-id="@shop.MaNguoiDung" asp-route-returnUrl="@currentUrl">
+                                                        <i class="bi bi-person-lock" aria-hidden="true"></i>
+                                                        <span>@HienThi.Chon("Mở ở chi tiết chủ shop", "Unlock via owner")</span>
+                                                    </a>
+                                                </li>
+                                            }
+                                            else
+                                            {
+                                                <li>
+                                                    <form asp-action="Unlock" method="post" class="m-0">
+                                                        <input type="hidden" name="id" value="@shop.MaCuaHang" />
+                                                        @if (safeReturnUrl is not null)
+                                                        {
+                                                            <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+                                                        }
+                                                        <button class="dropdown-item" type="submit">
+                                                            <i class="bi bi-unlock" aria-hidden="true"></i>
+                                                            <span>@L["Btn_Unlock"]</span>
+                                                        </button>
+                                                    </form>
+                                                </li>
+                                            }
+                                        </ul>
+                                    </div>
+                                </div>
                             </td>
                         </tr>
                     }
                     @if (Model.Count == 0)
                     {
-                        <tr><td colspan="6" class="text-center text-muted py-4">@L["Admin_Sellers_Empty"]</td></tr>
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-5">
+                                <i class="bi bi-inbox fs-4 d-block mb-2" aria-hidden="true"></i>
+                                @L["Admin_Sellers_Empty"]
+                            </td>
+                        </tr>
                     }
                 </tbody>
             </table>
         </div>
     </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3" data-rm-ajax-slot="pager">
+        <span class="muted small admin-tabular">@HienThi.Chon($"Tổng cộng: {total} cửa hàng", $"{total} shops total")</span>
+        <partial name="_Pager" model="new PagerVm(page, totalPages)" />
+    </div>
 </div>
+
+@* Modal khóa cửa hàng *@
+<div class="modal fade" id="modalKhoaShopIndex" tabindex="-1" aria-labelledby="modalKhoaShopIndexLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-action="Lock" method="post" class="modal-content border rounded-4">
+            <input type="hidden" name="id" value="" />
+            @if (safeReturnUrl is not null)
+            {
+                <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+            }
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold text-danger" id="modalKhoaShopIndexLabel">
+                    <i class="bi bi-lock me-1" aria-hidden="true"></i>@L["Btn_Lock"]
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Btn_Close"]"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">@HienThi.Chon("Khóa cửa hàng:", "Lock shop:") <strong data-shop-target-name></strong></p>
+                <label class="form-label fw-semibold small">@L["Admin_Users_LockReasonPlaceholder"] <span class="text-danger">*</span></label>
+                <textarea name="reason" class="form-control" rows="3" maxlength="500" required
+                          placeholder="@L["Admin_Users_LockReasonPlaceholder"]"></textarea>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn-rm-outline btn-sm" data-bs-dismiss="modal">@L["Btn_Cancel"]</button>
+                <button type="submit" class="btn-rm-danger btn-sm">
+                    <i class="bi bi-lock me-1" aria-hidden="true"></i>@L["Btn_Lock"]
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var modal = document.getElementById('modalKhoaShopIndex');
+            if (!modal) return;
+            modal.addEventListener('show.bs.modal', function (event) {
+                var btn = event.relatedTarget;
+                if (!btn) return;
+                modal.querySelector('input[name="id"]').value = btn.getAttribute('data-shop-id') || '';
+                var nameEl = modal.querySelector('[data-shop-target-name]');
+                if (nameEl) nameEl.textContent = btn.getAttribute('data-shop-name') || '';
+            });
+        })();
+    </script>
+}

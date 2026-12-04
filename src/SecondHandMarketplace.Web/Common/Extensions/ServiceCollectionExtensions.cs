@@ -69,7 +69,7 @@ public static partial class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// ThÃªm service má»›i? ÄÄƒng kÃ½ á»Ÿ Ä‘Ã¢y (1 dÃ²ng). Lá»—i "Unable to resolve service..." = quÃªn dÃ²ng nÃ y.
+    /// ThÃªm service má»›i? ÄĐăng kÃ½ á»Ÿ Ä‘Ã¢y (1 dÃ²ng). Lá»—i "Unable to resolve service..." = quÃªn dÃ²ng nÃ y.
     /// </summary>
     public static IServiceCollection AddAppServices(this IServiceCollection services)
     {

@@ -945,4 +945,45 @@ public class OrderServiceTests
             Assert.Equal("PAID", d.TrangThaiThanhToan);
         });
     }
+
+    [Fact]
+    public async Task XacNhanDaNhanTienShopAsync_DonCodHoacRefundDue_KhongChoXacNhan()
+    {
+        using var db = GetInMemoryDbContext("OrderTest_BlockCodManualPayment");
+        var service = new OrderService(db, new FakeCartService());
+
+        var shop = new CuaHang { MaCuaHang = 9, MaNguoiDung = 99, TenShop = "Shop 99", TrangThai = "ACTIVE" };
+        var donCod = new DonHang
+        {
+            MaDonHang = 501,
+            MaNguoiDung = 2,
+            MaCuaHang = 9,
+            MaDon = "DH501",
+            TrangThai = "CONFIRMED",
+            PhuongThucThanhToan = "COD",
+            TrangThaiThanhToan = "UNPAID"
+        };
+        var donRefund = new DonHang
+        {
+            MaDonHang = 502,
+            MaNguoiDung = 2,
+            MaCuaHang = 9,
+            MaDon = "DH502",
+            TrangThai = "SHIPPING",
+            PhuongThucThanhToan = "BANK_TRANSFER",
+            TrangThaiThanhToan = "REFUND_DUE"
+        };
+        db.CuaHangs.Add(shop);
+        db.DonHangs.AddRange(donCod, donRefund);
+        await db.SaveChangesAsync();
+
+        var (okCod, msgCod) = await service.XacNhanDaNhanTienShopAsync(99, 501);
+        Assert.False(okCod);
+        Assert.Contains("COD", msgCod);
+        Assert.Equal("UNPAID", (await db.DonHangs.FindAsync(501))!.TrangThaiThanhToan);
+
+        var (okRefund, msgRefund) = await service.XacNhanDaNhanTienShopAsync(99, 502);
+        Assert.False(okRefund);
+        Assert.Contains("hoàn tiền", msgRefund);
+    }
 }

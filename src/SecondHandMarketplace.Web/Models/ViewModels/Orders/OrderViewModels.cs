@@ -42,6 +42,17 @@ public class CheckoutViewModel : IValidatableObject
     [StringLength(200)]
     public string? KhungGioNhan { get; set; }
 
+    /// <summary>Ngày giờ hẹn gặp trực tiếp dự kiến (giờ Việt Nam) khi chọn GAP_TRUC_TIEP.</summary>
+    public DateTime? ThoiGianHenGap { get; set; }
+
+    [StringLength(500)]
+    public string? GhiChuAnToanHen { get; set; }
+
+    /// <summary>Danh sách các điểm hẹn người mua đã tick chọn / tự đề xuất (phân tách bởi |||).</summary>
+    [StringLength(3000)]
+    public string? DiemHenDeXuatRaw { get; set; }
+
+
 
 
     [RegularExpression("^(COD|BANK_TRANSFER)$", ErrorMessage = "Phương thức thanh toán hiện chưa được hỗ trợ.")]
@@ -65,6 +76,15 @@ public class CheckoutViewModel : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (string.Equals(HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(DiaChiChiTiet) && !MaTinhThanh.HasValue && string.IsNullOrWhiteSpace(DiaChiNhan))
+            {
+                yield return new ValidationResult("Vui lòng nhập điểm hẹn công cộng hoặc chọn khu vực hẹn gặp.", new[] { nameof(DiaChiChiTiet) });
+            }
+            yield break;
+        }
+
         if (!MaTinhThanh.HasValue && string.IsNullOrWhiteSpace(DiaChiNhan))
         {
             yield return new ValidationResult("Vui lòng chọn Tỉnh/Thành phố nhận hàng.", new[] { nameof(MaTinhThanh) });
@@ -107,6 +127,7 @@ public class DonHangItemViewModel
     public string MaDon { get; set; } = string.Empty;
     public int MaCuaHang { get; set; }
     public string TenShop { get; set; } = string.Empty;
+    public string TrangThaiShop { get; set; } = "ACTIVE";
     public ThongTinThanhToanShopVm? ThanhToanShop { get; set; }
     public decimal TienHang { get; set; }
     public decimal PhiVanChuyen { get; set; }
@@ -115,6 +136,9 @@ public class DonHangItemViewModel
     public string TrangThaiThanhToan { get; set; } = "UNPAID";
     public string PhuongThucThanhToan { get; set; } = "COD";
     public string HinhThucNhan { get; set; } = "GIAO_HANG";
+    public string? DonViVanChuyen { get; set; }
+    public string? MaVanDon { get; set; }
+    public string? GhiChuVanChuyen { get; set; }
     public string TenNguoiNhan { get; set; } = string.Empty;
     public string SoDienThoaiNhan { get; set; } = string.Empty;
     public string DiaChiNhan { get; set; } = string.Empty;
@@ -144,6 +168,7 @@ public class DonHangChiTietViewModel
     public string MaDon { get; set; } = string.Empty;
     public int MaCuaHang { get; set; }
     public string TenShop { get; set; } = string.Empty;
+    public string TrangThaiShop { get; set; } = "ACTIVE";
     public ThongTinThanhToanShopVm? ThanhToanShop { get; set; }
     public string TenNguoiNhan { get; set; } = string.Empty;
     public string SoDienThoaiNhan { get; set; } = string.Empty;
@@ -156,6 +181,9 @@ public class DonHangChiTietViewModel
     public decimal TongTien { get; set; }
     public string PhuongThucThanhToan { get; set; } = "COD";
     public string HinhThucNhan { get; set; } = "GIAO_HANG";
+    public string? DonViVanChuyen { get; set; }
+    public string? MaVanDon { get; set; }
+    public string? GhiChuVanChuyen { get; set; }
     public string TrangThaiThanhToan { get; set; } = "UNPAID";
     public string TrangThai { get; set; } = "PENDING";
     public DateTime NgayTao { get; set; }
@@ -170,7 +198,9 @@ public class DonHangChiTietViewModel
     public List<LichSuTrangThaiDonViewModel> LichSuTrangThai { get; set; } = new();
     public int? MaTranhChap { get; set; }
     public bool CoTheHuy => SecondHandMarketplace.Web.Common.OrderRules.NguoiMuaDuocHuy(TrangThai);
-    public bool CoTheXacNhanNhanHang => TrangThai == "DELIVERED" || (HinhThucNhan == "GAP_TRUC_TIEP" && TrangThai == "SHIPPING");
+    public bool CoTheXacNhanNhanHang =>
+        TrangThai == "DELIVERED"
+        || (TrangThai == "SHIPPING" && (HinhThucNhan == "GAP_TRUC_TIEP" || !string.Equals(TrangThaiShop, "ACTIVE", StringComparison.OrdinalIgnoreCase)));
     public bool CoTheMoTranhChap => TrangThai == "SHIPPING" || TrangThai == "DELIVERED" || TrangThai == "COMPLETED";
 }
 

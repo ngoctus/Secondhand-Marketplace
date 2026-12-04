@@ -1,0 +1,462 @@
+@using SecondHandMarketplace.Web.Models.ViewModels.Admin
+@using SecondHandMarketplace.Web.Services.ProductReview
+@model AdminSellerDetailVm
+@{
+    ViewData["Title"] = HienThi.Chon($"Cửa hàng: {Model.TenShop}", $"Shop: {Model.TenShop}");
+    ViewData["HasBackLink"] = true;
+    var rawReturnUrl = ViewBag.ReturnUrl as string;
+    if (string.IsNullOrWhiteSpace(rawReturnUrl))
+    {
+        rawReturnUrl = Context.Request.Query["returnUrl"].ToString();
+    }
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    var backLabel = safeReturnUrl switch
+    {
+        var u when u is not null && u.Contains("/Admin/Reports/Details", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại chi tiết báo cáo", "Back to report details"),
+        var u when u is not null && u.Contains("/Admin/Users/Details", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại chi tiết người dùng", "Back to user details"),
+        var u when u is not null && u.Contains("/Admin/Users", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại danh sách người dùng", "Back to users"),
+        var u when u is not null && u.Contains("/Admin/BannedShopOrders", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại đơn shop bị khóa", "Back to banned shop orders"),
+        var u when u is not null && u.Contains("/Admin/Reviews", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại rà soát đánh giá", "Back to review audit"),
+        not null => HienThi.Chon("Quay lại trang trước", "Back to previous page"),
+        _ => HienThi.Chon("Quay lại danh sách cửa hàng", "Back to shops")
+    };
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var ratingStr = Model.AverageRating.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+    var violationPct = Model.ViolationThreshold > 0
+        ? Math.Min(100, (int)Math.Round(Model.OwnerEffectiveViolations * 100.0 / Model.ViolationThreshold))
+        : 0;
+    var meterClass = violationPct >= 80 ? "is-danger" : (violationPct >= 40 ? "is-warn" : "");
+}
+
+<div>
+    @if (safeReturnUrl is not null)
+    {
+        <a href="@safeReturnUrl" class="admin-back-link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@backLabel</span>
+        </a>
+    }
+    else
+    {
+        <a asp-action="Index" class="admin-back-link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@backLabel</span>
+        </a>
+    }
+</div>
+
+<section class="admin-detail-header-card admin-reveal-section" data-rm-reveal="up">
+    <div class="admin-detail-header-top">
+        <div class="d-flex align-items-start gap-3">
+            @if (!string.IsNullOrWhiteSpace(Model.Logo))
+            {
+                <img src="@Model.Logo" alt="@Model.TenShop" class="rounded-3 border object-fit-cover flex-shrink-0" style="width: 58px; height: 58px;" />
+            }
+            else
+            {
+                <span class="admin-stat-icon flex-shrink-0" style="width: 54px; height: 54px;">
+                    <i class="bi bi-shop" aria-hidden="true"></i>
+                </span>
+            }
+            <div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <h2 class="admin-detail-title mb-0">@Model.TenShop</h2>
+                    <span class="st @(Model.TrangThai == "ACTIVE" ? "st-active" : "st-locked")">
+                        @HienThi.TrangThaiTaiKhoan(Model.TrangThai)
+                    </span>
+                </div>
+                <div class="admin-detail-meta">
+                    <span>
+                        <i class="bi bi-person" aria-hidden="true"></i>
+                        <a asp-controller="Users" asp-action="Details" asp-route-id="@Model.OwnerId" asp-route-returnUrl="@currentUrl" class="admin-text-link">
+                            @Model.OwnerName
+                        </a>
+                    </span>
+                    <span><i class="bi bi-geo-alt" aria-hidden="true"></i> @Model.KhuVuc</span>
+                    <span class="admin-tabular"><i class="bi bi-clock" aria-hidden="true"></i> @HienThi.NgayGio(Model.NgayTao)</span>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a asp-controller="Reviews" asp-action="Details" asp-route-id="@Model.MaCuaHang" asp-route-returnUrl="@currentUrl"
+               class="btn-rm-outline btn-sm text-decoration-none">
+                <i class="bi bi-star" aria-hidden="true"></i>
+                <span>@HienThi.Chon("Đánh giá & Rà soát", "Reviews & Audit")</span>
+            </a>
+            <a asp-controller="Orders" asp-action="Index" asp-route-shopId="@Model.MaCuaHang" asp-route-returnUrl="@currentUrl"
+               class="btn-rm-outline btn-sm text-decoration-none">
+                <i class="bi bi-box-seam" aria-hidden="true"></i>
+                <span>@HienThi.Chon("Đơn hàng của shop", "Shop orders")</span>
+            </a>
+        </div>
+    </div>
+</section>
+
+@if (Model.NeedsQualityReview)
+{
+    <div class="admin-detail-alert admin-reveal-section justify-content-between align-items-center" data-rm-reveal="up">
+        <div class="d-flex align-items-start gap-2">
+            <i class="bi bi-exclamation-triangle-fill mt-1" aria-hidden="true"></i>
+            <div>
+                <strong>@HienThi.Chon("Cảnh báo chất lượng:", "Quality alert:")</strong>
+                @HienThi.Chon(
+                    $"Điểm đánh giá trung bình đạt {ratingStr}★ ({Model.ReviewCount} đánh giá), thuộc diện cần rà soát chất lượng.",
+                    $"Average rating is {ratingStr}★ ({Model.ReviewCount} reviews), flagged for quality review.")
+            </div>
+        </div>
+        <a asp-controller="Reviews" asp-action="Details" asp-route-id="@Model.MaCuaHang" asp-route-returnUrl="@currentUrl"
+           class="btn-rm-outline btn-sm text-decoration-none flex-shrink-0">
+            @HienThi.Chon("Mở Rà soát đánh giá", "Inspect reviews")
+        </a>
+    </div>
+}
+
+<!-- 4 thẻ tóm tắt nhanh -->
+<section class="admin-stat-strip" data-rm-stagger>
+    <a class="admin-stat-tile" asp-controller="Reviews" asp-action="Details" asp-route-id="@Model.MaCuaHang" asp-route-returnUrl="@currentUrl">
+        <span class="admin-stat-icon @(Model.AverageRating > 0 && Model.AverageRating < 3.0m ? "is-warm" : "is-success")"><i class="bi bi-star-fill" aria-hidden="true"></i></span>
+        <div>
+            <div class="admin-stat-label">@HienThi.Chon("Điểm trung bình", "Average rating")</div>
+            <div class="admin-stat-val admin-tabular">@ratingStr ★ <span class="small fw-normal admin-muted">(@Model.ReviewCount)</span></div>
+        </div>
+    </a>
+    <div class="admin-stat-tile">
+        <span class="admin-stat-icon"><i class="bi bi-bag-check" aria-hidden="true"></i></span>
+        <div>
+            <div class="admin-stat-label">@HienThi.Chon("Sản phẩm đang bán", "Active listings")</div>
+            <div class="admin-stat-val admin-tabular">@Model.ActiveProducts <span class="small fw-normal admin-muted">/ @Model.TotalProducts</span></div>
+        </div>
+    </div>
+    <a class="admin-stat-tile" asp-controller="Orders" asp-action="Index" asp-route-shopId="@Model.MaCuaHang" asp-route-returnUrl="@currentUrl">
+        <span class="admin-stat-icon is-success"><i class="bi bi-receipt" aria-hidden="true"></i></span>
+        <div>
+            <div class="admin-stat-label">@HienThi.Chon("Đơn hoàn tất / Doanh thu", "Completed orders")</div>
+            <div class="admin-stat-val admin-tabular">@Model.CompletedOrders <span class="small fw-normal admin-muted">/ @Model.TotalOrders</span></div>
+        </div>
+    </a>
+    <div class="admin-stat-tile">
+        <span class="admin-stat-icon @(Model.TotalReports > 0 ? "is-warm" : "")"><i class="bi bi-flag" aria-hidden="true"></i></span>
+        <div>
+            <div class="admin-stat-label">@HienThi.Chon("Báo cáo liên quan", "Related reports")</div>
+            <div class="admin-stat-val admin-tabular">@Model.TotalReports</div>
+        </div>
+    </div>
+</section>
+
+<div class="row g-4">
+    <!-- Cột trái: Hồ sơ shop, Sản phẩm gần đây, Đơn hàng gần đây, Báo cáo -->
+    <div class="col-lg-8">
+        <div class="admin-detail-card mb-4 admin-reveal-section" data-rm-reveal="up">
+            <div class="admin-detail-card-head">
+                <h3><i class="bi bi-shop me-1" aria-hidden="true"></i>@HienThi.Chon("Hồ sơ cửa hàng & Thanh toán", "Shop Profile & Payouts")</h3>
+                <span class="small admin-muted admin-tabular">ID #@Model.MaCuaHang</span>
+            </div>
+            <div class="row g-3 small mb-3">
+                <div class="col-sm-6">
+                    <div class="admin-muted">@HienThi.Chon("Số điện thoại liên hệ", "Contact phone")</div>
+                    <div class="fw-semibold admin-tabular">@Model.SoDienThoaiLienHe</div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="admin-muted">@HienThi.Chon("Doanh thu hoàn tất", "Completed revenue")</div>
+                    <div class="fw-semibold admin-tabular text-success">@Model.CompletedRevenue.ToString("N0") ₫</div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="admin-muted">@L["Admin_Sellers_ColArea"]</div>
+                    <div class="fw-semibold">@Model.KhuVuc</div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="admin-muted">@HienThi.Chon("Địa chỉ chi tiết", "Detailed address")</div>
+                    <div class="fw-semibold">@(string.IsNullOrWhiteSpace(Model.DiaChiChiTiet) ? "—" : Model.DiaChiChiTiet)</div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Model.NganHang) || !string.IsNullOrWhiteSpace(Model.SoTaiKhoan))
+                {
+                    <div class="col-12">
+                        <div class="admin-detail-subcard">
+                            <div class="admin-detail-kicker">@HienThi.Chon("Tài khoản nhận chuyển khoản (VietQR)", "Bank account for payouts")</div>
+                            <div class="fw-semibold admin-tabular">
+                                @(Model.NganHang ?? Model.MaNganHang ?? "—") — @(Model.SoTaiKhoan ?? "—")
+                                @if (!string.IsNullOrWhiteSpace(Model.TenChuTaiKhoan))
+                                {
+                                    <span class="admin-muted fw-normal"> · @Model.TenChuTaiKhoan</span>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="admin-detail-subcard">
+                <div class="admin-detail-kicker">@HienThi.Chon("Mô tả cửa hàng", "Shop description")</div>
+                <div class="admin-report-desc small">@(string.IsNullOrWhiteSpace(Model.MoTa) ? "—" : Model.MoTa.Trim())</div>
+            </div>
+        </div>
+
+        <!-- Sản phẩm gần đây -->
+        <div class="admin-ledger-panel mb-4 admin-reveal-section" data-rm-reveal="up">
+            <div class="d-flex justify-content-between align-items-center px-4 pt-3 pb-2 border-bottom">
+                <h3 class="h6 fw-semibold mb-0"><i class="bi bi-box2 me-1" aria-hidden="true"></i>@HienThi.Chon("Sản phẩm gần đây", "Recent products")</h3>
+                <span class="small admin-muted admin-tabular">@HienThi.Chon($"{Model.PendingProducts} chờ duyệt · {Model.TotalProducts} tổng", $"{Model.PendingProducts} pending · {Model.TotalProducts} total")</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>@L["AdminMod_ColProduct"]</th>
+                            <th>@L["AdminMod_ColPrice"]</th>
+                            <th>@L["Common_Status"]</th>
+                            <th>@L["Common_CreatedAt"]</th>
+                            <th class="text-end"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.RecentProducts.Count == 0)
+                        {
+                            <tr><td colspan="5" class="text-center py-4 text-muted">@HienThi.Chon("Cửa hàng chưa có sản phẩm nào.", "No products listed yet.")</td></tr>
+                        }
+                        @foreach (var p in Model.RecentProducts)
+                        {
+                            <tr>
+                                <td>
+                                    <a asp-controller="Products" asp-action="Details" asp-route-id="@p.MaSanPham" asp-route-returnUrl="@currentUrl"
+                                       class="admin-row-title admin-text-link">@p.Ten</a>
+                                </td>
+                                <td class="admin-tabular fw-medium">@(p.Gia.HasValue ? $"{p.Gia.Value:N0} ₫" : "—")</td>
+                                <td><span class="rm-pill rm-pill-neutral">@ReviewDisplay.StatusText(p.TrangThai)</span></td>
+                                <td class="small admin-muted admin-tabular">@HienThi.NgayGio(p.NgayTao)</td>
+                                <td class="text-end">
+                                    <a asp-controller="Products" asp-action="Details" asp-route-id="@p.MaSanPham" asp-route-returnUrl="@currentUrl"
+                                       class="btn-rm-outline btn-sm text-decoration-none">@L["Admin_Details"]</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Đơn hàng gần đây -->
+        <div class="admin-ledger-panel mb-4 admin-reveal-section" data-rm-reveal="up">
+            <div class="d-flex justify-content-between align-items-center px-4 pt-3 pb-2 border-bottom">
+                <h3 class="h6 fw-semibold mb-0"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>@HienThi.Chon("Đơn hàng gần đây", "Recent orders")</h3>
+                <a asp-controller="Orders" asp-action="Index" asp-route-shopId="@Model.MaCuaHang" asp-route-returnUrl="@currentUrl" class="small admin-text-link">
+                    @HienThi.Chon("Xem tất cả đơn", "All shop orders") &rarr;
+                </a>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>@L["AdminRev_ColOrderCode"]</th>
+                            <th>@HienThi.Chon("Người mua", "Buyer")</th>
+                            <th>@L["AdminRev_ColTotal"]</th>
+                            <th>@L["Common_Status"]</th>
+                            <th>@L["AdminRev_ColOrderDate"]</th>
+                            <th class="text-end"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.RecentOrders.Count == 0)
+                        {
+                            <tr><td colspan="6" class="text-center py-4 text-muted">@L["AdminRev_NoOrders"]</td></tr>
+                        }
+                        @foreach (var o in Model.RecentOrders)
+                        {
+                            <tr>
+                                <td class="fw-semibold admin-tabular">#@o.MaDon</td>
+                                <td>@o.BuyerName</td>
+                                <td class="fw-semibold admin-tabular">@HienThi.Tien(o.TongTien)</td>
+                                <td><span class="@HienThi.LopTrangThai(o.TrangThai)">@HienThi.TrangThaiDon(o.TrangThai)</span></td>
+                                <td class="small admin-muted admin-tabular">@HienThi.NgayGio(o.NgayTao)</td>
+                                <td class="text-end">
+                                    <a asp-controller="Orders" asp-action="Details" asp-route-id="@o.MaDonHang" asp-route-returnUrl="@currentUrl"
+                                       class="btn-rm-outline btn-sm text-decoration-none">@L["Admin_Details"]</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @if (Model.RecentReports.Count > 0)
+        {
+            <div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up">
+                <div class="px-4 pt-3 pb-2 border-bottom">
+                    <h3 class="h6 fw-semibold mb-0"><i class="bi bi-flag me-1" aria-hidden="true"></i>@HienThi.Chon("Báo cáo vi phạm gần đây", "Recent violation reports")</h3>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>@HienThi.Chon("Mã", "ID")</th>
+                                <th>@HienThi.Chon("Loại", "Type")</th>
+                                <th>@HienThi.Chon("Lý do", "Reason")</th>
+                                <th>@L["Common_Status"]</th>
+                                <th>@L["Common_CreatedAt"]</th>
+                                <th class="text-end"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var rep in Model.RecentReports)
+                            {
+                                <tr>
+                                    <td class="admin-tabular fw-medium">#@rep.MaBaoCao</td>
+                                    <td><span class="rm-pill rm-pill-neutral">@rep.LoaiDoiTuong</span></td>
+                                    <td class="small">@rep.LyDo</td>
+                                    <td><span class="rm-pill @(rep.TrangThai == "PENDING" ? "rm-pill-warn" : rep.TrangThai == "RESOLVED" ? "rm-pill-success" : "rm-pill-neutral")">@rep.TrangThai</span></td>
+                                    <td class="small admin-muted admin-tabular">@HienThi.NgayGio(rep.NgayTao)</td>
+                                    <td class="text-end">
+                                        <a asp-controller="Reports" asp-action="Details" asp-route-id="@rep.MaBaoCao" asp-route-returnUrl="@currentUrl"
+                                           class="btn-rm-outline btn-sm text-decoration-none">@L["Admin_Details"]</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Cột phải bám dính: Chủ cửa hàng & Thao tác quản trị -->
+    <div class="col-lg-4">
+        <div class="admin-detail-sticky">
+            <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                <div class="admin-detail-card-head">
+                    <h3>@L["Admin_Sellers_ColOwner"]</h3>
+                    <a asp-controller="Users" asp-action="Details" asp-route-id="@Model.OwnerId" asp-route-returnUrl="@currentUrl"
+                       class="small admin-text-link">@HienThi.Chon("Hồ sơ chủ shop", "Owner profile") &rarr;</a>
+                </div>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="admin-muted">@L["Account_FullName"]</span>
+                        <a asp-controller="Users" asp-action="Details" asp-route-id="@Model.OwnerId" asp-route-returnUrl="@currentUrl"
+                           class="fw-semibold admin-text-link text-end">@Model.OwnerName</a>
+                    </div>
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="admin-muted">@L["Account_Email"]</span>
+                        <span class="text-end text-break">@Model.OwnerEmail</span>
+                    </div>
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="admin-muted">@L["Account_Phone"]</span>
+                        <span class="text-end admin-tabular">@(string.IsNullOrWhiteSpace(Model.OwnerPhone) ? "—" : Model.OwnerPhone)</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="admin-muted">@HienThi.Chon("Trạng thái TK:", "Account status:")</span>
+                        <span class="st @(Model.OwnerStatus == "ACTIVE" ? "st-active" : "st-locked")">
+                            @HienThi.TrangThaiTaiKhoan(Model.OwnerStatus)
+                        </span>
+                    </div>
+                    @if (Model.OwnerLockCount > 0)
+                    {
+                        <div class="d-flex justify-content-between gap-2">
+                            <span class="admin-muted">@HienThi.Chon("Số lần bị khóa:", "Lock count:")</span>
+                            <strong class="admin-tabular">@Model.OwnerLockCount</strong>
+                        </div>
+                    }
+                    <div class="pt-2 mt-1 border-top">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="admin-muted">@L["AdminMod_SellerViolations"]</span>
+                            <strong class="admin-tabular">@Model.OwnerEffectiveViolations / @Model.ViolationThreshold</strong>
+                        </div>
+                        <div class="admin-violation-meter mb-2">
+                            <div class="admin-violation-meter-fill @meterClass" style="width: @violationPct%;"></div>
+                        </div>
+                        <a asp-controller="Violations" asp-action="Index" asp-route-sellerId="@Model.OwnerId" asp-route-returnUrl="@currentUrl"
+                           class="btn-rm-outline btn-sm w-100 text-decoration-none">
+                            <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                            <span>@L["AdminMod_ViewHistory"] (@Model.OwnerTotalViolations)</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                <div class="admin-detail-card-head">
+                    <h3>@HienThi.Chon("Can thiệp cửa hàng", "Shop Actions")</h3>
+                </div>
+
+                @if (Model.TrangThai == "LOCKED")
+                {
+                    <div class="admin-inline-note is-danger mb-3">
+                        <div><strong>@HienThi.Chon("Đang bị khóa", "Currently locked")</strong></div>
+                        @if (!string.IsNullOrWhiteSpace(Model.LyDoKhoa))
+                        {
+                            <div class="mt-1">@Model.LyDoKhoa</div>
+                        }
+                        @if (Model.ThoiGianKhoa.HasValue)
+                        {
+                            <div class="small admin-muted admin-tabular mt-1">@HienThi.NgayGio(Model.ThoiGianKhoa.Value)</div>
+                        }
+                    </div>
+
+                    @if (Model.OwnerStatus == "LOCKED")
+                    {
+                        <div class="admin-inline-note is-warn mb-3">
+                            @HienThi.Chon("Tài khoản chủ shop cũng đang bị khóa. Mở khóa chủ shop tại trang Chi tiết người dùng sẽ tự động mở cả cửa hàng.", "The owner account is locked. Unlocking the owner account will also unlock this shop.")
+                        </div>
+                        <a asp-controller="Users" asp-action="Details" asp-route-id="@Model.OwnerId" asp-route-returnUrl="@currentUrl"
+                           class="btn-rm-outline btn-sm w-100 text-decoration-none">
+                            <i class="bi bi-person-lock" aria-hidden="true"></i>
+                            <span>@HienThi.Chon("Mở tại chi tiết người dùng", "Open owner account")</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <form asp-action="Unlock" method="post">
+                            <input type="hidden" name="id" value="@Model.MaCuaHang" />
+                            <input type="hidden" name="returnTo" value="details" />
+                            @if (safeReturnUrl is not null)
+                            {
+                                <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+                            }
+                            <button class="btn-rm-primary w-100" type="submit">
+                                <i class="bi bi-unlock" aria-hidden="true"></i>
+                                <span>@L["Btn_Unlock"]</span>
+                            </button>
+                        </form>
+                    }
+                }
+                else
+                {
+                    <form asp-action="Lock" method="post" class="mb-3">
+                        <input type="hidden" name="id" value="@Model.MaCuaHang" />
+                        <input type="hidden" name="returnTo" value="details" />
+                        @if (safeReturnUrl is not null)
+                        {
+                            <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+                        }
+                        <label class="form-label small fw-semibold">@HienThi.Chon("Khóa cửa hàng", "Lock shop") <span class="text-danger">*</span></label>
+                        <textarea name="reason" class="form-control form-control-sm mb-2" rows="3" maxlength="500" required
+                                  placeholder="@L["Admin_Users_LockReasonPlaceholder"]"></textarea>
+                        <button class="btn-rm-danger btn-sm w-100" type="submit">
+                            <i class="bi bi-lock" aria-hidden="true"></i>
+                            <span>@L["Btn_Lock"]</span>
+                        </button>
+                    </form>
+                }
+
+                <div class="pt-3 mt-3 border-top">
+                    <form asp-action="Warn" method="post">
+                        <input type="hidden" name="id" value="@Model.MaCuaHang" />
+                        @if (safeReturnUrl is not null)
+                        {
+                            <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+                        }
+                        <label class="form-label small fw-semibold">@HienThi.Chon("Gửi cảnh cáo tới chủ shop", "Send warning notice")</label>
+                        <textarea name="reason" class="form-control form-control-sm mb-2" rows="2" maxlength="1000" required
+                                  placeholder="@HienThi.Chon("Nhập nội dung nhắc nhở / cảnh cáo...", "Enter warning notice...")"></textarea>
+                        <button class="btn-rm-outline btn-sm w-100" type="submit">
+                            <i class="bi bi-megaphone" aria-hidden="true"></i>
+                            <span>@HienThi.Chon("Gửi cảnh cáo", "Send warning")</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

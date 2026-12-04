@@ -35,6 +35,47 @@ public sealed class DashboardController(IDashboardService dashboard, AppDbContex
         Json(await dashboard.GetAdminChartAsync(mode, ct));
 
     [HttpGet]
+    public async Task<IActionResult> ActivityMatrix(int? year = null, int? month = null, CancellationToken ct = default) =>
+        Json(await dashboard.GetAdminActivityMatrixAsync(year, month, ct));
+
+    [HttpGet]
+    public async Task<IActionResult> OrdersByDate(string date, string? returnUrl = null, CancellationToken ct = default)
+    {
+        if (!DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
+            return BadRequest(new { error = "Invalid date" });
+
+        var safeReturn = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
+            ? returnUrl
+            : Url.Action("Index", "Dashboard");
+
+        var items = await dashboard.GetAdminOrdersByDateAsync(parsedDate, ct);
+        return Json(new
+        {
+            isoDate = parsedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            displayDate = parsedDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+            ordersUrl = Url.Action("Index", "Orders", new
+            {
+                from = parsedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                to = parsedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                returnUrl = safeReturn
+            }),
+            totalOrders = items.Count,
+            items = items.Select(x => new
+            {
+                id = x.Id,
+                maDon = x.MaDon,
+                firstItem = x.FirstItem,
+                buyerName = x.BuyerName,
+                totalFormatted = x.TotalFormatted,
+                statusLabel = x.StatusLabel,
+                statusCss = x.StatusCss,
+                createdAtLabel = x.CreatedAtLabel,
+                detailUrl = Url.Action("Details", "Orders", new { id = x.Id, returnUrl = safeReturn })
+            })
+        });
+    }
+
+    [HttpGet]
     public async Task<IActionResult> ExportCsv(CancellationToken ct)
     {
         var tyLeMacDinh = await db.CauHinhHoaHongs.AsNoTracking()

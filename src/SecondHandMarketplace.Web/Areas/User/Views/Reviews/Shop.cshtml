@@ -1,9 +1,18 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Reviews.DanhSachDanhGiaTheoShopVm
+@inject SecondHandMarketplace.Web.Services.Shops.IShopService ShopService
+@using SecondHandMarketplace.Web.Security
 @{
     ViewData["Title"] = L["ShopRevMgr_Title"].Value;
+    var currentUserId = User.LayNguoiDungId();
+    var currentShop = currentUserId.HasValue ? await ShopService.GetByOwnerAsync(currentUserId.Value) : null;
+    var isShopLocked = currentShop is not null && string.Equals(currentShop.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
 }
 
 <div class="container my-4" style="max-width: 950px;">
+    @if (isShopLocked)
+    {
+        <partial name="_ShopLockedBanner" model="@HienThi.Chon("Cửa hàng đang bị khóa — bạn chỉ có thể xem đánh giá, không thể viết hoặc chỉnh sửa phản hồi.", "Shop is locked — writing or editing review replies is disabled.")" />
+    }
     <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-2">
         <div>
             <h2 class="h3 fw-bold text-dark mb-1 font-serif">
@@ -186,37 +195,47 @@
                         }
 
                         <div class="border-top pt-3">
-                            <button class="btn-rm-outline rounded-pill py-1 px-3 small" type="button"
-                                    data-bs-toggle="collapse" data-bs-target="#reply-form-@review.MaDanhGia"
-                                    aria-expanded="false" aria-controls="reply-form-@review.MaDanhGia">
-                                <i class="bi bi-chat-right-text me-1"></i>
-                                @(string.IsNullOrWhiteSpace(review.PhanHoiShop) ? L["ShopRevMgr_BtnWriteReply"].Value : L["ShopRevMgr_BtnEditReply"].Value)
-                            </button>
+                            @if (isShopLocked)
+                            {
+                                <button class="btn btn-secondary rounded-pill py-1 px-3 small" type="button" disabled style="opacity: 0.55; cursor: not-allowed;">
+                                    <i class="bi bi-lock-fill me-1"></i>
+                                    @(string.IsNullOrWhiteSpace(review.PhanHoiShop) ? L["ShopRevMgr_BtnWriteReply"].Value : L["ShopRevMgr_BtnEditReply"].Value)
+                                </button>
+                            }
+                            else
+                            {
+                                <button class="btn-rm-outline rounded-pill py-1 px-3 small" type="button"
+                                        data-bs-toggle="collapse" data-bs-target="#reply-form-@review.MaDanhGia"
+                                        aria-expanded="false" aria-controls="reply-form-@review.MaDanhGia">
+                                    <i class="bi bi-chat-right-text me-1"></i>
+                                    @(string.IsNullOrWhiteSpace(review.PhanHoiShop) ? L["ShopRevMgr_BtnWriteReply"].Value : L["ShopRevMgr_BtnEditReply"].Value)
+                                </button>
 
-                            <div class="collapse mt-3" id="reply-form-@review.MaDanhGia">
-                                <form asp-action="PhanHoi" method="post" class="p-3 rounded-3 border" style="background-color: var(--color-surface); border-color: var(--color-border-subtle) !important;">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="MaDanhGia" value="@review.MaDanhGia" />
-                                    <input type="hidden" name="returnUrl" value="@Context.Request.Path@Context.Request.QueryString#review-@review.MaDanhGia" />
+                                <div class="collapse mt-3" id="reply-form-@review.MaDanhGia">
+                                    <form asp-action="PhanHoi" method="post" class="p-3 rounded-3 border" style="background-color: var(--color-surface); border-color: var(--color-border-subtle) !important;">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="MaDanhGia" value="@review.MaDanhGia" />
+                                        <input type="hidden" name="returnUrl" value="@Context.Request.Path@Context.Request.QueryString#review-@review.MaDanhGia" />
 
-                                    <div class="mb-2">
-                                        <label class="form-label fw-semibold small text-dark">
-                                            @L["ShopRevMgr_ReplyFieldLabel"]
-                                        </label>
-                                        <textarea name="PhanHoi" class="form-control form-control-sm" rows="3" maxlength="1000"
-                                                  placeholder="@L["ShopRevMgr_ReplyPlaceholder"]" required>@review.PhanHoiShop</textarea>
-                                        <div class="form-text" style="font-size: 11.5px;">@L["ShopRevMgr_ReplyHint"]</div>
-                                    </div>
+                                        <div class="mb-2">
+                                            <label class="form-label fw-semibold small text-dark">
+                                                @L["ShopRevMgr_ReplyFieldLabel"]
+                                            </label>
+                                            <textarea name="PhanHoi" class="form-control form-control-sm" rows="3" maxlength="1000"
+                                                      placeholder="@L["ShopRevMgr_ReplyPlaceholder"]" required>@review.PhanHoiShop</textarea>
+                                            <div class="form-text" style="font-size: 11.5px;">@L["ShopRevMgr_ReplyHint"]</div>
+                                        </div>
 
-                                    <div class="d-flex justify-content-end gap-2">
-                                        <button type="button" class="btn-rm-outline rounded-pill py-1 px-3 small"
-                                                data-bs-toggle="collapse" data-bs-target="#reply-form-@review.MaDanhGia">@L["Btn_Cancel"]</button>
-                                        <button type="submit" class="btn-rm-primary rounded-pill py-1 px-4 small">
-                                            <i class="bi bi-send me-1"></i>@L["ShopRevMgr_BtnSendReply"]
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
+                                        <div class="d-flex justify-content-end gap-2">
+                                            <button type="button" class="btn-rm-outline rounded-pill py-1 px-3 small"
+                                                    data-bs-toggle="collapse" data-bs-target="#reply-form-@review.MaDanhGia">@L["Btn_Cancel"]</button>
+                                            <button type="submit" class="btn-rm-primary rounded-pill py-1 px-4 small">
+                                                <i class="bi bi-send me-1"></i>@L["ShopRevMgr_BtnSendReply"]
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            }
                         </div>
                     </div>
                 }

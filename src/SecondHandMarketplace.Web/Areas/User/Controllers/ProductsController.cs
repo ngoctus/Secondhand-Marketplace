@@ -106,6 +106,15 @@ public class ProductsController : UserBaseController
     public async Task<IActionResult> Create(ProductFormVm form, List<IFormFile>? AnhMoi, IFormFile? VideoMoi, bool? GuiDuyet, CancellationToken cancellationToken = default)
     {
         var userId = User.LayNguoiDungId()!.Value;
+        if (_shops is not null)
+        {
+            var shop = await _shops.GetByOwnerAsync(userId, cancellationToken);
+            if (shop is not null && !string.Equals(shop.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                this.ThongBaoLoi("Cửa hàng của bạn đang bị khóa, không thể đăng bán sản phẩm mới.");
+                return RedirectToAction("Index", "Shop");
+            }
+        }
         var (anh, loiLuu) = await LuuAnhLenKhoAsync(AnhMoi, cancellationToken);
         if (loiLuu is not null) ModelState.AddModelError(string.Empty, loiLuu);
 

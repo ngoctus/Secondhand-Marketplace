@@ -44,7 +44,7 @@
                 <form asp-area="User" asp-controller="Cart" asp-action="Them" method="post"
                       class="rm-add-to-cart-form m-0"
                       data-product-name="@Model.Name"
-                      data-product-price="@(Model.Price.ToString("N0") + "đ")"
+                      data-product-price="@HienThi.Tien(Model.Price)"
                       data-product-image="@(Model.ImageUrl ?? "")">
                     @if (User.Identity?.IsAuthenticated == true)
                     {
@@ -69,7 +69,7 @@
         </h3>
 
         <div class="rm-card-pricing">
-            <span class="rm-card-price">@Model.Price.ToString("N0")đ</span>
+            <span class="rm-card-price">@HienThi.Tien(Model.Price)</span>
         </div>
 
         @if (!string.IsNullOrWhiteSpace(Model.MoTaNgan))

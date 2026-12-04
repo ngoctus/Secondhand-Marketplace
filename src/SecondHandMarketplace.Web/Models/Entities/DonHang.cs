@@ -25,6 +25,9 @@ public class DonHang
     public string TrangThaiThanhToan { get; set; } = "UNPAID";
     public string TrangThai { get; set; } = "PENDING";
     public string HinhThucNhan { get; set; } = "GIAO_HANG";
+    public string? DonViVanChuyen { get; set; }
+    public string? MaVanDon { get; set; }
+    public string? GhiChuVanChuyen { get; set; }
     public string? NguoiHuy { get; set; }
     public string? LyDoHuy { get; set; }
     public DateTime? ThoiGianHuy { get; set; }

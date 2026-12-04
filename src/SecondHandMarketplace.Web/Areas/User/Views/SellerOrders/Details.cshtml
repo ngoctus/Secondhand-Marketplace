@@ -1,8 +1,17 @@
 @model OrderDetailVm
+@inject SecondHandMarketplace.Web.Services.Shops.IShopService ShopService
+@using SecondHandMarketplace.Web.Security
 @{
     ViewData["Title"] = string.Format(L["SellerOrder_DetailsTitle"].Value, Model.MaDon);
     var tiep = OrderRules.TiepTheoChoNguoiBan(Model.Status);
     var duocHuy = OrderRules.NguoiBanDuocHuy(Model.Status);
+    var currentUserId = User.LayNguoiDungId();
+    var currentShop = currentUserId.HasValue ? await ShopService.GetByOwnerAsync(currentUserId.Value) : null;
+    var isShopLocked = currentShop is not null && string.Equals(currentShop.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
+}
+@if (isShopLocked)
+{
+    <partial name="_ShopLockedBanner" model="@HienThi.Chon("Các thao tác xác nhận, giao hàng hoặc hủy đơn bán đang tạm khóa trong lúc cửa hàng bị khóa.", "Seller order actions are disabled while your shop is locked.")" />
 }
 <p class="muted mt-3"><a asp-action="Index">@L["SellerOrder_BackToList"]</a></p>
 <div class="page-head">
@@ -30,6 +39,10 @@
 
 <div class="row g-4">
     <div class="col-lg-8">
+        @if (ViewBag.MeetupAssurance is SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupAssuranceVm meetupVm)
+        {
+            <partial name="_MeetupAssuranceCard" model="meetupVm" />
+        }
         <partial name="_ChiTietDon" model="Model" />
     </div>
     <div class="col-lg-4">
@@ -63,8 +76,8 @@
                 <div class="note">@L["SellerOrder_CompletedNote"]</div>
             }
 
-            @* Task D5: Nút xác nhận nhận tiền thủ công (VietQR / Tiền mặt) *@
-            @if (Model.PaymentStatus != "PAID" && Model.Status != "PENDING" && Model.Status != "CANCELLED")
+            @* Task D5: Chỉ cho phép xác nhận nhận tiền thủ công với đơn GIAO_HANG chuyển khoản (không dùng cho COD hoặc GAP_TRUC_TIEP hoặc đơn đang hoàn tiền) *@
+            @if (Model.HinhThucNhan != "GAP_TRUC_TIEP" && Model.PaymentMethod != "COD" && Model.PaymentStatus != "PAID" && Model.PaymentStatus != "REFUND_DUE" && Model.PaymentStatus != "REFUNDED" && Model.Status != "PENDING" && Model.Status != "CANCELLED")
             {
                 <div class="rm-khung-tien mb-3">
                     <div class="rm-khung-tien-title">
@@ -73,54 +86,148 @@
                     <div class="rm-khung-tien-note">
                         @L["SellerOrder_PaymentVerifyPrompt"]
                     </div>
-                    <form asp-action="XacNhanNhanTien" method="post" onsubmit="return confirm('@string.Format(L["SellerOrder_ConfirmPaymentBtn"].Value) ?');">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="id" value="@Model.Id" />
-                        <button type="submit" class="btn btn-rm-primary full w-100">
-                            <i class="bi bi-check-circle-fill"></i> @L["SellerOrder_ConfirmPaymentBtn"]
+                    @if (isShopLocked)
+                    {
+                        <button type="button" class="btn btn-secondary full w-100" disabled style="opacity: 0.55; cursor: not-allowed;">
+                            <i class="bi bi-lock-fill"></i> @L["SellerOrder_ConfirmPaymentBtn"]
                         </button>
-                    </form>
+                    }
+                    else
+                    {
+                        <form asp-action="XacNhanNhanTien" method="post" onsubmit="return confirm('@string.Format(L["SellerOrder_ConfirmPaymentBtn"].Value) ?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <button type="submit" class="btn btn-rm-primary full w-100">
+                                <i class="bi bi-check-circle-fill"></i> @L["SellerOrder_ConfirmPaymentBtn"]
+                            </button>
+                        </form>
+                    }
                 </div>
             }
 
-            @foreach (var s in tiep)
+            @if (Model.HinhThucNhan == "GAP_TRUC_TIEP")
             {
-                <form asp-action="UpdateStatus" method="post" class="mb-2">
-                    <input type="hidden" name="id" value="@Model.Id" />
-                    <input type="hidden" name="status" value="@s" />
-                    <button class="btn btn-rm-primary full w-100" type="submit">@OrderRules.NhanHanhDong(s)</button>
-                </form>
+                var meetupPanelVm = ViewBag.MeetupAssurance as SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupAssuranceVm;
+                if (Model.Status == "PENDING" && meetupPanelVm is not null && meetupPanelVm.DeXuats.Count > 0)
+                {
+                    <div class="p-3 bg-light border rounded-3 mb-3">
+                        <div class="fw-bold small text-dark mb-2">
+                            <i class="bi bi-geo-alt-fill text-success me-1"></i>
+                            @HienThi.Chon("Chọn 1 điểm hẹn của Người mua để xác nhận buổi gặp mặt", "Pick 1 of Buyer's Spots to Confirm Meetup")
+                        </div>
+                        @if (isShopLocked)
+                        {
+                            <button type="button" class="btn btn-secondary full w-100" disabled style="opacity: 0.55; cursor: not-allowed;">
+                                <i class="bi bi-lock-fill me-1"></i>@HienThi.Chon("Xác nhận tạo buổi gặp mặt", "Confirm Meetup")
+                            </button>
+                        }
+                        else
+                        {
+                            <form asp-area="User" asp-controller="Meetups" asp-action="SelectSuggestion" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="maDonHang" value="@Model.Id" />
+                                <input type="hidden" name="returnTarget" value="seller" />
+                                <div class="d-flex flex-column gap-2 mb-3">
+                                    @for (int i = 0; i < meetupPanelVm.DeXuats.Count; i++)
+                                    {
+                                        var dx = meetupPanelVm.DeXuats[i];
+                                        <label class="p-2 rounded-3 border bg-white d-flex align-items-start gap-2 cursor-pointer small">
+                                            <input type="radio" name="suggestionId" value="@dx.Id" class="form-check-input mt-1" @(i == 0 || dx.LaPhuongAnChon ? "checked" : "") required />
+                                            <div>
+                                                <div class="fw-semibold text-dark">@dx.TenDiaDiem</div>
+                                                <div class="text-muted" style="font-size: 11px;">@dx.KhungGioDeXuat</div>
+                                            </div>
+                                        </label>
+                                    }
+                                </div>
+                                <button type="submit" class="btn btn-rm-primary full w-100">
+                                    <i class="bi bi-calendar-check me-1"></i>@HienThi.Chon("Xác nhận tạo buổi gặp mặt", "Confirm Meetup")
+                                </button>
+                            </form>
+                        }
+                    </div>
+                }
+                else if (Model.Status is "CONFIRMED" or "SHIPPING" or "DELIVERED")
+                {
+                    <div class="alert alert-info small mb-3">
+                        <i class="bi bi-people-fill me-1"></i>
+                        @HienThi.Chon("Buổi gặp mặt đã được xác nhận. Vui lòng thực hiện bước \"Xác nhận đang gặp mặt\" và \"Xác nhận đã giao hàng kèm ảnh\" ở khung Giao dịch Gặp mặt trực tiếp bên trái.", "Meetup confirmed. Please use \"Confirm Meeting Now\" and \"Confirm Delivered with Photo\" in the Meetup card on the left.")
+                    </div>
+                }
+            }
+            else
+            {
+                @foreach (var s in tiep)
+                {
+                    @if (isShopLocked)
+                    {
+                        <button class="btn btn-secondary full w-100 mb-2" type="button" disabled style="opacity: 0.55; cursor: not-allowed;">
+                            <i class="bi bi-lock-fill me-1"></i>@OrderRules.NhanHanhDong(s)
+                        </button>
+                    }
+                    else
+                    {
+                        <form asp-action="UpdateStatus" method="post" class="mb-2">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <input type="hidden" name="status" value="@s" />
+                            @if (s == "SHIPPING")
+                            {
+                                <div class="p-3 bg-light border rounded-3 mb-2">
+                                    <div class="small fw-bold text-dark mb-2">
+                                        <i class="bi bi-truck text-primary me-1"></i> @HienThi.Chon("Thông tin đơn vị vận chuyển", "Shipping Carrier & Tracking")
+                                    </div>
+                                    <div class="mb-2">
+                                        <label class="form-label small mb-1">@HienThi.Chon("Đơn vị vận chuyển *", "Carrier *")</label>
+                                        <select name="shippingCarrier" class="form-select form-select-sm" required>
+                                            <option value="">@HienThi.Chon("-- Chọn đơn vị vận chuyển --", "-- Select carrier --")</option>
+                                            <option value="GHN">Giao Hàng Nhanh (GHN)</option>
+                                            <option value="GHTK">Giao Hàng Tiết Kiệm (GHTK)</option>
+                                            <option value="Viettel Post">Viettel Post</option>
+                                            <option value="J&T Express">J&amp;T Express</option>
+                                            <option value="SPX Express">SPX Express</option>
+                                            <option value="Đơn vị khác">@HienThi.Chon("Đơn vị vận chuyển khác", "Other carrier")</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label class="form-label small mb-1">@HienThi.Chon("Mã vận đơn *", "Tracking code *")</label>
+                                        <input type="text" name="trackingCode" class="form-control form-control-sm" required minlength="4" maxlength="80"
+                                               placeholder="@HienThi.Chon("VD: GHN84729103", "e.g., GHN84729103")" />
+                                    </div>
+                                    <div>
+                                        <label class="form-label small mb-1">@HienThi.Chon("Ghi chú gửi hàng (tùy chọn)", "Shipping note (optional)")</label>
+                                        <input type="text" name="shippingNote" class="form-control form-control-sm" maxlength="300"
+                                               placeholder="@HienThi.Chon("VD: Đã bọc chống sốc, giao ca chiều...", "e.g., Bubble-wrapped, afternoon pickup...")" />
+                                    </div>
+                                </div>
+                            }
+                            <button class="btn btn-rm-primary full w-100" type="submit">@OrderRules.NhanHanhDong(s)</button>
+                        </form>
+                    }
+                }
             }
 
             @if (duocHuy)
             {
                 <hr />
-                <form asp-action="UpdateStatus" method="post" onsubmit="return confirm('@L["SellerOrder_CancelPrompt"].Value');">
-                    <input type="hidden" name="id" value="@Model.Id" />
-                    <input type="hidden" name="status" value="CANCELLED" />
-                    <div class="field mb-3">
-                        <label for="LyDoHuy" class="form-label">@L["SellerOrder_CancelReasonLabel"]</label>
-                        <div class="d-flex flex-wrap gap-1 mb-2" data-seller-cancel-chips>
-                            @{
-                                var sellerReasons = new[]
-                                {
-                                    HienThi.Chon("Sản phẩm đã hết hàng / không còn nguyên vẹn", "Item out of stock or damaged"),
-                                    HienThi.Chon("Không liên hệ được với người mua", "Unable to reach the buyer"),
-                                    HienThi.Chon("Người mua nhắn yêu cầu hủy đơn", "Buyer requested cancellation"),
-                                    HienThi.Chon("Địa chỉ giao hàng ngoài phạm vi hỗ trợ", "Delivery area not supported")
-                                };
-                            }
-                            @foreach (var r in sellerReasons)
-                            {
-                                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill py-0 px-2"
-                                        style="font-size: 12px;"
-                                        onclick="(function(b){ var t=document.getElementById('LyDoHuy'); if(t){ t.value=b.textContent.trim(); t.focus(); } b.parentElement.querySelectorAll('button').forEach(function(x){ x.classList.toggle('btn-danger', x===b); x.classList.toggle('btn-outline-secondary', x!==b); }); })(this)">@r</button>
-                            }
+                @if (isShopLocked)
+                {
+                    <button class="btn btn-secondary full w-100" type="button" disabled style="opacity: 0.55; cursor: not-allowed;">
+                        <i class="bi bi-lock-fill me-1"></i>@L["SellerOrder_CancelSubmitBtn"]
+                    </button>
+                }
+                else
+                {
+                    <form asp-action="UpdateStatus" method="post" onsubmit="return confirm('@L["SellerOrder_CancelPrompt"].Value');">
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <input type="hidden" name="status" value="CANCELLED" />
+                        <div class="field mb-3">
+                            <label for="LyDoHuy" class="form-label">@L["SellerOrder_CancelReasonLabel"]</label>
+                            <textarea id="LyDoHuy" name="reason" class="form-control" rows="3" required maxlength="500" placeholder="@L["SellerOrder_CancelReasonPlaceholder"].Value"></textarea>
                         </div>
-                        <textarea id="LyDoHuy" name="reason" class="form-control" rows="3" required maxlength="500" placeholder="@L["SellerOrder_CancelReasonPlaceholder"].Value"></textarea>
-                    </div>
-                    <button class="btn btn-outline-danger full w-100" type="submit">@L["SellerOrder_CancelSubmitBtn"]</button>
-                </form>
+                        <button class="btn btn-outline-danger full w-100" type="submit">@L["SellerOrder_CancelSubmitBtn"]</button>
+                    </form>
+                }
             }
         </div>
     </div>
