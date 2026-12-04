@@ -97,8 +97,13 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
 
     public async Task<AdminDashboardVm> GetAdminAsync(CancellationToken ct = default)
     {
-        var tk = (await db.Database.SqlQuery<ThongKeHeThongRow>($"SELECT * FROM dbo.vw_ThongKeHeThong").ToListAsync(ct)).FirstOrDefault()
-                 ?? new ThongKeHeThongRow();
+        // The view returns one aggregate row. Do not materialize the complete
+        // result set before taking the first row; TOP(1) lets SQL Server stop
+        // as soon as the aggregate result is available.
+        var tk = await db.Database.SqlQuery<ThongKeHeThongRow>(
+                $"SELECT * FROM dbo.vw_ThongKeHeThong")
+            .FirstOrDefaultAsync(ct)
+            ?? new ThongKeHeThongRow();
 
         var theoTrangThai = await db.DonHangs.AsNoTracking().GroupBy(d => d.TrangThai)
             .Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);

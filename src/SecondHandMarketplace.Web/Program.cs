@@ -394,6 +394,7 @@ public class Program
         await EnsureAiSettingsSchemaAsync(app);
         EnsureGapTrucTiepSchema(app);
         EnsureShippingTrackingAndPayoutSchema(app);
+        EnsureKhuyenMaiHoaHongSchema(app);
         var forwardedHeaders = new ForwardedHeadersOptions
         {
             ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
@@ -824,27 +825,38 @@ END;";
                         EXEC(N'ALTER TABLE dbo.DonHang ADD GhiChuVanChuyen nvarchar(500) NULL;');
                 END;
 
-                IF OBJECT_ID(N'dbo.YeuCauGiaiNgan', N'U') IS NULL AND OBJECT_ID(N'dbo.CuaHang', N'U') IS NOT NULL
+                IF OBJECT_ID(N'dbo.YeuCauGiaiNgan', N'U') IS NOT NULL
+                   AND COL_LENGTH(N'dbo.YeuCauGiaiNgan', N'MaGiaiNgan') IS NULL
+                   AND NOT EXISTS (SELECT 1 FROM dbo.YeuCauGiaiNgan)
+                BEGIN
+                    DROP TABLE dbo.YeuCauGiaiNgan;
+                END;
+
+                IF OBJECT_ID(N'dbo.YeuCauGiaiNgan', N'U') IS NULL AND OBJECT_ID(N'dbo.CuaHang', N'U') IS NOT NULL AND OBJECT_ID(N'dbo.DonHang', N'U') IS NOT NULL
                 BEGIN
                     CREATE TABLE dbo.YeuCauGiaiNgan (
-                        MaYeuCau         int IDENTITY(1,1) NOT NULL,
-                        MaCuaHang        int            NOT NULL,
-                        MaNguoiBan       int            NOT NULL,
-                        SoTien           decimal(18,2)  NOT NULL,
-                        TenNganHang      nvarchar(100)  NOT NULL,
-                        SoTaiKhoan       varchar(50)    NOT NULL,
-                        ChuTaiKhoan      nvarchar(150)  NOT NULL,
-                        TrangThai        varchar(20)    NOT NULL CONSTRAINT DF_YeuCauGiaiNgan_TrangThai DEFAULT ('PENDING'),
-                        GhiChuNguoiBan   nvarchar(500)  NULL,
-                        GhiChuAdmin      nvarchar(500)  NULL,
-                        MaGiaoDichNganHang varchar(100) NULL,
-                        NguoiXuLyId      int            NULL,
-                        NgayTao          datetime2(3)   NOT NULL CONSTRAINT DF_YeuCauGiaiNgan_NgayTao DEFAULT (SYSUTCDATETIME()),
-                        NgayXuLy         datetime2(3)   NULL,
-                        CONSTRAINT PK_YeuCauGiaiNgan PRIMARY KEY CLUSTERED (MaYeuCau),
-                        CONSTRAINT FK_YeuCauGiaiNgan_CuaHang FOREIGN KEY (MaCuaHang) REFERENCES dbo.CuaHang (MaCuaHang)
+                        MaGiaiNgan       int IDENTITY(1,1) NOT NULL CONSTRAINT PK_YeuCauGiaiNgan PRIMARY KEY,
+                        MaDonHang        int NOT NULL,
+                        MaCuaHang        int NOT NULL,
+                        SoTienHang       decimal(18,2) NOT NULL,
+                        PhiSan           decimal(18,2) NOT NULL CONSTRAINT DF_YeuCauGiaiNgan_PhiSan DEFAULT (0),
+                        SoTienGiaiNgan   decimal(18,2) NOT NULL,
+                        NganHangNhan     nvarchar(100) NULL,
+                        SoTaiKhoanNhan   varchar(50) NULL,
+                        TenChuTaiKhoan   nvarchar(100) NULL,
+                        TrangThai        varchar(20) NOT NULL CONSTRAINT DF_YeuCauGiaiNgan_TrangThai DEFAULT ('PENDING'),
+                        MaGiaoDichChi    varchar(100) NULL,
+                        GhiChu           nvarchar(500) NULL,
+                        NguoiDuyetId     int NULL,
+                        ThoiGianGiaiNgan datetime2(3) NULL,
+                        NgayTao          datetime2(3) NOT NULL CONSTRAINT DF_YeuCauGiaiNgan_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayCapNhat      datetime2(3) NOT NULL CONSTRAINT DF_YeuCauGiaiNgan_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT FK_YeuCauGiaiNgan_DonHang FOREIGN KEY (MaDonHang) REFERENCES dbo.DonHang (MaDonHang),
+                        CONSTRAINT FK_YeuCauGiaiNgan_CuaHang FOREIGN KEY (MaCuaHang) REFERENCES dbo.CuaHang (MaCuaHang),
+                        CONSTRAINT FK_YeuCauGiaiNgan_NguoiDuyet FOREIGN KEY (NguoiDuyetId) REFERENCES dbo.NguoiDung (MaNguoiDung)
                     );
-                    CREATE NONCLUSTERED INDEX IX_YeuCauGiaiNgan_Shop_TrangThai ON dbo.YeuCauGiaiNgan (MaCuaHang, TrangThai);
+                    CREATE UNIQUE INDEX UX_YeuCauGiaiNgan_MaDonHang ON dbo.YeuCauGiaiNgan (MaDonHang);
+                    CREATE INDEX IX_YeuCauGiaiNgan_TrangThai_NgayTao ON dbo.YeuCauGiaiNgan (TrangThai, NgayTao DESC);
                 END;
                 """;
             db.Database.ExecuteSqlRaw(sql);
@@ -852,6 +864,184 @@ END;";
         catch (Exception ex)
         {
             app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema vận chuyển & giải ngân khi khởi động.");
+        }
+    }
+
+    private static void EnsureKhuyenMaiHoaHongSchema(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = """
+                IF OBJECT_ID(N'dbo.KhuyenMai', N'U') IS NULL AND OBJECT_ID(N'dbo.NguoiDung', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.KhuyenMai (
+                        MaKhuyenMai      int            IDENTITY(1,1) NOT NULL,
+                        MaCode           varchar(30)    NOT NULL,
+                        TenChuongTrinh   nvarchar(150)  NOT NULL,
+                        MoTa             nvarchar(500)  NULL,
+                        NguonTao         varchar(10)    NOT NULL,
+                        MaCuaHang        int            NULL,
+                        MaDanhMuc        int            NULL,
+                        LoaiGiam         varchar(10)    NOT NULL,
+                        GiaTriGiam       decimal(18,2)  NOT NULL,
+                        GiamToiDa        decimal(18,2)  NULL,
+                        DonToiThieu      decimal(18,2)  NOT NULL CONSTRAINT DF_KhuyenMai_DonToiThieu DEFAULT (0),
+                        TongLuotSuDung   int            NULL,
+                        DaSuDung         int            NOT NULL CONSTRAINT DF_KhuyenMai_DaSuDung DEFAULT (0),
+                        GioiHanMoiNguoi  int            NOT NULL CONSTRAINT DF_KhuyenMai_GioiHanMoiNguoi DEFAULT (1),
+                        NgayBatDau       datetime2(3)   NOT NULL,
+                        NgayKetThuc      datetime2(3)   NOT NULL,
+                        TrangThai        varchar(15)    NOT NULL CONSTRAINT DF_KhuyenMai_TrangThai DEFAULT ('ACTIVE'),
+                        NguoiTaoId       int            NOT NULL,
+                        NgayTao          datetime2(3)   NOT NULL CONSTRAINT DF_KhuyenMai_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayCapNhat      datetime2(3)   NOT NULL CONSTRAINT DF_KhuyenMai_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_KhuyenMai PRIMARY KEY CLUSTERED (MaKhuyenMai)
+                    );
+                    CREATE UNIQUE NONCLUSTERED INDEX UQ_KhuyenMai_MaCode ON dbo.KhuyenMai (MaCode);
+                    CREATE NONCLUSTERED INDEX IX_KhuyenMai_Nguon_TrangThai ON dbo.KhuyenMai (NguonTao, TrangThai, MaCuaHang, NgayBatDau, NgayKetThuc);
+                END;
+
+                IF OBJECT_ID(N'dbo.DonHangKhuyenMai', N'U') IS NULL AND OBJECT_ID(N'dbo.DonHang', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.DonHangKhuyenMai (
+                        MaDonHang         int            NOT NULL,
+                        MaKhuyenMaiShop   int            NULL,
+                        MaCodeShop        varchar(30)    NULL,
+                        GiamGiaShop       decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangKM_GiamShop DEFAULT (0),
+                        MaKhuyenMaiWeb    int            NULL,
+                        MaCodeWeb         varchar(30)    NULL,
+                        GiamGiaWeb        decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangKM_GiamWeb DEFAULT (0),
+                        TongGiamGia       decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangKM_TongGiam DEFAULT (0),
+                        TienHangGoc       decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangKM_TienHangGoc DEFAULT (0),
+                        TienKhachTraHang  decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangKM_TienKhachTraHang DEFAULT (0),
+                        NgayTao           datetime2(3)   NOT NULL CONSTRAINT DF_DonHangKM_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_DonHangKhuyenMai PRIMARY KEY CLUSTERED (MaDonHang)
+                    );
+                END;
+
+                IF OBJECT_ID(N'dbo.LichSuSuDungKhuyenMai', N'U') IS NULL AND OBJECT_ID(N'dbo.KhuyenMai', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.LichSuSuDungKhuyenMai (
+                        MaLichSu     int           IDENTITY(1,1) NOT NULL,
+                        MaKhuyenMai  int           NOT NULL,
+                        MaDonHang    int           NOT NULL,
+                        MaNguoiDung  int           NOT NULL,
+                        SoTienGiam   decimal(18,2) NOT NULL,
+                        TrangThai    varchar(15)   NOT NULL CONSTRAINT DF_LichSuKM_TrangThai DEFAULT ('APPLIED'),
+                        NgayTao      datetime2(3)  NOT NULL CONSTRAINT DF_LichSuKM_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayCapNhat  datetime2(3)  NOT NULL CONSTRAINT DF_LichSuKM_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_LichSuSuDungKhuyenMai PRIMARY KEY CLUSTERED (MaLichSu)
+                    );
+                    CREATE UNIQUE NONCLUSTERED INDEX UQ_LichSuKM_Don_KM ON dbo.LichSuSuDungKhuyenMai (MaDonHang, MaKhuyenMai);
+                END;
+
+                IF OBJECT_ID(N'dbo.CauHinhHoaHong', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE dbo.CauHinhHoaHong (
+                        MaCauHinh      int           IDENTITY(1,1) NOT NULL,
+                        PhamVi         varchar(15)   NOT NULL,
+                        MaDanhMuc      int           NULL,
+                        MaCuaHang      int           NULL,
+                        TyLePhanTram   decimal(5,2)  NOT NULL,
+                        DangHieuLuc    bit           NOT NULL CONSTRAINT DF_CauHinhHH_HieuLuc DEFAULT (1),
+                        GhiChu         nvarchar(300) NULL,
+                        NguoiCapNhatId int           NULL,
+                        NgayTao        datetime2(3)  NOT NULL CONSTRAINT DF_CauHinhHH_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayCapNhat    datetime2(3)  NOT NULL CONSTRAINT DF_CauHinhHH_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_CauHinhHoaHong PRIMARY KEY CLUSTERED (MaCauHinh)
+                    );
+                    INSERT INTO dbo.CauHinhHoaHong (PhamVi, TyLePhanTram, DangHieuLuc, GhiChu)
+                    VALUES ('PLATFORM', 5.00, 1, N'Tỷ lệ hoa hồng mặc định toàn sàn Re:Market (5%)');
+                END;
+
+                IF OBJECT_ID(N'dbo.DonHangSoCai', N'U') IS NULL AND OBJECT_ID(N'dbo.DonHang', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.DonHangSoCai (
+                        MaDonHang            int            NOT NULL,
+                        MaCuaHang            int            NOT NULL,
+                        PhuongThucThanhToan  varchar(20)    NOT NULL,
+                        TienHangGoc          decimal(18,2)  NOT NULL,
+                        GiamGiaShop          decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangSoCai_GiamShop DEFAULT (0),
+                        GiamGiaWeb           decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangSoCai_GiamWeb DEFAULT (0),
+                        PhiVanChuyen         decimal(18,2)  NOT NULL CONSTRAINT DF_DonHangSoCai_PhiVC DEFAULT (0),
+                        TienKhachPhaiTra     decimal(18,2)  NOT NULL,
+                        GiaTinhHoaHong       decimal(18,2)  NOT NULL,
+                        TyLeHoaHong          decimal(5,2)   NOT NULL,
+                        TienHoaHongSan       decimal(18,2)  NOT NULL,
+                        TienShopThucNhan     decimal(18,2)  NOT NULL,
+                        LoiNhuanRongSan      decimal(18,2)  NOT NULL,
+                        TrangThaiDoiSoat     varchar(20)    NOT NULL CONSTRAINT DF_DonHangSoCai_TrangThai DEFAULT ('PENDING_PAYMENT'),
+                        MaGiaoDichThu        varchar(100)   NULL,
+                        GhiChu               nvarchar(500)  NULL,
+                        NgayTao              datetime2(3)   NOT NULL CONSTRAINT DF_DonHangSoCai_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayCapNhat          datetime2(3)   NOT NULL CONSTRAINT DF_DonHangSoCai_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_DonHangSoCai PRIMARY KEY CLUSTERED (MaDonHang)
+                    );
+                    CREATE NONCLUSTERED INDEX IX_DonHangSoCai_Shop_TrangThai ON dbo.DonHangSoCai (MaCuaHang, TrangThaiDoiSoat, NgayTao);
+                END;
+
+                IF OBJECT_ID(N'dbo.ViCuaHang', N'U') IS NULL AND OBJECT_ID(N'dbo.CuaHang', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.ViCuaHang (
+                        MaCuaHang        int            NOT NULL,
+                        SoDuChoDoiSoat   decimal(18,2)  NOT NULL CONSTRAINT DF_ViCuaHang_ChoDoiSoat DEFAULT (0),
+                        SoDuKhaDung      decimal(18,2)  NOT NULL CONSTRAINT DF_ViCuaHang_KhaDung DEFAULT (0),
+                        DuNoHoaHong      decimal(18,2)  NOT NULL CONSTRAINT DF_ViCuaHang_DuNo DEFAULT (0),
+                        TrangThai        varchar(15)    NOT NULL CONSTRAINT DF_ViCuaHang_TrangThai DEFAULT ('ACTIVE'),
+                        LyDoDongBang     nvarchar(500)  NULL,
+                        NgayCapNhat      datetime2(3)   NOT NULL CONSTRAINT DF_ViCuaHang_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_ViCuaHang PRIMARY KEY CLUSTERED (MaCuaHang)
+                    );
+                END;
+
+                IF OBJECT_ID(N'dbo.YeuCauRutTien', N'U') IS NULL AND OBJECT_ID(N'dbo.CuaHang', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.YeuCauRutTien (
+                        MaYeuCauRut     int            IDENTITY(1,1) NOT NULL,
+                        MaCuaHang       int            NOT NULL,
+                        MaNguoiDung     int            NOT NULL,
+                        SoTien          decimal(18,2)  NOT NULL,
+                        TenNganHang     nvarchar(100)  NOT NULL,
+                        MaNganHang      varchar(20)    NOT NULL,
+                        SoTaiKhoan      varchar(30)    NOT NULL,
+                        TenChuTaiKhoan  nvarchar(100)  NOT NULL,
+                        TrangThai       varchar(15)    NOT NULL CONSTRAINT DF_YeuCauRutTien_TrangThai DEFAULT ('PENDING'),
+                        MaGiaoDichChi   varchar(100)   NULL,
+                        GhiChuAdmin     nvarchar(500)  NULL,
+                        NguoiDuyetId    int            NULL,
+                        NgayTao         datetime2(3)   NOT NULL CONSTRAINT DF_YeuCauRutTien_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayCapNhat     datetime2(3)   NOT NULL CONSTRAINT DF_YeuCauRutTien_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_YeuCauRutTien PRIMARY KEY CLUSTERED (MaYeuCauRut)
+                    );
+                    CREATE NONCLUSTERED INDEX IX_YeuCauRutTien_Shop_TrangThai ON dbo.YeuCauRutTien (MaCuaHang, TrangThai, NgayTao);
+                END;
+
+                IF OBJECT_ID(N'dbo.SoCaiGiaoDich', N'U') IS NULL AND OBJECT_ID(N'dbo.CuaHang', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.SoCaiGiaoDich (
+                        MaGiaoDichSoCai  int            IDENTITY(1,1) NOT NULL,
+                        MaCuaHang        int            NOT NULL,
+                        MaDonHang        int            NULL,
+                        MaYeuCauRut      int            NULL,
+                        LoaiGiaoDich     varchar(30)    NOT NULL,
+                        SoTien           decimal(18,2)  NOT NULL,
+                        SoDuKhaDungSau   decimal(18,2)  NOT NULL,
+                        GhiChu           nvarchar(500)  NULL,
+                        NgayTao          datetime2(3)   NOT NULL CONSTRAINT DF_SoCaiGD_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        CONSTRAINT PK_SoCaiGiaoDich PRIMARY KEY CLUSTERED (MaGiaoDichSoCai)
+                    );
+                    CREATE NONCLUSTERED INDEX IX_SoCaiGD_Shop_NgayTao ON dbo.SoCaiGiaoDich (MaCuaHang, NgayTao DESC);
+                END;
+                """;
+            db.Database.ExecuteSqlRaw(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema Khuyến mãi & Hoa hồng khi khởi động.");
         }
     }
 

@@ -240,12 +240,17 @@ public class OrderService : IOrderService
                 cmd.Parameters.Add(new SqlParameter("@DiaChiNhan", model.DiaChiNhan.Trim()));
                 cmd.Parameters.Add(new SqlParameter("@KhungGioNhan", (object?)model.KhungGioNhan?.Trim() ?? DBNull.Value));
                 cmd.Parameters.Add(new SqlParameter("@PhiVanChuyenMoiDon", phiVcMoiDon));
-                cmd.Parameters.Add(new SqlParameter("@MaTinhNhan", System.Data.SqlDbType.Int) { Value = (object?)model.MaTinhThanh ?? DBNull.Value });
-                cmd.Parameters.Add(new SqlParameter("@MaPhuongXaNhan", System.Data.SqlDbType.Int) { Value = (object?)model.MaPhuongXa ?? DBNull.Value });
-                cmd.Parameters.Add(new SqlParameter("@DonViVanChuyen", System.Data.SqlDbType.NVarChar, 60)
+                if (await HasProcedureParameterAsync("dbo.sp_DatHangTuGio", "@MaTinhNhan"))
+                    cmd.Parameters.Add(new SqlParameter("@MaTinhNhan", System.Data.SqlDbType.Int) { Value = (object?)model.MaTinhThanh ?? DBNull.Value });
+                if (await HasProcedureParameterAsync("dbo.sp_DatHangTuGio", "@MaPhuongXaNhan"))
+                    cmd.Parameters.Add(new SqlParameter("@MaPhuongXaNhan", System.Data.SqlDbType.Int) { Value = (object?)model.MaPhuongXa ?? DBNull.Value });
+                if (await HasProcedureParameterAsync("dbo.sp_DatHangTuGio", "@DonViVanChuyen"))
                 {
-                    Value = model.HinhThucNhan == "GAP_TRUC_TIEP" ? DBNull.Value : model.DonViVanChuyen
-                });
+                    cmd.Parameters.Add(new SqlParameter("@DonViVanChuyen", System.Data.SqlDbType.NVarChar, 60)
+                    {
+                        Value = model.HinhThucNhan == "GAP_TRUC_TIEP" ? DBNull.Value : model.DonViVanChuyen
+                    });
+                }
                 cmd.Parameters.Add(new SqlParameter("@PhuongThucThanhToan", model.PhuongThucThanhToan));
                 cmd.Parameters.Add(new SqlParameter("@HinhThucNhan", model.HinhThucNhan ?? "GIAO_HANG"));
 
@@ -473,10 +478,13 @@ public class OrderService : IOrderService
                 cmd.Parameters.Add(new SqlParameter("@PhiVanChuyen", phiVcMua));
                 cmd.Parameters.Add(new SqlParameter("@PhuongThucThanhToan", model.PhuongThucThanhToan));
                 cmd.Parameters.Add(new SqlParameter("@HinhThucNhan", model.HinhThucNhan ?? "GIAO_HANG"));
-                cmd.Parameters.Add(new SqlParameter("@DonViVanChuyen", System.Data.SqlDbType.NVarChar, 60)
+                if (await HasProcedureParameterAsync("dbo.sp_TaoDonHang", "@DonViVanChuyen"))
                 {
-                    Value = model.HinhThucNhan == "GAP_TRUC_TIEP" ? DBNull.Value : donViVanChuyen
-                });
+                    cmd.Parameters.Add(new SqlParameter("@DonViVanChuyen", System.Data.SqlDbType.NVarChar, 60)
+                    {
+                        Value = model.HinhThucNhan == "GAP_TRUC_TIEP" ? DBNull.Value : donViVanChuyen
+                    });
+                }
                 if (supportsQuantity)
                     cmd.Parameters.Add(new SqlParameter("@SoLuong", soLuongMua));
 
@@ -1529,6 +1537,15 @@ public class OrderService : IOrderService
         if (!_db.Database.IsRelational()) return true;
         var exists = await _db.Database.SqlQuery<int>(
                 $"SELECT CASE WHEN COL_LENGTH(N'dbo.SanPham', N'SoLuong') IS NULL THEN 0 ELSE 1 END AS [Value]")
+            .SingleAsync();
+        return exists == 1;
+    }
+
+    private async Task<bool> HasProcedureParameterAsync(string procName, string paramName)
+    {
+        if (!_db.Database.IsRelational()) return true;
+        var exists = await _db.Database.SqlQuery<int>(
+                $"SELECT CASE WHEN EXISTS (SELECT 1 FROM sys.parameters WHERE object_id = OBJECT_ID({procName}) AND name = {paramName}) THEN 1 ELSE 0 END AS [Value]")
             .SingleAsync();
         return exists == 1;
     }
