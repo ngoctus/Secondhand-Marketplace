@@ -657,6 +657,10 @@ public sealed class MeetupAssuranceService(
         if (don.TrangThai is not ("CONFIRMED" or "SHIPPING" or "DELIVERED"))
             return (false, HienThi.Chon("Trạng thái đơn hiện tại không thể xác nhận hoàn tất.", "Order status does not allow completion."));
 
+        if (!string.Equals(don.PhuongThucThanhToan, "COD", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(don.TrangThaiThanhToan, "PAID", StringComparison.OrdinalIgnoreCase))
+            return (false, HienThi.Chon("Người mua cần hoàn thành thanh toán trước khi xác nhận hoàn tất đơn.", "Buyer must complete payment before confirming completion."));
+
         await EnsureForOrderAsync(maDonHang, ct: ct);
         var gtt = await db.DonHangGapTrucTieps.FirstAsync(x => x.MaDonHang == maDonHang, ct);
         if (MeetupRules.DaKetThuc(gtt.TrangThaiHen))
@@ -693,7 +697,7 @@ public sealed class MeetupAssuranceService(
         don.ThoiGianBatDauGiao ??= now;
         don.ThoiGianDaGiao ??= now;
         don.ThoiGianHoanTat = now;
-        if (don.PhuongThucThanhToan == "COD" || don.TrangThaiThanhToan == "UNPAID")
+        if (string.Equals(don.PhuongThucThanhToan, "COD", StringComparison.OrdinalIgnoreCase))
             don.TrangThaiThanhToan = "PAID";
         don.NgayCapNhat = now;
 

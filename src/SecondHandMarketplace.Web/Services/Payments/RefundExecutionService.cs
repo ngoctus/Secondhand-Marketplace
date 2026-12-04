@@ -156,6 +156,7 @@ public sealed class RefundExecutionService(
         }
 
         MarkRefundCompleted(refund, apiResult.ProviderRefundId ?? $"REFUND_{refund.MaHoanTien}", adminUserId, finishedAt);
+        await SyncMeetupRefundCompletedAsync(refund.MaDonHang, finishedAt, ct);
         await db.SaveChangesAsync(ct);
 
         return new RefundActionResult(true, Refund: refund);
@@ -186,7 +187,9 @@ public sealed class RefundExecutionService(
         if (!string.IsNullOrWhiteSpace(note))
             refund.LoiGanNhat = note.Trim();
 
-        MarkRefundCompleted(refund, bankTransferRef.Trim(), adminUserId, DateTime.UtcNow);
+        var completedAt = DateTime.UtcNow;
+        MarkRefundCompleted(refund, bankTransferRef.Trim(), adminUserId, completedAt);
+        await SyncMeetupRefundCompletedAsync(refund.MaDonHang, completedAt, ct);
         await db.SaveChangesAsync(ct);
 
         return new RefundActionResult(true, Refund: refund);
@@ -234,5 +237,18 @@ public sealed class RefundExecutionService(
             DaDoc = false,
             NgayTao = now
         });
+    }
+
+    private async Task SyncMeetupRefundCompletedAsync(int maDonHang, DateTime now, CancellationToken ct)
+    {
+        var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(g => g.MaDonHang == maDonHang, ct);
+        if (meetup is null) return;
+
+        meetup.TrangThaiEscrow = "DA_HOAN_TIEN";
+        if (meetup.TrangThaiCoc == "DA_COC")
+            meetup.TrangThaiCoc = "HOAN_COC";
+        else if (meetup.TrangThaiCoc == "CHO_COC")
+            meetup.TrangThaiCoc = "KHONG_COC";
+        meetup.NgayCapNhat = now;
     }
 }

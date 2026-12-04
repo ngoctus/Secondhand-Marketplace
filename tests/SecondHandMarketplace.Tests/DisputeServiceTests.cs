@@ -849,4 +849,115 @@ public class DisputeServiceTests
         Assert.Equal(250000, vm.TongTien);
         Assert.Null(maTc);
     }
+
+    [Fact]
+    public async Task XuLyTranhChapAdminAsync_RefundBuyer_OnCompletedOrder_RestoresProductQuantityAndStock()
+    {
+        using var db = GetInMemoryDbContext("DisputeTest_RefundBuyer_CompletedQty");
+        var service = new DisputeService(db, new FakeNotificationService(), new FakeAuditLogService());
+
+        var shop = new CuaHang { MaCuaHang = 1, MaNguoiDung = 30, TenShop = "Test Shop" };
+        db.CuaHangs.Add(shop);
+
+        var sp = new SanPham
+        {
+            MaSanPham = 100,
+            MaCuaHang = 1,
+            Ten = "Áo khoác",
+            ChuoiTimKiem = "ao khoac",
+            Gia = 200000,
+            SoLuong = 0,
+            TrangThai = "SOLD",
+            CuaHang = shop
+        };
+        db.SanPhams.Add(sp);
+
+        var don = new DonHang
+        {
+            MaDonHang = 90,
+            MaDon = "DH090",
+            MaNguoiDung = 20,
+            MaCuaHang = 1,
+            TenNguoiNhan = "Buyer",
+            SoDienThoaiNhan = "0901234567",
+            DiaChiNhan = "HCM",
+            TienHang = 400000,
+            TongTien = 400000,
+            TrangThai = "COMPLETED",
+            TrangThaiThanhToan = "PAID",
+            CuaHang = shop
+        };
+        db.DonHangs.Add(don);
+        db.ChiTietDonHangs.Add(new ChiTietDonHang
+        {
+            MaDonHang = 90,
+            MaSanPham = 100,
+            TenSanPham = "Áo khoác",
+            Gia = 200000,
+            SoLuong = 2,
+            DangGiuCho = false,
+            SanPham = sp
+        });
+        db.TranhChaps.Add(new TranhChap
+        {
+            MaTranhChap = 90,
+            MaDonHang = 90,
+            MaNguoiTao = 20,
+            LyDo = "Sản phẩm không đúng mô tả",
+            TrangThai = "OPEN",
+            DonHang = don
+        });
+        await db.SaveChangesAsync();
+
+        var (ok, err) = await service.XuLyTranhChapAdminAsync(90, 1, "REFUND_BUYER", "Hoàn tiền cho người mua");
+        Assert.True(ok, err);
+
+        var updatedOrder = await db.DonHangs.FindAsync(90);
+        var updatedSp = await db.SanPhams.FindAsync(100);
+        Assert.Equal("CANCELLED", updatedOrder!.TrangThai);
+        Assert.Equal("REFUND_DUE", updatedOrder.TrangThaiThanhToan);
+        Assert.Equal("ACTIVE", updatedSp!.TrangThai);
+        Assert.Equal(2, updatedSp.SoLuong);
+    }
+
+    [Fact]
+    public async Task XuLyTranhChapAdminAsync_ReleaseSeller_OnCompletedOrder_Succeeds()
+    {
+        using var db = GetInMemoryDbContext("DisputeTest_ReleaseSeller_Completed");
+        var service = new DisputeService(db, new FakeNotificationService(), new FakeAuditLogService());
+
+        var shop = new CuaHang { MaCuaHang = 1, MaNguoiDung = 30, TenShop = "Test Shop" };
+        db.CuaHangs.Add(shop);
+        var don = new DonHang
+        {
+            MaDonHang = 91,
+            MaDon = "DH091",
+            MaNguoiDung = 20,
+            MaCuaHang = 1,
+            TenNguoiNhan = "Buyer",
+            SoDienThoaiNhan = "0901234567",
+            DiaChiNhan = "HCM",
+            TienHang = 200000,
+            TongTien = 200000,
+            TrangThai = "COMPLETED",
+            TrangThaiThanhToan = "PAID",
+            CuaHang = shop
+        };
+        db.DonHangs.Add(don);
+        db.TranhChaps.Add(new TranhChap
+        {
+            MaTranhChap = 91,
+            MaDonHang = 91,
+            MaNguoiTao = 20,
+            LyDo = "Khiếu nại sau hoàn tất",
+            TrangThai = "OPEN",
+            DonHang = don
+        });
+        await db.SaveChangesAsync();
+
+        var (ok, err) = await service.XuLyTranhChapAdminAsync(91, 1, "RELEASE_SELLER", "Bằng chứng shop hợp lệ");
+        Assert.True(ok, err);
+        var updatedTc = await db.TranhChaps.FindAsync(91);
+        Assert.Equal("RESOLVED", updatedTc!.TrangThai);
+    }
 }

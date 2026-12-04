@@ -14,6 +14,7 @@ using SecondHandMarketplace.Web.Models.ViewModels;
 using SecondHandMarketplace.Web.Models.ViewModels.Orders;
 
 using SecondHandMarketplace.Web.Services.AuditLogs;
+using SecondHandMarketplace.Web.Services.Payments;
 
 
 
@@ -21,7 +22,12 @@ namespace SecondHandMarketplace.Web.Services.OrderManagement;
 
 
 
-public sealed class OrderManagementService(AppDbContext db, IAuditLogService audit, IDistributedCache? distributedCache = null) : IOrderManagementService
+public sealed class OrderManagementService(
+    AppDbContext db,
+    IAuditLogService audit,
+    IDistributedCache? distributedCache = null,
+    IRefundExecutionService? refundService = null,
+    ISellerPayoutService? payoutService = null) : IOrderManagementService
 
 {
 
@@ -240,6 +246,8 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
                 meetup.NgayCapNhat = DateTime.UtcNow;
                 await db.SaveChangesAsync(ct);
             }
+
+            await TryCreateRefundOnCancelAsync(orderId, $"Người bán hủy đơn #{order.MaDon}: {reason?.Trim()}", ct);
             await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, ct);
         }
 
@@ -342,7 +350,44 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
                 }, ct);
 
             if (newStatus == "CANCELLED")
+            {
+                var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == orderId, ct);
+                if (meetup is not null && meetup.TrangThaiHen is not ("DA_GAP_XAC_NHAN" or "NO_SHOW_MUA" or "NO_SHOW_BAN" or "HUY_HEN"))
+                {
+                    meetup.TrangThaiHen = "HUY_HEN";
+                    if (meetup.TrangThaiCoc == "DA_COC")
+                        meetup.TrangThaiCoc = "HOAN_COC";
+                    else if (meetup.TrangThaiCoc == "CHO_COC")
+                        meetup.TrangThaiCoc = "KHONG_COC";
+                    meetup.NgayCapNhat = DateTime.UtcNow;
+                    await db.SaveChangesAsync(ct);
+                }
+
+                await TryCreateRefundOnCancelAsync(orderId, $"Quản trị viên hủy đơn: {reason.Trim()}", ct);
                 await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, ct);
+            }
+            else if (newStatus == "COMPLETED")
+            {
+                var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == orderId, ct);
+                if (meetup is not null && meetup.TrangThaiHen is not ("DA_GAP_XAC_NHAN" or "NO_SHOW_MUA" or "NO_SHOW_BAN" or "HUY_HEN"))
+                {
+                    var nowMeetup = DateTime.UtcNow;
+                    meetup.TrangThaiHen = "DA_GAP_XAC_NHAN";
+                    meetup.ThoiGianXacNhanHaiChieu ??= nowMeetup;
+                    if (meetup.TrangThaiCoc == "DA_COC")
+                        meetup.TrangThaiCoc = "HOAN_COC";
+                    else if (meetup.TrangThaiCoc == "CHO_COC")
+                        meetup.TrangThaiCoc = "KHONG_COC";
+                    meetup.NgayCapNhat = nowMeetup;
+                    await db.SaveChangesAsync(ct);
+                }
+
+                if (payoutService is not null)
+                {
+                    try { await payoutService.CreatePayoutIfEligibleAsync(orderId, ct: ct); }
+                    catch { /* Best effort */ }
+                }
+            }
             return (true, null);   // thủ tục đã tự ghi nhật ký
 
         }
@@ -437,7 +482,7 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
 
             Items = d.ChiTiet.OrderBy(c => c.MaChiTietDonHang)
 
-                .Select(c => new OrderItemVm { ProductId = c.MaSanPham, Name = c.TenSanPham, Image = c.AnhDaiDien, Price = c.Gia }).ToList(),
+                .Select(c => new OrderItemVm { ProductId = c.MaSanPham, Name = c.TenSanPham, Image = c.AnhDaiDien, Price = c.Gia, Quantity = c.SoLuong }).ToList(),
 
             History = d.LichSu.OrderBy(l => l.ThoiGian).ThenBy(l => l.MaLichSuTrangThaiDonHang)
 
@@ -481,6 +526,34 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
 
         };
 
+    }
+
+    private async Task TryCreateRefundOnCancelAsync(int orderId, string reason, CancellationToken ct)
+    {
+        if (refundService is null) return;
+        try
+        {
+            var don = await db.DonHangs.AsNoTracking().FirstOrDefaultAsync(d => d.MaDonHang == orderId, ct);
+            if (don is null) return;
+            var needsRefund = don.TrangThaiThanhToan is "PAID" or "REFUND_DUE"
+                || await db.GiaoDichNganHangs.AnyAsync(g => g.MaDonHang == orderId && g.TrangThai == "SUCCESS", ct);
+            if (!needsRefund) return;
+
+            var bank = await db.TaiKhoanNganHangNguoiDungs.AsNoTracking()
+                .Where(b => b.MaNguoiDung == don.MaNguoiDung)
+                .OrderByDescending(b => b.MacDinh)
+                .ThenByDescending(b => b.MaTaiKhoanNH)
+                .FirstOrDefaultAsync(ct);
+
+            await refundService.CreateRefundRequestAsync(new CreateRefundRequestDto(
+                OrderId: orderId,
+                RefundAmount: don.TongTien,
+                Reason: reason,
+                BankName: bank?.MaNganHang ?? bank?.TenNganHang,
+                BankAccountNumber: bank?.SoTaiKhoan,
+                BankAccountHolder: bank?.TenChuTaiKhoan), ct);
+        }
+        catch { /* Best effort */ }
     }
 
 }

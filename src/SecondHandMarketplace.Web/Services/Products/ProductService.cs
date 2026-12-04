@@ -753,6 +753,7 @@ public class ProductService : IProductService
         {
             return (false, SqlLoi.ThongBao(ex));
         }
+        await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache, cancellationToken);
         return (true, null);
     }
 

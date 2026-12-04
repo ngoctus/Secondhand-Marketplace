@@ -22,10 +22,11 @@ public class OrderService : IOrderService
     private readonly IDistributedCache? _distributedCache;
     private readonly IMeetupAssuranceService? _meetupService;
     private readonly ISellerPayoutService? _payoutService;
+    private readonly IRefundExecutionService? _refundService;
 
     public OrderService(AppDbContext db, ICartService cartService, INotificationService? notifications = null,
         IDistributedCache? distributedCache = null, IMeetupAssuranceService? meetupService = null,
-        ISellerPayoutService? payoutService = null)
+        ISellerPayoutService? payoutService = null, IRefundExecutionService? refundService = null)
     {
         _db = db;
         _cartService = cartService;
@@ -33,6 +34,7 @@ public class OrderService : IOrderService
         _distributedCache = distributedCache;
         _meetupService = meetupService;
         _payoutService = payoutService;
+        _refundService = refundService;
     }
 
     public async Task<CheckoutViewModel> ChuanBiCheckoutTuGioAsync(int maNguoiDung)
@@ -555,11 +557,8 @@ public class OrderService : IOrderService
 
                 if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
                 {
-                    DateTime? henUtc = model.ThoiGianHenGap.HasValue
-                        ? HienThi.TuGioVnSangUtc(model.ThoiGianHenGap.Value)
-                        : null;
                     var meetupSvc = _meetupService ?? new MeetupAssuranceService(_db, _notifications, null, _distributedCache);
-                    await meetupSvc.EnsureForOrderAsync(don.MaDonHang, henUtc, model.GhiChuAnToanHen);
+                    await meetupSvc.EnsureForOrderAsync(don.MaDonHang, model.ThoiGianHenGap, model.GhiChuAnToanHen, diemHenDeXuatRaw: model.DiemHenDeXuatRaw);
                 }
 
                 await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache);
@@ -769,6 +768,32 @@ public class OrderService : IOrderService
                     meetup.TrangThaiCoc = MeetupRules.CocStatus.KhongCoc;
                 meetup.NgayCapNhat = DateTime.UtcNow;
                 await _db.SaveChangesAsync();
+            }
+
+            if (_refundService is not null)
+            {
+                var updatedOrder = await _db.DonHangs.AsNoTracking().FirstOrDefaultAsync(d => d.MaDonHang == maDonHang);
+                var needsRefund = updatedOrder?.TrangThaiThanhToan is "PAID" or "REFUND_DUE"
+                    || await _db.GiaoDichNganHangs.AnyAsync(g => g.MaDonHang == maDonHang && g.TrangThai == "SUCCESS");
+                if (needsRefund && updatedOrder is not null)
+                {
+                    try
+                    {
+                        var bank = await _db.TaiKhoanNganHangNguoiDungs.AsNoTracking()
+                            .Where(b => b.MaNguoiDung == maNguoiDung)
+                            .OrderByDescending(b => b.MacDinh)
+                            .ThenByDescending(b => b.MaTaiKhoanNH)
+                            .FirstOrDefaultAsync();
+                        await _refundService.CreateRefundRequestAsync(new CreateRefundRequestDto(
+                            OrderId: maDonHang,
+                            RefundAmount: updatedOrder.TongTien,
+                            Reason: $"Người mua hủy đơn #{updatedOrder.MaDon}: {lyDo.Trim()}",
+                            BankName: bank?.MaNganHang ?? bank?.TenNganHang,
+                            BankAccountNumber: bank?.SoTaiKhoan,
+                            BankAccountHolder: bank?.TenChuTaiKhoan));
+                    }
+                    catch { /* Best effort */ }
+                }
             }
 
             await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache);

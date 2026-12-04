@@ -36,7 +36,7 @@ public sealed class PaymentGatewayService(
         if (string.Equals(order.TrangThaiThanhToan, "PAID", StringComparison.OrdinalIgnoreCase))
             return new CreatePaymentResult(false, "Đơn hàng này đã được thanh toán.");
 
-        if (order.CuaHang is not null && string.Equals(order.CuaHang.TrangThai, "BANNED", StringComparison.OrdinalIgnoreCase))
+        if (order.CuaHang is not null && !string.Equals(order.CuaHang.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase))
             return new CreatePaymentResult(false, "Cửa hàng đang bị khóa, không thể tiếp tục thanh toán đơn này.");
 
         var providerCode = NormalizeProvider(request.Provider ?? options.Value.DefaultProvider);
@@ -384,18 +384,33 @@ public sealed class PaymentGatewayService(
                     p.TrangThaiThanhToan = "FAILED";
                 }
 
-                // Hoàn tồn kho sản phẩm
+                // Hoàn tồn kho sản phẩm và giải phóng giữ chỗ
                 foreach (var item in order.ChiTiet)
                 {
+                    item.DangGiuCho = false;
                     if (item.SanPham is not null)
                     {
-                        item.SanPham.SoLuong += item.SoLuong;
+                        item.SanPham.SoLuong += Math.Max(1, item.SoLuong);
                         if (string.Equals(item.SanPham.TrangThai, "SOLD", StringComparison.OrdinalIgnoreCase)
                             || string.Equals(item.SanPham.TrangThai, "RESERVED", StringComparison.OrdinalIgnoreCase))
                         {
                             item.SanPham.TrangThai = "ACTIVE";
                         }
                         item.SanPham.NgayCapNhat = now;
+                    }
+                }
+
+                if (string.Equals(order.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+                {
+                    var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(g => g.MaDonHang == order.MaDonHang, ct);
+                    if (meetup is not null && !string.Equals(meetup.TrangThaiHen, "HUY_HEN", StringComparison.OrdinalIgnoreCase))
+                    {
+                        meetup.TrangThaiHen = "HUY_HEN";
+                        if (meetup.TrangThaiCoc == "CHO_COC")
+                            meetup.TrangThaiCoc = "KHONG_COC";
+                        else if (meetup.TrangThaiCoc == "DA_COC")
+                            meetup.TrangThaiCoc = "HOAN_COC";
+                        meetup.NgayCapNhat = now;
                     }
                 }
 
@@ -443,7 +458,7 @@ public sealed class PaymentGatewayService(
         var order = tx.DonHang;
         var isOrderCancelled = string.Equals(order.TrangThai, "CANCELLED", StringComparison.OrdinalIgnoreCase);
         var isShopBanned = order.CuaHang is not null
-            && string.Equals(order.CuaHang.TrangThai, "BANNED", StringComparison.OrdinalIgnoreCase);
+            && !string.Equals(order.CuaHang.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase);
 
         var paymentRow = order.ThanhToans.OrderByDescending(t => t.NgayTao).FirstOrDefault();
         if (paymentRow is null)

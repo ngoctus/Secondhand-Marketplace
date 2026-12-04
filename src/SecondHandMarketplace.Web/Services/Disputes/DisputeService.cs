@@ -395,7 +395,7 @@ public class DisputeService : IDisputeService
             return (false, "Đơn hàng đã ở trạng thái Đã hủy, không thể chọn phán quyết hoàn tiền. Vui lòng chọn Bác bỏ khiếu nại.");
         }
 
-        if (phanQuyet == "RELEASE_SELLER" && (tc.DonHang.TrangThai == "CANCELLED" || tc.DonHang.TrangThai == "COMPLETED"))
+        if ((phanQuyet == "PAY_SELLER" || phanQuyet == "RELEASE_SELLER") && tc.DonHang.TrangThai == "CANCELLED")
         {
             return (false, "Trạng thái đơn hàng không phù hợp với phán quyết thanh toán cho người bán.");
         }
@@ -426,7 +426,7 @@ public class DisputeService : IDisputeService
                 lyDoAdmin = lyDoAdmin[..cut];
             }
 
-            if (_db.Database.IsRelational())
+            if (_db.Database.IsRelational() && tc.DonHang.TrangThai is not ("DELIVERED" or "COMPLETED"))
             {
                 await _db.Database.ExecuteSqlInterpolatedAsync(
                     $"EXEC dbo.sp_AdminCapNhatTrangThaiDon @MaDonHang={tc.MaDonHang}, @TrangThaiMoi={"CANCELLED"}, @QuanTriVienId={adminId}, @LyDo={lyDoAdmin}");
@@ -446,7 +446,7 @@ public class DisputeService : IDisputeService
                     tt.TrangThaiThanhToan = "REFUND_DUE";
                 }
 
-                // Hoàn lại sản phẩm về ACTIVE bất kể đang RESERVED hay đã SOLD (khi đơn COMPLETED bị refund)
+                // Hoàn lại tồn kho và trạng thái sản phẩm về ACTIVE bất kể đang RESERVED hay đã SOLD (khi đơn COMPLETED bị refund)
                 var chiTiets = await _db.ChiTietDonHangs
                     .Include(c => c.SanPham)
                     .Where(c => c.MaDonHang == tc.MaDonHang).ToListAsync();
@@ -454,22 +454,31 @@ public class DisputeService : IDisputeService
                 foreach (var ct in chiTiets)
                 {
                     ct.DangGiuCho = false;
-                    if (ct.SanPham != null && (ct.SanPham.TrangThai == "RESERVED" || ct.SanPham.TrangThai == "SOLD"))
+                    if (ct.SanPham != null)
                     {
-                        var spCu = ct.SanPham.TrangThai;
-                        ct.SanPham.TrangThai = "ACTIVE";
-                        ct.SanPham.NgayCapNhat = now;
-
-                        _db.LichSuTrangThaiSanPhams.Add(new LichSuTrangThaiSanPham
+                        var qty = Math.Max(1, ct.SoLuong);
+                        ct.SanPham.SoLuong += qty;
+                        if (ct.SanPham.TrangThai == "RESERVED" || ct.SanPham.TrangThai == "SOLD")
                         {
-                            MaSanPham = ct.MaSanPham,
-                            TrangThaiCu = spCu,
-                            TrangThaiMoi = "ACTIVE",
-                            LoaiNguoiThucHien = "ADMIN",
-                            NguoiThucHienId = adminId,
-                            LyDo = $"Admin hoàn tiền đơn #{tc.DonHang.MaDon}: {tc.PhanQuyet}",
-                            ThoiGian = now
-                        });
+                            var spCu = ct.SanPham.TrangThai;
+                            ct.SanPham.TrangThai = "ACTIVE";
+                            ct.SanPham.NgayCapNhat = now;
+
+                            _db.LichSuTrangThaiSanPhams.Add(new LichSuTrangThaiSanPham
+                            {
+                                MaSanPham = ct.MaSanPham,
+                                TrangThaiCu = spCu,
+                                TrangThaiMoi = "ACTIVE",
+                                LoaiNguoiThucHien = "ADMIN",
+                                NguoiThucHienId = adminId,
+                                LyDo = $"Admin hoàn tiền đơn #{tc.DonHang.MaDon}: {tc.PhanQuyet}",
+                                ThoiGian = now
+                            });
+                        }
+                        else
+                        {
+                            ct.SanPham.NgayCapNhat = now;
+                        }
                     }
                 }
 
@@ -480,7 +489,7 @@ public class DisputeService : IDisputeService
                     TrangThaiMoi = "CANCELLED",
                     LoaiNguoiThucHien = "ADMIN",
                     NguoiThucHienId = adminId,
-                    LyDo = tc.PhanQuyet,
+                    LyDo = lyDoAdmin,
                     ThoiGian = now
                 });
             }
@@ -490,6 +499,12 @@ public class DisputeService : IDisputeService
                 var gtt = await _db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == tc.MaDonHang);
                 if (gtt is not null)
                 {
+                    if (!MeetupRules.DaKetThuc(gtt.TrangThaiHen))
+                        gtt.TrangThaiHen = MeetupRules.StatusCancelled;
+                    if (gtt.TrangThaiCoc == MeetupRules.DepositPending)
+                        gtt.TrangThaiCoc = MeetupRules.DepositNone;
+                    else if (gtt.TrangThaiCoc == MeetupRules.DepositPaid)
+                        gtt.TrangThaiCoc = MeetupRules.DepositRefunded;
                     gtt.TrangThaiEscrow = MeetupRules.EscrowRefundPending;
                     gtt.NgayCapNhat = now;
                 }

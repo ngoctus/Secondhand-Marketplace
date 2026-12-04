@@ -97,6 +97,38 @@ public sealed class OrderCleanupBackgroundService(
                 item.DangGiuCho = false;
             }
 
+            if (string.Equals(don.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+            {
+                var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(g => g.MaDonHang == don.MaDonHang, ct);
+                if (meetup is not null && !string.Equals(meetup.TrangThaiHen, "HUY_HEN", StringComparison.OrdinalIgnoreCase))
+                {
+                    meetup.TrangThaiHen = "HUY_HEN";
+                    if (meetup.TrangThaiCoc == "CHO_COC")
+                        meetup.TrangThaiCoc = "KHONG_COC";
+                    else if (meetup.TrangThaiCoc == "DA_COC")
+                        meetup.TrangThaiCoc = "HOAN_COC";
+                    meetup.NgayCapNhat = now;
+                }
+            }
+
+            var initiatedGatewayTxs = await db.GiaoDichNganHangs
+                .Where(g => g.MaDonHang == don.MaDonHang && g.TrangThai == "INITIATED")
+                .ToListAsync(ct);
+            foreach (var gtx in initiatedGatewayTxs)
+            {
+                gtx.TrangThai = "EXPIRED";
+                gtx.GhiChu = "Hết hạn tự động do đơn hàng quá hạn thanh toán 24 giờ.";
+                gtx.NgayCapNhat = now;
+            }
+
+            var pendingThanhToans = await db.ThanhToans
+                .Where(t => t.MaDonHang == don.MaDonHang && t.TrangThaiThanhToan == "PENDING")
+                .ToListAsync(ct);
+            foreach (var tt in pendingThanhToans)
+            {
+                tt.TrangThaiThanhToan = "FAILED";
+            }
+
             if (qtyByProduct.Count > 0)
             {
                 var spIds = qtyByProduct.Keys.ToList();

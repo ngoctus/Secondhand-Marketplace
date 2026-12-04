@@ -346,4 +346,52 @@ public class PaymentGatewayTests
         Assert.Equal("FT261202999888", manual.Refund.MaGiaoDichHoan);
         Assert.Equal("REFUNDED", (await db.DonHangs.FindAsync(order.MaDonHang))!.TrangThaiThanhToan);
     }
+
+    [Fact]
+    public async Task InitiatePayment_LockedShop_IsBlocked()
+    {
+        await using var db = CreateDb();
+        var (buyer, shop, _, order) = await SeedOrderAsync(db);
+        shop.TrangThai = "LOCKED";
+        await db.SaveChangesAsync();
+
+        var opts = CreateOptions(vnPayTmn: "", vnPaySecret: "");
+        IPaymentGatewayProvider[] providers = [new VnPayGatewayProvider(opts, new DummyHttpClientFactory(), NullLogger<VnPayGatewayProvider>.Instance)];
+        var refundSvc = new RefundExecutionService(db, providers, NullLogger<RefundExecutionService>.Instance);
+        var svc = new PaymentGatewayService(db, providers, refundSvc, opts, new FakeHostEnvironment(), NullLogger<PaymentGatewayService>.Instance);
+
+        var res = await svc.InitiatePaymentAsync(new CreatePaymentRequest(order.MaDonHang, "VNPAY"), buyer.MaNguoiDung);
+        Assert.False(res.Success);
+        Assert.Contains("khóa", res.Error);
+    }
+
+    [Fact]
+    public async Task ExpireOverdueTransactions_ReleasesHoldFlag()
+    {
+        await using var db = CreateDb();
+        var (buyer, _, product, order) = await SeedOrderAsync(db);
+        db.ChiTietDonHangs.Add(new ChiTietDonHang
+        {
+            MaDonHang = order.MaDonHang,
+            MaSanPham = product.MaSanPham,
+            TenSanPham = product.Ten,
+            Gia = product.Gia ?? 0,
+            SoLuong = 1,
+            DangGiuCho = true
+        });
+        await db.SaveChangesAsync();
+
+        var opts = CreateOptions(vnPayTmn: "", vnPaySecret: "");
+        IPaymentGatewayProvider[] providers = [new VnPayGatewayProvider(opts, new DummyHttpClientFactory(), NullLogger<VnPayGatewayProvider>.Instance)];
+        var refundSvc = new RefundExecutionService(db, providers, NullLogger<RefundExecutionService>.Instance);
+        var svc = new PaymentGatewayService(db, providers, refundSvc, opts, new FakeHostEnvironment(), NullLogger<PaymentGatewayService>.Instance);
+
+        var init = await svc.InitiatePaymentAsync(new CreatePaymentRequest(order.MaDonHang, "VNPAY"), buyer.MaNguoiDung);
+        init.Transaction!.HetHanLuc = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
+
+        await svc.ExpireOverdueTransactionsAsync();
+        var item = await db.ChiTietDonHangs.FirstAsync(c => c.MaDonHang == order.MaDonHang);
+        Assert.False(item.DangGiuCho);
+    }
 }

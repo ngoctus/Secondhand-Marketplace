@@ -10,8 +10,14 @@
                 <td style="width:64px">
                     @if (!string.IsNullOrEmpty(it.Image)) { <img class="thumb" src="@it.Image" alt="" data-fallback /> }
                 </td>
-                <td><a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@it.ProductId">@it.Name</a></td>
-                <td class="text-end"><b>@HienThi.Tien(it.Price)</b></td>
+                <td>
+                    <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@it.ProductId">@it.Name</a>
+                    @if (it.Quantity > 1)
+                    {
+                        <span class="badge bg-light text-dark border ms-1">× @it.Quantity</span>
+                    }
+                </td>
+                <td class="text-end"><b>@HienThi.Tien(it.Price * Math.Max(1, it.Quantity))</b></td>
             </tr>
         }
         </tbody>

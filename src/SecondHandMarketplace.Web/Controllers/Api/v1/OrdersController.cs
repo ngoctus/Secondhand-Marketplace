@@ -53,7 +53,9 @@ public class OrdersController(
             return ServiceResult.Fail(ErrorCodes.ValidationError, "Hình thức nhận hàng không hợp lệ. Chỉ chấp nhận GIAO_HANG hoặc GAP_TRUC_TIEP.").ToActionResult(this);
         }
 
-        if (string.Equals(request.PaymentMethod, "BANK_TRANSFER", StringComparison.OrdinalIgnoreCase))
+        var deliveryMethod = (request.DeliveryMethod ?? "GIAO_HANG").ToUpperInvariant();
+        if (string.Equals(request.PaymentMethod, "BANK_TRANSFER", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(deliveryMethod, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
         {
             var checkoutData = await orderService.ChuanBiCheckoutTuGioAsync(userId);
             if (checkoutData?.CoTheChuyenKhoan != true)
@@ -82,6 +84,7 @@ public class OrdersController(
             diaChi += extraStr;
         }
 
+        var shippingFee = await orderService.TinhPhiVanChuyenDuKienAsync(userId, null, 1, null, deliveryMethod, null);
         var model = new CheckoutViewModel
         {
             TenNguoiNhan = request.ReceiverName,
@@ -89,7 +92,8 @@ public class OrdersController(
             DiaChiNhan = diaChi,
             KhungGioNhan = request.DeliveryTimeSlot?.Trim(),
             PhuongThucThanhToan = request.PaymentMethod.ToUpperInvariant(),
-            HinhThucNhan = (request.DeliveryMethod ?? "GIAO_HANG").ToUpperInvariant()
+            HinhThucNhan = deliveryMethod,
+            PhiVanChuyen = shippingFee
         };
 
         var result = await orderService.DatHangTuGioAsync(userId, model);
@@ -137,7 +141,9 @@ public class OrdersController(
             return ServiceResult.Fail(ErrorCodes.ValidationError, "Hình thức nhận hàng không hợp lệ. Chỉ chấp nhận GIAO_HANG hoặc GAP_TRUC_TIEP.").ToActionResult(this);
         }
 
-        if (string.Equals(request.PaymentMethod, "BANK_TRANSFER", StringComparison.OrdinalIgnoreCase))
+        var deliveryMethodBuyNow = (request.DeliveryMethod ?? "GIAO_HANG").ToUpperInvariant();
+        if (string.Equals(request.PaymentMethod, "BANK_TRANSFER", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(deliveryMethodBuyNow, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
         {
             var checkoutData = await orderService.ChuanBiCheckoutMuaNgayAsync(userId, request.ProductId);
             if (checkoutData?.CoTheChuyenKhoan != true)
@@ -166,6 +172,7 @@ public class OrdersController(
             diaChiBuyNow += extraStr;
         }
 
+        var shippingFeeBuyNow = await orderService.TinhPhiVanChuyenDuKienAsync(userId, request.ProductId, 1, null, deliveryMethodBuyNow, null);
         var model = new CheckoutViewModel
         {
             TenNguoiNhan = request.ReceiverName,
@@ -174,7 +181,8 @@ public class OrdersController(
             KhungGioNhan = request.DeliveryTimeSlot?.Trim(),
             PhuongThucThanhToan = request.PaymentMethod.ToUpperInvariant(),
             MaSanPhamMuaNgay = request.ProductId,
-            HinhThucNhan = (request.DeliveryMethod ?? "GIAO_HANG").ToUpperInvariant()
+            HinhThucNhan = deliveryMethodBuyNow,
+            PhiVanChuyen = shippingFeeBuyNow
         };
 
         var result = await orderService.MuaNgayAsync(userId, request.ProductId, model);

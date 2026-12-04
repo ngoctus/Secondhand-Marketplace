@@ -143,7 +143,7 @@
                                     <select name="phanQuyet" class="form-select form-select-sm rounded-2" required>
                                         <option value="">-- Chọn quyết định --</option>
                                         <option value="REFUND_BUYER">Hoàn tiền cho người mua (Hủy đơn hàng)</option>
-                                        @if (Model.TrangThaiDonHang == "DELIVERED" || Model.TrangThaiDonHang == "SHIPPING")
+                                        @if (Model.TrangThaiDonHang == "DELIVERED" || Model.TrangThaiDonHang == "SHIPPING" || Model.TrangThaiDonHang == "COMPLETED")
                                         {
                                             <option value="RELEASE_SELLER">Thanh toán cho người bán (Hoàn tất đơn)</option>
                                         }
