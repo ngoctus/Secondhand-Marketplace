@@ -69,6 +69,47 @@
         <span asp-validation-for="MaTinhTrang" class="text-danger small"></span>
     </div>
 
+    @* Tính năng phụ #3: AI kiểm tra danh mục & gợi ý chỉnh sửa tin đăng cho Seller *@
+    <div class="col-12">
+        <div class="border rounded-4 p-3 bg-light" id="rmSellerAiAssistCard">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge rounded-pill text-bg-primary px-2 py-1"><i class="bi bi-stars me-1"></i>AI</span>
+                    <span class="fw-semibold small">@HienThi.Chon("AI kiểm tra danh mục & gợi ý chỉnh sửa tin đăng", "AI Category Check & Listing Optimizer")</span>
+                </div>
+                <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold" id="btnRmAiReviewListing"
+                        data-url="@Url.Action("AiGoiYChinhSua", "Products", new { area = "User" })">
+                    <i class="bi bi-magic me-1"></i>@HienThi.Chon("AI kiểm tra & gợi ý", "Run AI Review")
+                </button>
+            </div>
+            <div class="small text-muted mt-1" id="rmAiReviewStatus" role="status">
+                @HienThi.Chon("Nhập tên, mô tả hoặc giá rồi bấm nút trên — AI sẽ nhắc nếu bạn chọn nhầm danh mục và gợi ý tối ưu tin đăng.", "Fill in title, description, or price and click above — AI will catch wrong categories and suggest improvements.")
+            </div>
+            <div class="mt-3" id="rmAiReviewResult" hidden>
+                <div class="alert alert-warning py-2 px-3 small mb-2" id="rmAiCatMismatchBox" hidden>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div>
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                            <strong id="rmAiCatMismatchText"></strong>
+                        </div>
+                        <button type="button" class="btn btn-warning btn-sm rounded-pill px-3 fw-semibold" id="btnRmApplyCategory">
+                            @HienThi.Chon("Đổi sang danh mục gợi ý", "Apply suggested category")
+                        </button>
+                    </div>
+                </div>
+                <ul class="small mb-2 ps-3" id="rmAiTipsList"></ul>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3" id="btnRmApplyTitle" hidden>
+                        <i class="bi bi-type me-1"></i>@HienThi.Chon("Áp dụng tiêu đề gợi ý", "Apply suggested title")
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="btnRmAppendDesc" hidden>
+                        <i class="bi bi-plus-circle me-1"></i>@HienThi.Chon("Bổ sung gợi ý vào mô tả", "Append tips to description")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="col-12">
         <label asp-for="MoTa" class="form-label">@L["Form_Description"] <span class="text-danger">*</span></label>
         <textarea asp-for="MoTa" class="form-control" rows="6" maxlength="4000"
@@ -156,7 +197,190 @@
             @Html.Raw(L["Form_ImageNote"])
         </div>
     </div>
+
+    @* Tính năng phụ #1: Video thực tế sản phẩm (tùy chọn — AI không quét video) *@
+    @{
+        var videoHienTai = ViewBag.VideoHienTai as SecondHandMarketplace.Web.Models.Entities.VideoSanPham;
+    }
+    <div class="col-12">
+        <div class="border rounded-4 p-3 bg-white">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <label for="rmVideoInput" class="form-label fw-semibold mb-0">
+                    <i class="bi bi-camera-video text-primary me-1"></i>@HienThi.Chon("Video thực tế sản phẩm (tùy chọn)", "Product Video (optional)")
+                </label>
+                <span class="badge rounded-pill bg-secondary-subtle text-secondary border small">
+                    @HienThi.Chon("MP4 / WebM / MOV · Tối đa 25MB · AI không quét video", "MP4 / WebM / MOV · Max 25MB · Not scanned by AI")
+                </span>
+            </div>
+
+            @if (videoHienTai is not null)
+            {
+                <div class="mb-3 p-2 bg-light rounded-3 border" id="rmExistingVideoWrap">
+                    <div class="small text-muted mb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <span><i class="bi bi-film me-1"></i>@HienThi.Chon("Video hiện tại:", "Current video:") <strong>@(videoHienTai.TenFileGoc ?? "video")</strong></span>
+                        <label class="form-check-label text-danger small d-inline-flex align-items-center gap-1" style="cursor:pointer;">
+                            <input type="checkbox" name="XoaVideoHienTai" value="true" class="form-check-input mt-0" />
+                            @HienThi.Chon("Xóa video này khi lưu", "Remove this video on save")
+                        </label>
+                    </div>
+                    <video controls preload="metadata" class="w-100 rounded-3 bg-dark" style="max-height: 280px;">
+                        <source src="@videoHienTai.DuongDan" type="@videoHienTai.ContentType" />
+                    </video>
+                </div>
+            }
+
+            <input type="file" id="rmVideoInput" name="VideoMoi" class="form-control form-control-sm"
+                   accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" />
+            <div class="small text-danger mt-1" id="rmVideoError" hidden></div>
+
+            <div class="mt-2" id="rmNewVideoPreviewWrap" hidden>
+                <div class="small text-success fw-semibold mb-1" id="rmNewVideoMeta"></div>
+                <video id="rmNewVideoPlayer" controls class="w-100 rounded-3 bg-dark" style="max-height: 280px;"></video>
+            </div>
+        </div>
+    </div>
 </div>
+<script>
+    (function () {
+        const videoInput = document.getElementById('rmVideoInput');
+        const videoErr = document.getElementById('rmVideoError');
+        const previewWrap = document.getElementById('rmNewVideoPreviewWrap');
+        const previewPlayer = document.getElementById('rmNewVideoPlayer');
+        const previewMeta = document.getElementById('rmNewVideoMeta');
+        let previewObjUrl = null;
+
+        if (videoInput) {
+            videoInput.addEventListener('change', function () {
+                if (previewObjUrl) { URL.revokeObjectURL(previewObjUrl); previewObjUrl = null; }
+                videoErr.hidden = true;
+                previewWrap.hidden = true;
+
+                const file = videoInput.files && videoInput.files[0];
+                if (!file) return;
+
+                if (file.size > 25 * 1024 * 1024) {
+                    videoErr.textContent = 'Video vượt quá giới hạn 25 MB. Vui lòng chọn clip ngắn hơn.';
+                    videoErr.hidden = false;
+                    videoInput.value = '';
+                    return;
+                }
+
+                previewObjUrl = URL.createObjectURL(file);
+                previewPlayer.src = previewObjUrl;
+                previewMeta.textContent = `Đã chọn: ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+                previewWrap.hidden = false;
+            });
+        }
+
+        const btnAi = document.getElementById('btnRmAiReviewListing');
+        if (!btnAi) return;
+
+        const statusEl = document.getElementById('rmAiReviewStatus');
+        const resultEl = document.getElementById('rmAiReviewResult');
+        const catBox = document.getElementById('rmAiCatMismatchBox');
+        const catText = document.getElementById('rmAiCatMismatchText');
+        const btnApplyCat = document.getElementById('btnRmApplyCategory');
+        const tipsList = document.getElementById('rmAiTipsList');
+        const btnApplyTitle = document.getElementById('btnRmApplyTitle');
+        const btnAppendDesc = document.getElementById('btnRmAppendDesc');
+
+        let lastSuggestion = null;
+
+        btnAi.addEventListener('click', async function () {
+            const form = btnAi.closest('form');
+            const tenInput = document.getElementById('Ten');
+            const moTaInput = document.getElementById('MoTa');
+            const giaInput = document.getElementById('Gia');
+            const dmSelect = document.getElementById('MaDanhMuc');
+            const ttSelect = document.getElementById('MaTinhTrang');
+            const tokenInput = form ? form.querySelector('input[name="__RequestVerificationToken"]') : null;
+
+            const payload = {
+                ten: tenInput ? tenInput.value : '',
+                moTa: moTaInput ? moTaInput.value : '',
+                gia: giaInput && giaInput.value ? parseFloat(giaInput.value) : null,
+                maDanhMuc: dmSelect && dmSelect.value ? parseInt(dmSelect.value, 10) : null,
+                maTinhTrang: ttSelect && ttSelect.value ? parseInt(ttSelect.value, 10) : null
+            };
+
+            btnAi.disabled = true;
+            statusEl.textContent = 'Đang phân tích tin đăng...';
+            resultEl.hidden = true;
+
+            try {
+                const resp = await fetch(btnAi.getAttribute('data-url'), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': tokenInput ? tokenInput.value : ''
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const data = await resp.json();
+                lastSuggestion = data;
+
+                if (!data || !data.thanhCong) {
+                    statusEl.textContent = (data && data.loi) ? data.loi : 'Không thể phân tích lúc này.';
+                    return;
+                }
+
+                statusEl.textContent = data.dungAiThat
+                    ? 'Hoàn tất phân tích bằng Gemini AI:'
+                    : 'Hoàn tất phân tích gợi ý nhanh cho tin đăng:';
+
+                if (!data.danhMucHopLy && data.maDanhMucGoiY) {
+                    catText.textContent = data.lyDoDanhMuc || `Gợi ý đổi sang danh mục: ${data.tenDanhMucGoiY}`;
+                    catBox.hidden = false;
+                } else {
+                    catBox.hidden = true;
+                }
+
+                tipsList.innerHTML = '';
+                (data.goiYChinhSua || []).forEach(tip => {
+                    const li = document.createElement('li');
+                    li.textContent = tip;
+                    tipsList.appendChild(li);
+                });
+
+                btnApplyTitle.hidden = !data.tieuDeGoiY;
+                btnAppendDesc.hidden = !data.moTaBoSung;
+                resultEl.hidden = false;
+            } catch {
+                statusEl.textContent = 'Lỗi kết nối khi gọi trợ lý AI. Vui lòng thử lại.';
+            } finally {
+                btnAi.disabled = false;
+            }
+        });
+
+        btnApplyCat.addEventListener('click', function () {
+            const dmSelect = document.getElementById('MaDanhMuc');
+            if (dmSelect && lastSuggestion && lastSuggestion.maDanhMucGoiY) {
+                dmSelect.value = String(lastSuggestion.maDanhMucGoiY);
+                dmSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                catBox.hidden = true;
+                statusEl.textContent = `Đã đổi sang danh mục "${lastSuggestion.tenDanhMucGoiY}".`;
+            }
+        });
+
+        btnApplyTitle.addEventListener('click', function () {
+            const tenInput = document.getElementById('Ten');
+            if (tenInput && lastSuggestion && lastSuggestion.tieuDeGoiY) {
+                tenInput.value = lastSuggestion.tieuDeGoiY;
+                btnApplyTitle.hidden = true;
+            }
+        });
+
+        btnAppendDesc.addEventListener('click', function () {
+            const moTaInput = document.getElementById('MoTa');
+            if (moTaInput && lastSuggestion && lastSuggestion.moTaBoSung) {
+                const cur = moTaInput.value.trim();
+                moTaInput.value = cur ? (cur + '\n\n' + lastSuggestion.moTaBoSung) : lastSuggestion.moTaBoSung;
+                moTaInput.dispatchEvent(new Event('input', { bubbles: true }));
+                btnAppendDesc.hidden = true;
+            }
+        });
+    })();
+</script>
 
 <div class="rm-form-actions">
     <button type="submit" class="btn-rm-primary">@L["Form_SaveDraft"]</button>

@@ -27,7 +27,7 @@ using SecondHandMarketplace.Web.Services.Areas;
 
 namespace SecondHandMarketplace.Web.Common.Extensions;
 
-public static class ServiceCollectionExtensions
+public static partial class ServiceCollectionExtensions
 {
     public static IServiceCollection AddDatabase(this IServiceCollection services, IConfiguration config)
     {
@@ -111,6 +111,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuctionService, AuctionService>();
         services.AddHostedService<AuctionBackgroundService>();
         services.AddHostedService<OrderCleanupBackgroundService>();
+        services.AddKhuyenMaiHoaHongServices();
+        services.AddSellerEnhancementsModule();
 
         return services;
     }

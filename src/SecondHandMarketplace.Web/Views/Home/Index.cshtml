@@ -422,6 +422,12 @@
     }
 </section>
 
+<!-- SẢN PHẨM VỪA XEM GẦN ĐÂY -->
+<section class="rm-rv-section" data-rm-recently-viewed
+         data-title="@HienThi.Chon("Sản phẩm bạn vừa xem", "Recently Viewed")"
+         data-clear-label="@HienThi.Chon("Xóa lịch sử", "Clear history")" hidden></section>
+<link rel="stylesheet" href="~/css/features/recently-viewed.css" asp-append-version="true" />
+
 <!-- 8. BANNER CTA CUỐI TRANG (Ảnh 3) -->
 <div class="landing-cta-banner">
     <div class="cta-banner-text">
@@ -443,4 +449,5 @@
 @section Scripts {
     <script src="~/js/auction.js" asp-append-version="true"></script>
     <script src="~/js/home-recommendations.js" asp-append-version="true"></script>
+    <script src="~/js/recently-viewed.js" asp-append-version="true"></script>
 }

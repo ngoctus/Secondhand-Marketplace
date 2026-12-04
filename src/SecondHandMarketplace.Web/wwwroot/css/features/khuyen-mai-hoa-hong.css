@@ -1,0 +1,114 @@
+/* CSS riêng cho module Người 3: Khuyến mãi, Hoa hồng & Ví Shop */
+.rm-km-shell {
+    max-width: 1140px;
+    margin: 0 auto;
+    padding: 16px 12px 36px;
+}
+
+.rm-km-hero {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 18px 22px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #f5f9f6 0%, #eef5ef 100%);
+    border: 1px solid #d7e7da;
+    margin-bottom: 20px;
+}
+
+.rm-km-hero h1,
+.rm-km-hero h2 {
+    margin: 0;
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #183a2c;
+}
+
+.rm-km-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 22px;
+}
+
+.rm-km-stat-card {
+    background: #ffffff;
+    border: 1px solid #e6ece8;
+    border-radius: 14px;
+    padding: 16px 18px;
+    box-shadow: 0 2px 8px rgba(17, 36, 26, 0.04);
+}
+
+.rm-km-stat-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #5b6d63;
+    margin-bottom: 6px;
+}
+
+.rm-km-stat-value {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #153126;
+}
+
+.rm-km-stat-sub {
+    font-size: 0.78rem;
+    color: #6b7b72;
+    margin-top: 4px;
+}
+
+.rm-km-card {
+    background: #ffffff;
+    border: 1px solid #e6ece8;
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 2px 10px rgba(17, 36, 26, 0.04);
+    margin-bottom: 20px;
+}
+
+.rm-km-card-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: #1b362a;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #edf2ee;
+}
+
+.rm-km-code-badge {
+    display: inline-block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.85rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 8px;
+    background: #eef7f0;
+    color: #185c37;
+    border: 1px dashed #69ad82;
+}
+
+.rm-km-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 600;
+}
+
+.rm-km-pill-active { background: #e6f6ec; color: #166534; }
+.rm-km-pill-paused { background: #fef3c7; color: #92400e; }
+.rm-km-pill-expired,
+.rm-km-pill-rejected,
+.rm-km-pill-frozen { background: #fee2e2; color: #991b1b; }
+.rm-km-pill-pending { background: #e0f2fe; color: #075985; }
+.rm-km-pill-released,
+.rm-km-pill-paid { background: #dcfce7; color: #166534; }
+
+.rm-ledger-amount-pos { color: #15803d; font-weight: 700; }
+.rm-ledger-amount-neg { color: #b91c1c; font-weight: 700; }

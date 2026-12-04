@@ -7,7 +7,7 @@ namespace SecondHandMarketplace.Web.Data;
 /// DbContext khớp với database/02_create_tables.sql (tên bảng và cột tiếng Việt).
 /// Thêm bảng mới: tạo entity trong Models/Entities, thêm DbSet và khối cấu hình bên dưới.
 /// </summary>
-public class AppDbContext : DbContext
+public partial class AppDbContext : DbContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
@@ -503,5 +503,7 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.MaNguoiDung)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
 }

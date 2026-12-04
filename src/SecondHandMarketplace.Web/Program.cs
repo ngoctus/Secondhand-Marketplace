@@ -104,6 +104,7 @@ public class Program
             builder.Services.AddHealthChecks().AddCheck<RedisHealthCheck>("redis", tags: ["ready"]);
         if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
             builder.Services.AddHealthChecks().AddCheck<S3StorageHealthCheck>("object-storage", tags: ["ready"]);
+        var authRateLimit = builder.Environment.IsDevelopment() ? 50 : 5;
         builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -111,7 +112,7 @@ public class Program
                 context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = authRateLimit,
                     Window = TimeSpan.FromMinutes(15),
                     QueueLimit = 0,
                     AutoReplenishment = true
@@ -120,7 +121,7 @@ public class Program
                 context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = authRateLimit,
                     Window = TimeSpan.FromMinutes(10),
                     QueueLimit = 0,
                     AutoReplenishment = true
@@ -129,7 +130,7 @@ public class Program
                 context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = authRateLimit,
                     Window = TimeSpan.FromMinutes(15),
                     QueueLimit = 0,
                     AutoReplenishment = true
@@ -138,7 +139,7 @@ public class Program
                 context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions
                 {
-                    PermitLimit = 5,
+                    PermitLimit = authRateLimit,
                     Window = TimeSpan.FromMinutes(15),
                     QueueLimit = 0,
                     AutoReplenishment = true
@@ -330,14 +331,16 @@ public class Program
         var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
         var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];
         var isGoogleOAuthActive = !string.IsNullOrWhiteSpace(googleClientId) &&
-                                  !googleClientId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
+                                  !googleClientId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase) &&
+                                  !string.IsNullOrWhiteSpace(googleClientSecret) &&
+                                  !googleClientSecret.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
         if (isGoogleOAuthActive)
         {
             authBuilder.AddGoogle(GoogleDefaults.AuthenticationScheme, options =>
             {
                 options.SignInScheme = "ExternalCookie";
                 options.ClientId = googleClientId!;
-                options.ClientSecret = googleClientSecret ?? "";
+                options.ClientSecret = googleClientSecret!;
                 options.SaveTokens = true;
                 options.Events.OnRedirectToAuthorizationEndpoint = context =>
                 {
@@ -350,14 +353,16 @@ public class Program
         var fbAppId = builder.Configuration["Authentication:Facebook:AppId"];
         var fbAppSecret = builder.Configuration["Authentication:Facebook:AppSecret"];
         var isFbOAuthActive = !string.IsNullOrWhiteSpace(fbAppId) &&
-                              !fbAppId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
+                              !fbAppId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase) &&
+                              !string.IsNullOrWhiteSpace(fbAppSecret) &&
+                              !fbAppSecret.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
         if (isFbOAuthActive)
         {
             authBuilder.AddFacebook(FacebookDefaults.AuthenticationScheme, options =>
             {
                 options.SignInScheme = "ExternalCookie";
                 options.AppId = fbAppId!;
-                options.AppSecret = fbAppSecret ?? "";
+                options.AppSecret = fbAppSecret!;
             });
         }
 

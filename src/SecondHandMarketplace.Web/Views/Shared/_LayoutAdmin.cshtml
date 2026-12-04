@@ -145,20 +145,27 @@
     @* B-05: dung _I18nScript (render tu dian JSON + site.js) de toast/confirm trong Admin cung theo ngon ngu, khong fallback tieng Viet. *@
     <partial name="_I18nScript" />
     <script>
-        // Tự động đánh dấu active link menu admin dựa trên URL hiện tại
+        // Tự động đánh dấu active link menu admin dựa trên URL hiện tại (ưu tiên prefix dài nhất)
         document.addEventListener('DOMContentLoaded', () => {
-            const currentPath = window.location.pathname.toLowerCase();
+            const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+            let bestLink = null;
+            let bestLen = -1;
             document.querySelectorAll('.admin-nav-item').forEach(link => {
-                const href = link.getAttribute('href')?.toLowerCase();
-                if (!href) return;
+                const rawHref = link.getAttribute('href')?.toLowerCase();
+                if (!rawHref) return;
+                const href = rawHref.replace(/\/+$/, '') || '/';
+                let matched = false;
                 if (href === '/admin') {
-                    if (currentPath === '/admin' || currentPath === '/admin/' || currentPath.startsWith('/admin/dashboard')) {
-                        link.classList.add('active');
-                    }
-                } else if (currentPath === href || currentPath.startsWith(href + '/')) {
-                    link.classList.add('active');
+                    matched = (currentPath === '/admin' || currentPath.startsWith('/admin/dashboard'));
+                } else {
+                    matched = (currentPath === href || currentPath.startsWith(href + '/'));
+                }
+                if (matched && href.length > bestLen) {
+                    bestLen = href.length;
+                    bestLink = link;
                 }
             });
+            if (bestLink) bestLink.classList.add('active');
 
             document.addEventListener('click', (e) => {
                 const row = e.target.closest('tr.admin-clickable-row[data-href]');

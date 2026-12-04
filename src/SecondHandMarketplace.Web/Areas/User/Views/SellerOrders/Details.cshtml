@@ -100,6 +100,23 @@
                     <input type="hidden" name="status" value="CANCELLED" />
                     <div class="field mb-3">
                         <label for="LyDoHuy" class="form-label">@L["SellerOrder_CancelReasonLabel"]</label>
+                        <div class="d-flex flex-wrap gap-1 mb-2" data-seller-cancel-chips>
+                            @{
+                                var sellerReasons = new[]
+                                {
+                                    HienThi.Chon("Sản phẩm đã hết hàng / không còn nguyên vẹn", "Item out of stock or damaged"),
+                                    HienThi.Chon("Không liên hệ được với người mua", "Unable to reach the buyer"),
+                                    HienThi.Chon("Người mua nhắn yêu cầu hủy đơn", "Buyer requested cancellation"),
+                                    HienThi.Chon("Địa chỉ giao hàng ngoài phạm vi hỗ trợ", "Delivery area not supported")
+                                };
+                            }
+                            @foreach (var r in sellerReasons)
+                            {
+                                <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill py-0 px-2"
+                                        style="font-size: 12px;"
+                                        onclick="(function(b){ var t=document.getElementById('LyDoHuy'); if(t){ t.value=b.textContent.trim(); t.focus(); } b.parentElement.querySelectorAll('button').forEach(function(x){ x.classList.toggle('btn-danger', x===b); x.classList.toggle('btn-outline-secondary', x!==b); }); })(this)">@r</button>
+                            }
+                        </div>
                         <textarea id="LyDoHuy" name="reason" class="form-control" rows="3" required maxlength="500" placeholder="@L["SellerOrder_CancelReasonPlaceholder"].Value"></textarea>
                     </div>
                     <button class="btn btn-outline-danger full w-100" type="submit">@L["SellerOrder_CancelSubmitBtn"]</button>
