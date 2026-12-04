@@ -39,6 +39,9 @@ public class CheckoutViewModel : IValidatableObject
     /// <summary>Mã địa chỉ đang chọn (0 hoặc null = nhập tay địa chỉ mới).</summary>
     public int? MaDiaChiDaChon { get; set; }
 
+    /// <summary>Tùy chọn lưu địa chỉ mới nhập vào sổ địa chỉ người dùng.</summary>
+    public bool LuuDiaChiMoi { get; set; }
+
     [StringLength(200)]
     public string? KhungGioNhan { get; set; }
 

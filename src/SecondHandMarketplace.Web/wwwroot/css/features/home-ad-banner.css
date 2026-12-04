@@ -1,7 +1,21 @@
-/* Banner quảng cáo đầu trang chủ — tuân thủ Design System Re:Market (Flat-by-default, border-defined, CSS tokens) */
+/* ==========================================================================
+   Re:Market — Unified Editorial Hero Showcase & Today's Picks
+   - Single cohesive hero shell (Carousel 2/3 + Side Stack 1/3 + Integrated Dock)
+   - Harmonized warm cream / olive-sage palette (no harsh disconnected dark bars)
+   - Smooth Ken Burns zoom, staggered fade-up, and tactile micro-interactions
+   ========================================================================== */
+
 .rm-ad-hero-wrap {
-    padding-top: 12px;
+    padding-top: 14px;
     padding-bottom: 18px;
+}
+
+.rm-ad-hero-shell {
+    background: #FFFFFF;
+    border: 1px solid #E4DAC8;
+    border-radius: 20px;
+    padding: 14px;
+    box-shadow: 0 6px 24px rgba(41, 35, 29, 0.055), 0 1px 3px rgba(41, 35, 29, 0.03);
 }
 
 .rm-ad-hero-grid {
@@ -11,13 +25,14 @@
     align-items: stretch;
 }
 
+/* ---------- 1. MAIN BANNER CAROUSEL ---------- */
 .rm-ad-carousel-box {
-    border-radius: 16px;
+    border-radius: 14px;
     overflow: hidden;
-    background: var(--color-surface);
-    border: 1px solid var(--color-border-subtle);
+    background: #29231D;
+    border: 1px solid rgba(41, 35, 29, 0.08);
     position: relative;
-    height: 292px;
+    height: 310px;
 }
 
 .rm-ad-carousel-box .carousel,
@@ -32,7 +47,8 @@
     width: 100%;
     height: 100%;
     text-decoration: none;
-    color: var(--color-surface-white);
+    color: #FFFFFF;
+    overflow: hidden;
 }
 
 .rm-ad-slide-img {
@@ -41,6 +57,26 @@
     object-fit: cover;
     object-position: center;
     display: block;
+    transform: scale(1);
+    transition: transform 6.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rm-ad-slide-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        92deg,
+        rgba(41, 35, 29, 0.78) 0%,
+        rgba(41, 35, 29, 0.48) 46%,
+        rgba(41, 35, 29, 0.08) 100%
+    );
+    display: flex;
+    align-items: center;
+    padding: 26px 34px;
+}
+
+.rm-ad-slide-caption {
+    max-width: 440px;
 }
 
 .rm-ad-slide-promo {
@@ -50,16 +86,16 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    background: linear-gradient(125deg, var(--color-text-primary) 0%, var(--color-primary-active) 50%, var(--color-primary) 100%);
+    background: linear-gradient(125deg, #29231D 0%, #434A38 52%, #68705A 100%);
     position: relative;
 }
 
 .rm-ad-slide-promo.is-alt {
-    background: linear-gradient(125deg, var(--color-success) 0%, var(--color-primary-hover) 55%, var(--color-text-secondary) 100%);
+    background: linear-gradient(125deg, #2E4B39 0%, #535B47 58%, #79563A 100%);
 }
 
 .rm-ad-slide-promo.is-warm {
-    background: linear-gradient(125deg, var(--color-text-primary) 0%, var(--color-text-secondary) 55%, var(--color-star) 100%);
+    background: linear-gradient(125deg, #29231D 0%, #79563A 58%, #B28A4A 100%);
 }
 
 .rm-ad-pill {
@@ -70,54 +106,116 @@
     padding: 4px 12px;
     border-radius: 999px;
     background: rgba(248, 245, 238, 0.18);
-    border: 1px solid rgba(248, 245, 238, 0.3);
-    font-size: 12px;
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(248, 245, 238, 0.32);
+    font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
+    color: #F8F5EE;
     margin-bottom: 10px;
 }
 
 .rm-ad-slide-title {
     font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
-    font-size: clamp(1.35rem, 2.4vw, 2rem);
-    font-weight: 600;
-    line-height: 1.2;
-    letter-spacing: -0.02em;
+    font-size: clamp(1.3rem, 2.2vw, 1.85rem);
+    font-weight: 700;
+    line-height: 1.22;
+    letter-spacing: -0.015em;
+    color: #FFFFFF;
     margin-bottom: 8px;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
 }
 
 .rm-ad-slide-desc {
-    font-size: 14px;
-    line-height: 1.55;
-    opacity: 0.92;
-    max-width: 480px;
-    margin-bottom: 14px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: rgba(248, 245, 238, 0.92);
+    margin-bottom: 16px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 .rm-ad-slide-cta {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     width: fit-content;
-    padding: 8px 16px;
-    border-radius: 8px;
-    background: var(--color-surface);
-    color: var(--color-text-primary);
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: #F8F5EE;
+    color: #29231D;
     font-weight: 600;
-    font-size: 14px;
+    font-size: 13px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+    transition: background-color 200ms ease-out, transform 200ms ease-out;
 }
 
+.rm-ad-slide-cta i {
+    transition: transform 200ms ease-out;
+}
+
+.rm-ad-slide-link:hover .rm-ad-slide-cta {
+    background: #FFFFFF;
+    transform: translateY(-1px);
+}
+
+.rm-ad-slide-link:hover .rm-ad-slide-cta i {
+    transform: translateX(3px);
+}
+
+/* Carousel indicators & arrows */
+.rm-ad-carousel-box .carousel-indicators button {
+    width: 22px;
+    height: 4px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.5);
+    border: 0;
+    transition: width 240ms ease, background-color 240ms ease;
+}
+
+.rm-ad-carousel-box .carousel-indicators button.active {
+    width: 34px;
+    background-color: #FFFFFF;
+}
+
+.rm-ad-carousel-box .carousel-control-prev,
+.rm-ad-carousel-box .carousel-control-next {
+    width: 38px;
+    height: 38px;
+    top: 50%;
+    transform: translateY(-50%);
+    border-radius: 50%;
+    background: rgba(41, 35, 29, 0.36);
+    backdrop-filter: blur(4px);
+    margin: 0 10px;
+    opacity: 0;
+    transition: opacity 200ms ease, background-color 200ms ease;
+}
+
+.rm-ad-carousel-box:hover .carousel-control-prev,
+.rm-ad-carousel-box:hover .carousel-control-next {
+    opacity: 1;
+}
+
+.rm-ad-carousel-box .carousel-control-prev:hover,
+.rm-ad-carousel-box .carousel-control-next:hover {
+    background: rgba(41, 35, 29, 0.62);
+}
+
+/* ---------- 2. SIDE PROMO STACK (HARMONIZED WARM TONES) ---------- */
 .rm-ad-side-stack {
     display: grid;
     grid-template-rows: 1fr 1fr;
     gap: 12px;
-    height: 292px;
+    height: 310px;
 }
 
 .rm-ad-side-card {
-    border-radius: 16px;
-    padding: 18px 20px;
+    border-radius: 14px;
+    padding: 16px 18px;
     color: var(--color-text-primary);
     text-decoration: none;
     display: flex;
@@ -125,36 +223,63 @@
     justify-content: space-between;
     position: relative;
     overflow: hidden;
-    border: 1px solid var(--color-border);
-    background: var(--color-surface);
-    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    border: 1px solid #E5DBC8;
+    background: #F8F5EE;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 220ms ease;
+}
+
+.rm-ad-side-card::after {
+    content: "";
+    position: absolute;
+    right: -24px;
+    bottom: -24px;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(104, 112, 90, 0.12) 0%, transparent 70%);
+    pointer-events: none;
+}
+
+.rm-ad-side-card.is-voucher {
+    background: linear-gradient(135deg, #FBF5E9 0%, #F4E9D6 100%);
+    border-color: #E3D2B6;
+}
+
+.rm-ad-side-card.is-auction {
+    background: linear-gradient(135deg, #F1F5EE 0%, #E5EDE0 100%);
+    border-color: #CBD7C2;
 }
 
 .rm-ad-side-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(41, 35, 29, 0.06);
+    box-shadow: 0 8px 20px rgba(41, 35, 29, 0.08);
     border-color: var(--color-primary);
     color: var(--color-text-primary);
 }
 
-.rm-ad-side-card.is-voucher {
-    background: var(--color-warning-bg);
+.rm-ad-side-card .bi-chevron-right {
+    display: inline-block;
+    transition: transform 200ms ease-out;
 }
 
-.rm-ad-side-card.is-auction {
-    background: var(--color-primary-subtle);
+.rm-ad-side-card:hover .bi-chevron-right {
+    transform: translateX(4px);
 }
 
 .rm-ad-side-tag {
-    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.03em;
     padding: 3px 10px;
     border-radius: 999px;
-    background: var(--color-surface-white);
+    background: #FFFFFF;
     color: var(--color-text-secondary);
-    border: 1px solid var(--color-border-subtle);
+    border: 1px solid rgba(41, 35, 29, 0.08);
     width: fit-content;
 }
 
@@ -164,28 +289,28 @@
 
 .rm-ad-side-title {
     font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
-    font-size: 1.125rem;
-    font-weight: 600;
+    font-size: 1.1rem;
+    font-weight: 700;
     margin: 6px 0 3px;
     line-height: 1.25;
     color: var(--color-text-primary);
 }
 
 .rm-ad-side-sub {
-    font-size: 13px;
-    color: var(--color-text-secondary);
+    font-size: 12.5px;
+    color: #5E5245;
+    line-height: 1.4;
 }
 
-/* Dải 5 icon truy cập nhanh (chỉ icon, nền đơn sắc espresso-ink chuẩn Re:Market) */
+/* ---------- 3. INTEGRATED 5-SHORTCUT DOCK (SEAMLESS INSIDE HERO SHELL) ---------- */
 .rm-ad-shortcuts {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    gap: 10px;
-    margin-top: 12px;
-    background: var(--color-admin-surface);
-    border: 1px solid var(--color-admin-border);
-    border-radius: 16px;
-    padding: 12px;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #EDE5D5;
+    background: transparent;
 }
 
 .rm-ad-shortcut-item {
@@ -193,40 +318,52 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 6px;
+    gap: 7px;
     text-decoration: none;
-    color: var(--color-surface);
-    font-size: 13px;
+    color: #29231D;
+    font-size: 12.5px;
     font-weight: 600;
-    padding: 8px 6px;
-    border-radius: 8px;
-    transition: background-color 0.15s ease, transform 0.15s ease, color 0.15s ease;
-}
-
-.rm-ad-shortcut-item:hover {
-    background: rgba(248, 245, 238, 0.12);
-    color: var(--color-surface-white);
-    transform: translateY(-2px);
+    padding: 10px 8px;
+    border-radius: 12px;
+    transition: background-color 200ms ease-out, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), color 200ms ease;
 }
 
 .rm-ad-shortcut-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.45rem;
-    line-height: 1;
-    background: transparent;
-    border: none;
-    color: var(--color-bg);
+    font-size: 1.2rem;
+    background: #F3F6EF;
+    border: 1px solid #DCE5D4;
+    color: #535B47;
+    transition: background-color 200ms ease-out, color 200ms ease-out, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease-out;
 }
 
-/* Khối Săn Deal kiểu Flash Sale (1 thanh header bar trên + 1 hàng 5 card sản phẩm dưới) */
+.rm-ad-shortcut-item:hover {
+    background: #F8F5EE;
+    color: #434A38;
+    transform: translateY(-2px);
+}
+
+.rm-ad-shortcut-item:hover .rm-ad-shortcut-icon {
+    background: #68705A;
+    border-color: #68705A;
+    color: #FFFFFF;
+    transform: scale(1.06);
+    box-shadow: 0 4px 12px rgba(104, 112, 90, 0.28);
+}
+
+/* ---------- 4. TODAY'S PICKS (COHESIVE EDITORIAL STRIP) ---------- */
 .rm-promo-mall-box {
-    background: var(--color-surface);
-    border: 1px solid var(--color-border-subtle);
-    border-radius: 16px;
+    background: #FFFFFF;
+    border: 1px solid #E4DAC8;
+    border-radius: 20px;
     overflow: hidden;
     margin-bottom: 24px;
+    box-shadow: 0 4px 18px rgba(41, 35, 29, 0.045);
 }
 
 .rm-deal-bar {
@@ -235,79 +372,84 @@
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    padding: 11px 18px;
-    background: linear-gradient(90deg, var(--color-primary-active) 0%, var(--color-text-secondary) 100%);
-    color: var(--color-surface-white);
+    padding: 14px 20px;
+    background: #F8F5EE;
+    border-bottom: 1px solid #EAE0CE;
+    color: #29231D;
 }
 
 .rm-deal-bar-title {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    font-size: 16px;
+    gap: 8px;
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-size: 1.15rem;
     font-weight: 700;
-    letter-spacing: 0.01em;
-}
-
-.rm-deal-countdown {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-    opacity: 0.95;
-}
-
-.rm-deal-timer-pill {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-weight: 700;
-    background: rgba(41, 35, 29, 0.35);
-    padding: 2px 8px;
-    border-radius: 6px;
+    color: #29231D;
 }
 
 .rm-deal-bar-all {
+    display: inline-flex;
+    align-items: center;
     font-size: 13px;
     font-weight: 600;
-    color: var(--color-surface-white);
+    color: #535B47;
+    background: #FFFFFF;
+    border: 1px solid #D5C8B3;
+    border-radius: 999px;
+    padding: 5px 14px;
     text-decoration: none;
+    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+}
+
+.rm-deal-bar-all i {
+    transition: transform 180ms ease;
 }
 
 .rm-deal-bar-all:hover {
-    color: var(--color-bg);
-    text-decoration: underline;
+    background: #68705A;
+    border-color: #68705A;
+    color: #FFFFFF;
+}
+
+.rm-deal-bar-all:hover i {
+    transform: translateX(3px);
 }
 
 .rm-deal-body {
-    padding: 12px 14px 14px;
+    padding: 16px;
 }
 
 .rm-promo-deal-item {
-    border: none;
-    border-radius: 12px;
-    padding: 9px;
+    border: 1px solid #EFE7D8;
+    border-radius: 14px;
+    padding: 10px;
     text-decoration: none;
     color: var(--color-text-primary);
     display: flex;
     flex-direction: column;
     text-align: left;
-    background: var(--color-surface-white);
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    background: #FFFFFF;
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 220ms ease;
 }
 
 .rm-promo-deal-item:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(41, 35, 29, 0.06);
+    transform: translateY(-3px);
+    border-color: #C6D2BC;
+    box-shadow: 0 10px 24px rgba(41, 35, 29, 0.085);
     color: var(--color-text-primary);
 }
 
 .rm-promo-deal-media {
     position: relative;
     width: 100%;
-    height: 155px;
-    border-radius: 8px;
+    height: 160px;
+    border-radius: 10px;
     overflow: hidden;
-    margin-bottom: 9px;
-    background: var(--color-bg);
+    margin-bottom: 10px;
+    background: #F8F5EE;
 }
 
 .rm-promo-deal-media img {
@@ -315,36 +457,42 @@
     height: 100%;
     object-fit: cover;
     display: block;
+    transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rm-promo-deal-item:hover .rm-promo-deal-media img {
+    transform: scale(1.055);
 }
 
 .rm-promo-deal-ship {
     position: absolute;
-    top: 6px;
-    left: 6px;
+    top: 8px;
+    left: 8px;
     font-size: 11px;
     font-weight: 600;
-    padding: 2px 7px;
-    border-radius: 6px;
-    background: var(--color-success);
-    color: var(--color-surface-white);
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(63, 107, 79, 0.92);
+    backdrop-filter: blur(4px);
+    color: #FFFFFF;
 }
 
 .rm-promo-deal-name {
     font-size: 13px;
     font-weight: 600;
-    line-height: 1.35;
+    line-height: 1.38;
     min-height: 36px;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    margin-bottom: 5px;
+    margin-bottom: 6px;
 }
 
 .rm-promo-deal-price {
     font-size: 15px;
     font-weight: 700;
-    color: var(--color-text-secondary);
+    color: #3F6B4F;
     margin-bottom: 6px;
 }
 
@@ -359,15 +507,16 @@
     font-size: 11px;
     font-weight: 600;
     padding: 1px 7px;
-    border-radius: 6px;
-    background: var(--color-warning-bg);
-    color: var(--color-text-secondary);
-    border: 1px solid var(--color-border-subtle);
+    border-radius: 999px;
+    background: #F6ECDA;
+    color: #633E1B;
+    border: 1px solid #E5D4B3;
 }
 
 .rm-promo-deal-tag.is-sage {
-    background: var(--color-primary-subtle);
-    color: var(--color-primary-active);
+    background: #EBF0E6;
+    color: #3D4334;
+    border-color: #C6D2BC;
 }
 
 .rm-promo-deal-shop {
@@ -379,12 +528,59 @@
     text-overflow: ellipsis;
 }
 
+/* ---------- 5. SMOOTH ENTRANCE & KEN BURNS ANIMATIONS ---------- */
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes rmBannerCaptionIn {
+        from {
+            opacity: 0;
+            transform: translateY(12px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    @keyframes rmHeroShellIn {
+        from {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .rm-ad-hero-shell {
+        animation: rmHeroShellIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .rm-ad-carousel-box .carousel-item.active .rm-ad-slide-img {
+        transform: scale(1.05);
+    }
+
+    .rm-ad-carousel-box .carousel-item.active .rm-ad-slide-caption {
+        animation: rmBannerCaptionIn 420ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+    }
+
+    .rm-ad-shortcut-item {
+        animation: rmHeroShellIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .rm-ad-shortcut-item:nth-child(2) { animation-delay: 45ms; }
+    .rm-ad-shortcut-item:nth-child(3) { animation-delay: 90ms; }
+    .rm-ad-shortcut-item:nth-child(4) { animation-delay: 135ms; }
+    .rm-ad-shortcut-item:nth-child(5) { animation-delay: 180ms; }
+}
+
+/* ---------- 6. RESPONSIVE ---------- */
 @media (max-width: 991px) {
     .rm-ad-hero-grid {
         grid-template-columns: 1fr;
     }
     .rm-ad-carousel-box {
-        height: 240px;
+        height: 250px;
     }
     .rm-ad-side-stack {
         grid-template-columns: 1fr 1fr;
@@ -397,6 +593,13 @@
 }
 
 @media (max-width: 575px) {
+    .rm-ad-hero-shell {
+        padding: 10px;
+        border-radius: 16px;
+    }
+    .rm-ad-slide-scrim {
+        padding: 18px 20px;
+    }
     .rm-ad-side-stack {
         grid-template-columns: 1fr;
     }

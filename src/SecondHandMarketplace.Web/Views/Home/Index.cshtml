@@ -36,37 +36,51 @@
         .ToList();
 }
 
-<!-- 1. HERO BANNER QUẢNG CÁO (2/3 Carousel + 1/3 Banner phụ + 5 Quick Icons) -->
+<!-- 1. HERO BANNER QUẢNG CÁO (Khung hợp nhất: Carousel 2/3 + 2 Banner phụ 1/3 + Dock 5 lối tắt) -->
 <section class="rm-ad-hero-wrap" aria-label="@HienThi.Chon("Banner quảng cáo nổi bật", "Featured promotions")">
-    <div class="rm-ad-hero-grid">
-        <!-- Carousel chính bên trái (2/3) -->
-        <div class="rm-ad-carousel-box">
-            <div id="rmHomeAdCarousel" class="carousel slide" data-bs-ride="carousel" data-bs-interval="4500">
-                @{
-                    var slideCount = activeBanners.Count > 0 ? activeBanners.Count : 3;
-                }
-                <div class="carousel-indicators mb-2">
-                    @for (var i = 0; i < slideCount; i++)
-                    {
-                        <button type="button" data-bs-target="#rmHomeAdCarousel" data-bs-slide-to="@i"
-                                class="@(i == 0 ? "active" : null)" aria-current="@(i == 0 ? "true" : null)"
-                                aria-label="Slide @(i + 1)"></button>
+    <div class="rm-ad-hero-shell">
+        <div class="rm-ad-hero-grid">
+            <!-- Carousel chính bên trái (2/3) -->
+            <div class="rm-ad-carousel-box">
+                <div id="rmHomeAdCarousel" class="carousel slide carousel-fade" data-bs-ride="carousel" data-bs-interval="5000">
+                    @{
+                        var slideCount = activeBanners.Count > 0 ? activeBanners.Count : 3;
                     }
-                </div>
-                <div class="carousel-inner">
-                    @if (activeBanners.Count > 0)
-                    {
-                        @for (var i = 0; i < activeBanners.Count; i++)
+                    <div class="carousel-indicators mb-2">
+                        @for (var i = 0; i < slideCount; i++)
                         {
-                            var b = activeBanners[i];
-                            var href = string.IsNullOrWhiteSpace(b.LienKet) ? Url.Action("Index", "Products") : b.LienKet;
-                            <div class="carousel-item @(i == 0 ? "active" : null)">
-                                <a href="@href" class="rm-ad-slide-link" title="@b.TieuDe">
-                                    <img src="@b.DuongDanAnh" alt="@b.TieuDe" class="rm-ad-slide-img" />
-                                </a>
-                            </div>
+                            <button type="button" data-bs-target="#rmHomeAdCarousel" data-bs-slide-to="@i"
+                                    class="@(i == 0 ? "active" : null)" aria-current="@(i == 0 ? "true" : null)"
+                                    aria-label="Slide @(i + 1)"></button>
                         }
-                    }
+                    </div>
+                    <div class="carousel-inner">
+                        @if (activeBanners.Count > 0)
+                        {
+                            @for (var i = 0; i < activeBanners.Count; i++)
+                            {
+                                var b = activeBanners[i];
+                                var href = string.IsNullOrWhiteSpace(b.LienKet) ? Url.Action("Index", "Products") : b.LienKet;
+                                <div class="carousel-item @(i == 0 ? "active" : null)">
+                                    <a href="@href" class="rm-ad-slide-link" title="@b.TieuDe">
+                                        <img src="@b.DuongDanAnh" alt="@b.TieuDe" class="rm-ad-slide-img" />
+                                        <div class="rm-ad-slide-scrim">
+                                            <div class="rm-ad-slide-caption">
+                                                <span class="rm-ad-pill"><i class="bi bi-stars"></i> Re:Market</span>
+                                                <div class="rm-ad-slide-title">@b.TieuDe</div>
+                                                @if (!string.IsNullOrWhiteSpace(b.MoTa))
+                                                {
+                                                    <div class="rm-ad-slide-desc">@b.MoTa</div>
+                                                }
+                                                <span class="rm-ad-slide-cta">
+                                                    @HienThi.Chon("Khám phá ngay", "Explore now") <i class="bi bi-arrow-right"></i>
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </a>
+                                </div>
+                            }
+                        }
                     else
                     {
                         <div class="carousel-item active">
@@ -154,6 +168,7 @@
             <span>@HienThi.Chon("Ví & Voucher Shop", "Shop Wallet")</span>
         </a>
     </div>
+    </div>
 </section>
 
 <!-- 1a. KHỐI GỢI Ý CHO BẠN HÔM NAY (1 thanh bar trên + 1 hàng 5 sản phẩm dưới) -->
@@ -161,14 +176,15 @@
 {
     <section id="rm-promo-mall" class="rm-promo-mall-box" data-rm-reveal>
         <div class="rm-deal-bar">
-            <div class="d-flex flex-wrap align-items-center gap-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <span class="rm-deal-bar-title">
+                    <i class="bi bi-stars text-primary"></i>
                     <span>@HienThi.Chon("Gợi ý cho bạn hôm nay", "Today's Picks for You")</span>
                 </span>
-                <span class="small opacity-90 d-none d-md-inline">· @HienThi.Chon("Áp kép Voucher Shop & Sàn · Bảo vệ Escrow", "Stack Shop & Platform Vouchers · Escrow Protected")</span>
+                <span class="small text-muted d-none d-md-inline">· @HienThi.Chon("Áp kép Voucher Shop & Sàn · Bảo vệ Escrow", "Stack Shop & Platform Vouchers · Escrow Protected")</span>
             </div>
             <a asp-controller="Products" asp-action="Index" class="rm-deal-bar-all">
-                @HienThi.Chon("Xem tất cả", "View all")
+                @HienThi.Chon("Xem tất cả", "View all") <i class="bi bi-arrow-right ms-1"></i>
             </a>
         </div>
 
