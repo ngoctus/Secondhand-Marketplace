@@ -7,9 +7,31 @@ namespace SecondHandMarketplace.Web.Areas.Admin.Controllers;
 public sealed class ViolationsController(IProductReviewService reviews) : AdminBaseController
 {
     [HttpGet]
-    public async Task<IActionResult> Index(int? sellerId, int page = 1, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Index(
+        int? sellerId,
+        string? q = null,
+        string? level = null,
+        string? source = null,
+        string? scope = null,
+        string? sort = null,
+        int page = 1,
+        int pageSize = 10,
+        string? returnUrl = null,
+        CancellationToken cancellationToken = default)
     {
         if (sellerId is <= 0) return NotFound();
-        return View(await reviews.GetViolationsAsync(sellerId, page, cancellationToken));
+        ViewBag.ReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+        var filter = new ViolationFilter
+        {
+            SellerId = sellerId,
+            Q = q,
+            Level = level,
+            Source = source,
+            Scope = scope,
+            Sort = sort,
+            Page = page,
+            PageSize = pageSize is 6 or 10 or 20 ? pageSize : 10
+        };
+        return View(await reviews.GetViolationsAsync(filter, cancellationToken));
     }
 }

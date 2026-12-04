@@ -18,9 +18,10 @@ public class DisputesController : AdminBaseController
 
     /// <summary>Danh sách tranh chấp và khiếu nại trong toàn sàn.</summary>
     [HttpGet]
-    public async Task<IActionResult> Index(string? trangThai = null, int page = 1)
+    public async Task<IActionResult> Index(string? trangThai = null, string? q = null, int page = 1, int pageSize = 10)
     {
-        var vm = await _disputeService.LayDanhSachTranhChapAdminAsync(trangThai, page);
+        pageSize = pageSize is 6 or 10 or 20 ? pageSize : 10;
+        var vm = await _disputeService.LayDanhSachTranhChapAdminAsync(trangThai, q, page, pageSize);
         return View(vm);
     }
 
@@ -28,16 +29,20 @@ public class DisputesController : AdminBaseController
     [HttpGet]
     public async Task<IActionResult> ChiTiet(
         int id,
+        string? returnUrl = null,
         [FromServices] AppDbContext? db = null,
         [FromServices] IRefundExecutionService? refundService = null,
         CancellationToken ct = default)
     {
+        var safeReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
         var vm = await _disputeService.LayChiTietTranhChapAsync(id);
         if (vm == null)
         {
             this.ThongBaoLoi("Không tìm thấy tranh chấp.");
-            return RedirectToAction(nameof(Index));
+            return safeReturnUrl is not null ? LocalRedirect(safeReturnUrl) : RedirectToAction(nameof(Index));
         }
+
+        ViewBag.ReturnUrl = safeReturnUrl;
 
         if (db is not null)
         {
@@ -60,7 +65,7 @@ public class DisputesController : AdminBaseController
     /// <summary>Admin đưa ra phán quyết giải quyết tranh chấp.</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> PhanQuyet(int maTranhChap, string phanQuyet, string? ghiChu = null)
+    public async Task<IActionResult> PhanQuyet(int maTranhChap, string phanQuyet, string? ghiChu = null, string? returnUrl = null)
     {
         var adminId = User.LayNguoiDungId()!.Value;
         var (thanhCong, thongBao) = await _disputeService.XuLyTranhChapAdminAsync(maTranhChap, adminId, phanQuyet, ghiChu);
@@ -74,6 +79,7 @@ public class DisputesController : AdminBaseController
             this.ThongBaoLoi(thongBao ?? "Không thể xử lý tranh chấp.");
         }
 
-        return RedirectToAction(nameof(ChiTiet), new { id = maTranhChap });
+        var safeReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+        return RedirectToAction(nameof(ChiTiet), new { id = maTranhChap, returnUrl = safeReturnUrl });
     }
 }

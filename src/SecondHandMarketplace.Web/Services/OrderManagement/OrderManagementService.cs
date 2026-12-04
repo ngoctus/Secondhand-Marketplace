@@ -215,50 +215,99 @@ public sealed class OrderManagementService(
 
     // ---------------------------------------------------------------- E2: Admin
 
-    public Task<PagedResult<OrderRowVm>> SearchAdminOrdersAsync(AdminOrderFilter f, int pageSize, CancellationToken ct = default)
-
+    private IQueryable<DonHang> BuildAdminOrderBaseQuery(AdminOrderFilter f, bool includeStatusFilter)
     {
-
         var query = db.DonHangs.AsNoTracking().AsQueryable();
 
-        var statusChuan = f.Status?.Trim().ToUpperInvariant();
-        if (statusChuan is "PENDING" or "CONFIRMED" or "SHIPPING" or "DELIVERED" or "COMPLETED" or "CANCELLED")
-            query = query.Where(d => d.TrangThai == statusChuan);
+        if (includeStatusFilter)
+        {
+            var statusChuan = f.Status?.Trim().ToUpperInvariant();
+            if (statusChuan is "PENDING" or "CONFIRMED" or "SHIPPING" or "DELIVERED" or "COMPLETED" or "CANCELLED")
+                query = query.Where(d => d.TrangThai == statusChuan);
+        }
 
-        if (f.ShopId is int shopId) query = query.Where(d => d.MaCuaHang == shopId);
+        if (f.ShopId is int shopId)
+            query = query.Where(d => d.MaCuaHang == shopId);
+
+        var delivery = f.DeliveryMethod?.Trim().ToUpperInvariant();
+        if (delivery is "GIAO_HANG" or "GAP_TRUC_TIEP")
+            query = query.Where(d => d.HinhThucNhan == delivery);
+
+        var payMethod = f.PaymentMethod?.Trim().ToUpperInvariant();
+        if (payMethod is "COD" or "BANK_TRANSFER" or "ONLINE")
+            query = query.Where(d => d.PhuongThucThanhToan == payMethod);
+
+        var payStatus = f.PaymentStatus?.Trim().ToUpperInvariant();
+        if (payStatus is "UNPAID" or "PENDING" or "PAID" or "REFUND_DUE" or "REFUNDED" or "FAILED")
+            query = query.Where(d => d.TrangThaiThanhToan == payStatus);
 
         if (f.From is DateTime from)
-
         {
-
             var u = HienThi.TuGioVnSangUtc(from.Date);
-
             query = query.Where(d => d.NgayTao >= u);
-
         }
 
         if (f.To is DateTime to)
-
         {
-
             var u = HienThi.TuGioVnSangUtc(to.Date.AddDays(1));
-
             query = query.Where(d => d.NgayTao < u);
-
         }
 
         if (!string.IsNullOrWhiteSpace(f.Q))
-
         {
-
             var k = f.Q.Trim();
-
-            query = query.Where(d => d.MaDon.Contains(k) || d.NguoiDung.HoTen.Contains(k) || d.TenNguoiNhan.Contains(k));
-
+            query = query.Where(d =>
+                d.MaDon.Contains(k) ||
+                d.NguoiDung.HoTen.Contains(k) ||
+                d.TenNguoiNhan.Contains(k) ||
+                d.CuaHang.TenShop.Contains(k) ||
+                d.ChiTiet.Any(c => c.TenSanPham.Contains(k)));
         }
 
-        return PageAsync(query, f.Page, pageSize, ct);
+        return query;
+    }
 
+    public async Task<PagedResult<OrderRowVm>> SearchAdminOrdersAsync(AdminOrderFilter f, int pageSize, CancellationToken ct = default)
+    {
+        var query = BuildAdminOrderBaseQuery(f, includeStatusFilter: true);
+
+        var ordered = (f.Sort?.Trim().ToLowerInvariant()) switch
+        {
+            "oldest" => query.OrderBy(d => d.NgayTao).ThenBy(d => d.MaDonHang),
+            "total_desc" => query.OrderByDescending(d => d.TongTien).ThenByDescending(d => d.MaDonHang),
+            "total_asc" => query.OrderBy(d => d.TongTien).ThenByDescending(d => d.MaDonHang),
+            _ => query.OrderByDescending(d => d.NgayTao).ThenByDescending(d => d.MaDonHang)
+        };
+
+        var page = Math.Clamp(f.Page, 1, 100000);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var total = await ordered.CountAsync(ct);
+        var skip = (int)Math.Min((long)(page - 1) * pageSize, (long)int.MaxValue);
+        var items = await Rows(ordered).Skip(skip).Take(pageSize).ToListAsync(ct);
+
+        return new PagedResult<OrderRowVm> { Items = items, Page = page, PageSize = pageSize, TotalItems = total };
+    }
+
+    public async Task<AdminOrderSummaryVm> GetAdminOrderSummaryAsync(AdminOrderFilter f, CancellationToken ct = default)
+    {
+        // Tab counts respect non-status filters so Admin sees realistic breakdown across statuses
+        var tabQuery = BuildAdminOrderBaseQuery(f, includeStatusFilter: false);
+        var statusCounts = await tabQuery
+            .GroupBy(d => d.TrangThai)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+
+        var filteredQuery = BuildAdminOrderBaseQuery(f, includeStatusFilter: true);
+        var filteredSum = await filteredQuery.SumAsync(d => (decimal?)d.TongTien, ct) ?? 0m;
+        var meetupCount = await filteredQuery.CountAsync(d => d.HinhThucNhan == "GAP_TRUC_TIEP", ct);
+
+        return new AdminOrderSummaryVm
+        {
+            TotalAllOrders = statusCounts.Values.Sum(),
+            MeetupOrders = meetupCount,
+            FilteredTotalAmount = filteredSum,
+            StatusCounts = statusCounts
+        };
     }
 
 

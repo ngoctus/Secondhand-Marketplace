@@ -307,7 +307,10 @@ public class DisputeService : IDisputeService
         }).ToList();
     }
 
-    public async Task<AdminDisputeListViewModel> LayDanhSachTranhChapAdminAsync(string? trangThai, int page = 1, int pageSize = 10)
+    public Task<AdminDisputeListViewModel> LayDanhSachTranhChapAdminAsync(string? trangThai, int page = 1, int pageSize = 10) =>
+        LayDanhSachTranhChapAdminAsync(trangThai, null, page, pageSize);
+
+    public async Task<AdminDisputeListViewModel> LayDanhSachTranhChapAdminAsync(string? trangThai, string? q, int page = 1, int pageSize = 10)
     {
         page = Math.Clamp(page, 1, 10000);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -323,6 +326,16 @@ public class DisputeService : IDisputeService
         if (ttChuan is "OPEN" or "PROCESSING" or "RESOLVED" or "REJECTED")
         {
             query = query.Where(t => t.TrangThai == ttChuan);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var kw = q.Trim();
+            query = query.Where(t =>
+                t.DonHang.MaDon.Contains(kw) ||
+                t.NguoiTao.HoTen.Contains(kw) ||
+                t.DonHang.CuaHang.TenShop.Contains(kw) ||
+                t.LyDo.Contains(kw));
         }
 
         var totalItems = await query.CountAsync();
@@ -368,6 +381,7 @@ public class DisputeService : IDisputeService
         return new AdminDisputeListViewModel
         {
             TrangThaiFilter = trangThai,
+            Q = q,
             Items = items,
             TongChuaGiaiQuyet = tongChuaGiaiQuyet,
             Page = page,

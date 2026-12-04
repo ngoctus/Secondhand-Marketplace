@@ -2,45 +2,67 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Reviews.ChiTietShopRaSoatVm
 @{
     ViewData["Title"] = L["AdminRev_DetailTitle"].Value;
+    ViewData["HasBackLink"] = true;
     var shop = Model.Shop;
     var danhGias = Model.DanhGias;
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    var rawBackUrl = ViewBag.ReturnUrl as string;
+    if (string.IsNullOrWhiteSpace(rawBackUrl))
+    {
+        rawBackUrl = Context.Request.Query["returnUrl"].ToString();
+    }
+    var safeBackUrl = !string.IsNullOrWhiteSpace(rawBackUrl) && Url.IsLocalUrl(rawBackUrl) ? rawBackUrl : null;
     var hideConfirmJs = JsonSerializer.Serialize(L["AdminRev_HideReviewConfirm"].Value);
     var avgStr = shop.DiemTrungBinh.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
 }
 
-<div class="container-fluid my-4 px-md-4" style="max-width: 1250px;">
+<div>
+    @if (safeBackUrl is not null)
+    {
+        <a href="@safeBackUrl" class="admin-back-link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@HienThi.NhanQuayLaiAdmin(safeBackUrl)</span>
+        </a>
+    }
+    else
+    {
+        <a asp-action="Index" class="admin-back-link">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@L["AdminRev_BreadcrumbRoot"]</span>
+        </a>
+    }
+</div>
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-2 border-bottom gap-2">
+<section class="admin-detail-header-card admin-reveal-section" data-rm-reveal="up">
+    <div class="admin-detail-header-top">
         <div>
-            <nav aria-label="breadcrumb">
-                <ol class="breadcrumb small mb-1">
-                    <li class="breadcrumb-item">
-                        <a asp-action="Index" class="text-decoration-none">@L["AdminRev_BreadcrumbRoot"]</a>
-                    </li>
-                    <li class="breadcrumb-item active" aria-current="page">@shop.TenShop</li>
-                </ol>
-            </nav>
-            <h2 class="h4 fw-bold text-dark mb-0 d-flex flex-wrap align-items-center gap-2">
-                <span><i class="bi bi-shop text-danger me-1"></i>@shop.TenShop</span>
-                @if (shop.TrangThaiShop == "LOCKED")
-                {
-                    <span class="badge bg-danger align-middle">@HienThi.TrangThaiTaiKhoan("LOCKED")</span>
-                }
-                else
-                {
-                    <span class="badge bg-success align-middle">@HienThi.TrangThaiTaiKhoan("ACTIVE")</span>
-                }
-            </h2>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <h2 class="admin-detail-title mb-0">@shop.TenShop</h2>
+                <span class="st @(shop.TrangThaiShop == "LOCKED" ? "st-locked" : "st-active")">
+                    @HienThi.TrangThaiTaiKhoan(shop.TrangThaiShop)
+                </span>
+            </div>
+            <div class="admin-detail-meta">
+                <span><i class="bi bi-person" aria-hidden="true"></i> @shop.TenChuShop</span>
+                <span><i class="bi bi-envelope" aria-hidden="true"></i> @shop.EmailChuShop</span>
+                <span><i class="bi bi-geo-alt" aria-hidden="true"></i> @shop.KhuVuc</span>
+            </div>
         </div>
-        <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-secondary btn-sm rounded-pill px-3"
-               asp-area="Admin" asp-controller="Orders" asp-action="Index" asp-route-shopId="@shop.MaCuaHang">
-                <i class="bi bi-receipt me-1"></i>@L["AdminRev_BtnOrderHistory"]
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a class="btn-rm-outline btn-sm text-decoration-none"
+               asp-area="Admin" asp-controller="Sellers" asp-action="Details" asp-route-id="@shop.MaCuaHang" asp-route-returnUrl="@returnUrl">
+                <i class="bi bi-shop" aria-hidden="true"></i>
+                <span>@HienThi.Chon("Hồ sơ cửa hàng", "Shop profile")</span>
             </a>
-            <button type="button" class="btn btn-outline-warning btn-sm rounded-pill px-3"
+            <a class="btn-rm-outline btn-sm text-decoration-none"
+               asp-area="Admin" asp-controller="Orders" asp-action="Index" asp-route-shopId="@shop.MaCuaHang" asp-route-returnUrl="@returnUrl">
+                <i class="bi bi-receipt" aria-hidden="true"></i>
+                <span>@L["AdminRev_BtnOrderHistory"]</span>
+            </a>
+            <button type="button" class="btn-rm-outline btn-sm"
                     data-bs-toggle="modal" data-bs-target="#modalCanhBao">
-                <i class="bi bi-megaphone me-1"></i>@L["AdminRev_BtnSendWarn"]
+                <i class="bi bi-megaphone" aria-hidden="true"></i>
+                <span>@L["AdminRev_BtnSendWarn"]</span>
             </button>
             @if (shop.TrangThaiShop == "LOCKED")
             {
@@ -48,283 +70,276 @@
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="maCuaHang" value="@shop.MaCuaHang" />
                     <input type="hidden" name="returnUrl" value="@returnUrl" />
-                    <button class="btn btn-success btn-sm rounded-pill px-3">
-                        <i class="bi bi-unlock me-1"></i>@L["AdminRev_BtnUnlockShop"]
+                    <button class="btn-rm-primary btn-sm" type="submit">
+                        <i class="bi bi-unlock" aria-hidden="true"></i>
+                        <span>@L["AdminRev_BtnUnlockShop"]</span>
                     </button>
                 </form>
             }
             else
             {
-                <button type="button" class="btn btn-danger btn-sm rounded-pill px-3"
+                <button type="button" class="btn-rm-danger btn-sm"
                         data-bs-toggle="modal" data-bs-target="#modalKhoaShop">
-                    <i class="bi bi-lock me-1"></i>@L["AdminRev_BtnLockShop"]
+                    <i class="bi bi-lock" aria-hidden="true"></i>
+                    <span>@L["AdminRev_BtnLockShop"]</span>
                 </button>
             }
         </div>
     </div>
+</section>
 
-    @if (shop.LaShopCanRaSoat)
-    {
-        <div class="alert alert-danger border-0 rounded-4 d-flex align-items-start gap-3 shadow-sm mb-4">
-            <i class="bi bi-exclamation-triangle-fill fs-4"></i>
-            <div>
-                <strong>@L["AdminRev_QualityAlertTitle"]</strong>
-                @L["AdminRev_QualityAlertBody", avgStr, shop.SoDanhGia]
+@if (shop.LaShopCanRaSoat)
+{
+    <div class="admin-detail-alert admin-reveal-section" data-rm-reveal="up">
+        <i class="bi bi-exclamation-triangle-fill mt-1" aria-hidden="true"></i>
+        <div>
+            <strong>@L["AdminRev_QualityAlertTitle"]</strong>
+            @L["AdminRev_QualityAlertBody", avgStr, shop.SoDanhGia]
+        </div>
+    </div>
+}
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="admin-detail-card h-100 admin-reveal-section" data-rm-reveal="up">
+            <div class="admin-detail-card-head">
+                <h3><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>@L["AdminRev_ShopOwnerInfo"]</h3>
+                <a asp-area="Admin" asp-controller="Users" asp-action="Details"
+                   asp-route-id="@shop.ChuShopId" asp-route-returnUrl="@returnUrl"
+                   class="small admin-text-link">
+                    @HienThi.Chon("Xem tài khoản chủ shop", "View owner account") &rarr;
+                </a>
+            </div>
+            <div class="row g-3 small">
+                <div class="col-sm-6">
+                    <div class="admin-muted">@L["Admin_Sellers_ColOwner"]</div>
+                    <div class="fw-semibold">@shop.TenChuShop</div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="admin-muted">@L["Account_Email"]</div>
+                    <div class="fw-semibold">@shop.EmailChuShop</div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="admin-muted">@L["Account_Phone"]</div>
+                    <div class="fw-semibold admin-tabular">@(string.IsNullOrWhiteSpace(shop.SoDienThoai) ? "—" : shop.SoDienThoai)</div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="admin-muted">@L["Admin_Sellers_ColArea"]</div>
+                    <div class="fw-semibold">@shop.KhuVuc</div>
+                </div>
+                @if (shop.TrangThaiShop == "LOCKED" && !string.IsNullOrWhiteSpace(shop.LyDoKhoa))
+                {
+                    <div class="col-12">
+                        <div class="admin-inline-note is-danger">
+                            <strong>@L["AdminRev_LockReasonLabel"]:</strong> @shop.LyDoKhoa
+                        </div>
+                    </div>
+                }
             </div>
         </div>
-    }
-
-    <div class="row g-3 mb-4">
-        <div class="col-lg-7">
-            <div class="card border-0 shadow-sm rounded-4 bg-white h-100">
-                <div class="card-body">
-                    <h6 class="fw-bold text-dark mb-3"><i class="bi bi-person-vcard me-1"></i>@L["AdminRev_ShopOwnerInfo"]</h6>
-                    <div class="row g-3 small">
-                        <div class="col-sm-6">
-                            <div class="text-muted">@L["Admin_Sellers_ColOwner"]</div>
-                            <div class="fw-semibold text-dark">@shop.TenChuShop</div>
-                        </div>
-                        <div class="col-sm-6">
-                            <div class="text-muted">@L["Account_Email"]</div>
-                            <div class="fw-semibold text-dark">@shop.EmailChuShop</div>
-                        </div>
-                        <div class="col-sm-6">
-                            <div class="text-muted">@L["Account_Phone"]</div>
-                            <div class="fw-semibold text-dark">@(string.IsNullOrWhiteSpace(shop.SoDienThoai) ? "—" : shop.SoDienThoai)</div>
-                        </div>
-                        <div class="col-sm-6">
-                            <div class="text-muted">@L["Admin_Sellers_ColArea"]</div>
-                            <div class="fw-semibold text-dark">@shop.KhuVuc</div>
-                        </div>
-                        @if (shop.TrangThaiShop == "LOCKED" && !string.IsNullOrWhiteSpace(shop.LyDoKhoa))
-                        {
-                            <div class="col-12">
-                                <div class="text-muted">@L["AdminRev_LockReasonLabel"]</div>
-                                <div class="text-danger fw-semibold">@shop.LyDoKhoa</div>
-                            </div>
-                        }
+    </div>
+    <div class="col-lg-5">
+        <div class="row g-3 h-100">
+            <div class="col-6">
+                <div class="admin-detail-card h-100 text-center d-flex flex-column justify-content-center admin-reveal-section" data-rm-reveal="up">
+                    <div class="admin-muted small mb-1">@L["AdminRev_AvgScore"]</div>
+                    <div class="fs-3 fw-bold admin-tabular @(shop.DiemTrungBinh < 3.0m ? "text-danger" : "text-success")">
+                        @avgStr <i class="bi bi-star-fill fs-5" aria-hidden="true"></i>
                     </div>
+                    <div class="admin-muted small admin-tabular mt-1">@L["AdminRev_VisibleReviewsCount", shop.SoDanhGia]</div>
+                </div>
+            </div>
+            <div class="col-6">
+                <div class="admin-detail-card h-100 text-center d-flex flex-column justify-content-center admin-reveal-section" data-rm-reveal="up">
+                    <div class="admin-muted small mb-1">@L["AdminRev_CompletedOrdersCard"]</div>
+                    <div class="fs-3 fw-bold admin-tabular">@shop.SoDonThanhCong</div>
+                    <div class="admin-muted small mt-1">@L["AdminRev_CompletedOrdersUnit"]</div>
+                </div>
+            </div>
+            <div class="col-12">
+                <div class="admin-detail-card d-flex align-items-center justify-content-between gap-2 admin-reveal-section" data-rm-reveal="up">
+                    <span class="admin-muted small">@L["AdminRev_ReportsSummary"]</span>
+                    @if (shop.SoBaoCao > 0)
+                    {
+                        <span class="rm-pill rm-pill-danger admin-tabular">@shop.SoBaoCao</span>
+                    }
+                    else
+                    {
+                        <span class="rm-pill rm-pill-neutral admin-tabular">0</span>
+                    }
                 </div>
             </div>
         </div>
-        <div class="col-lg-5">
-            <div class="row g-3 h-100">
-                <div class="col-6">
-                    <div class="card border-0 shadow-sm rounded-4 bg-white h-100 text-center">
-                        <div class="card-body">
-                            <div class="text-muted small">@L["AdminRev_AvgScore"]</div>
-                            <div class="fs-3 fw-bold @(shop.DiemTrungBinh < 3.0m ? "text-danger" : "text-success")">
-                                @avgStr
-                                <i class="bi bi-star-fill fs-5"></i>
+    </div>
+</div>
+
+<!-- Đánh giá khách hàng -->
+<div class="admin-ledger-panel mb-4 admin-reveal-section" data-rm-reveal="up">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-4 pt-3 pb-2 border-bottom">
+        <h3 class="h6 fw-semibold mb-0"><i class="bi bi-chat-square-text me-1" aria-hidden="true"></i>@L["AdminRev_CustomerReviewsHeading"]</h3>
+        <span class="admin-muted small admin-tabular">@L["AdminRev_TotalInclHidden", danhGias.TotalItems]</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 admin-table-stagger">
+            <thead>
+                <tr>
+                    <th style="min-width: 170px;">@L["AdminRev_ColBuyer"]</th>
+                    <th style="width: 135px;">@L["AdminRev_ColStars"]</th>
+                    <th style="width: 140px;">@L["Common_CreatedAt"]</th>
+                    <th style="min-width: 280px;">@L["AdminRev_ColComment"]</th>
+                    <th style="width: 115px;">@L["Common_Status"]</th>
+                    <th class="text-end" style="width: 185px;">@L["Common_Actions"]</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (danhGias.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center py-5 text-muted">@L["AdminRev_NoReviews"]</td>
+                    </tr>
+                }
+                @foreach (var dg in danhGias.Items)
+                {
+                    <tr class="@(dg.TrangThai == "HIDDEN" ? "opacity-75" : "")">
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                @if (!string.IsNullOrWhiteSpace(dg.AnhDaiDienNguoiMua))
+                                {
+                                    <img src="@dg.AnhDaiDienNguoiMua" alt="" width="30" height="30"
+                                         class="rounded-circle object-fit-cover" />
+                                }
+                                else
+                                {
+                                    <span class="rm-pill rm-pill-neutral d-inline-flex align-items-center justify-content-center p-0"
+                                          style="width:30px;height:30px;"><i class="bi bi-person" aria-hidden="true"></i></span>
+                                }
+                                <span class="admin-row-title">@dg.TenNguoiMua</span>
                             </div>
-                            <div class="text-muted small">@L["AdminRev_VisibleReviewsCount", shop.SoDanhGia]</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-6">
-                    <div class="card border-0 shadow-sm rounded-4 bg-white h-100 text-center">
-                        <div class="card-body">
-                            <div class="text-muted small">@L["AdminRev_CompletedOrdersCard"]</div>
-                            <div class="fs-3 fw-bold text-dark">@shop.SoDonThanhCong</div>
-                            <div class="text-muted small">@L["AdminRev_CompletedOrdersUnit"]</div>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-12">
-                    <div class="card border-0 shadow-sm rounded-4 bg-white">
-                        <div class="card-body py-2 text-center">
-                            <span class="text-muted small">@L["AdminRev_ReportsSummary"]</span>
-                            @if (shop.SoBaoCao > 0)
+                        </td>
+                        <td>
+                            <span class="text-warning" title="@L["MyRev_StarsOutOf", dg.SoSao]">
+                                @for (var i = 1; i <= 5; i++)
+                                {
+                                    <i class="bi @(i <= dg.SoSao ? "bi-star-fill" : "bi-star") @(i <= dg.SoSao ? "" : "opacity-25")" aria-hidden="true"></i>
+                                }
+                            </span>
+                            <div class="small admin-muted admin-tabular">@dg.SoSao/5</div>
+                        </td>
+                        <td class="small admin-muted admin-tabular">@HienThi.NgayGio(dg.NgayTao)</td>
+                        <td>
+                            @if (string.IsNullOrWhiteSpace(dg.NoiDung))
                             {
-                                <span class="badge bg-danger rounded-pill px-3 ms-1">@shop.SoBaoCao</span>
+                                <span class="admin-muted fst-italic">@L["MyRev_NoComment"]</span>
                             }
                             else
                             {
-                                <span class="badge bg-light text-muted rounded-pill px-3 ms-1">0</span>
+                                <span>@dg.NoiDung</span>
                             }
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden mb-4">
-        <div class="card-header bg-white border-0 pt-3 pb-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <h5 class="fw-bold text-dark mb-0"><i class="bi bi-chat-square-text me-1"></i>@L["AdminRev_CustomerReviewsHeading"]</h5>
-            <span class="text-muted small">@L["AdminRev_TotalInclHidden", danhGias.TotalItems]</span>
-        </div>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light small text-muted">
-                    <tr>
-                        <th class="ps-3" style="min-width: 170px;">@L["AdminRev_ColBuyer"]</th>
-                        <th style="width: 120px;">@L["AdminRev_ColStars"]</th>
-                        <th style="width: 140px;">@L["Common_CreatedAt"]</th>
-                        <th style="min-width: 300px;">@L["AdminRev_ColComment"]</th>
-                        <th style="width: 110px;">@L["Common_Status"]</th>
-                        <th class="text-end pe-3" style="width: 190px;">@L["Common_Actions"]</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @if (danhGias.Items.Count == 0)
-                    {
-                        <tr>
-                            <td colspan="6" class="text-center py-5 text-muted">@L["AdminRev_NoReviews"]</td>
-                        </tr>
-                    }
-                    @foreach (var dg in danhGias.Items)
-                    {
-                        <tr class="@(dg.TrangThai == "HIDDEN" ? "table-light" : "")">
-                            <td class="ps-3">
-                                <div class="d-flex align-items-center gap-2">
-                                    @if (!string.IsNullOrWhiteSpace(dg.AnhDaiDienNguoiMua))
-                                    {
-                                        <img src="@dg.AnhDaiDienNguoiMua" alt="" width="30" height="30"
-                                             class="rounded-circle object-fit-cover" />
-                                    }
-                                    else
-                                    {
-                                        <span class="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center"
-                                              style="width:30px;height:30px;"><i class="bi bi-person text-secondary"></i></span>
-                                    }
-                                    <span class="fw-semibold text-dark">@dg.TenNguoiMua</span>
-                                </div>
-                            </td>
-                            <td>
-                                <span class="text-warning" title="@L["MyRev_StarsOutOf", dg.SoSao]">
-                                    @for (var i = 1; i <= 5; i++)
-                                    {
-                                        <i class="bi @(i <= dg.SoSao ? "bi-star-fill" : "bi-star") @(i <= dg.SoSao ? "" : "text-secondary-subtle")"></i>
-                                    }
-                                </span>
-                                <div class="small text-muted">@dg.SoSao/5</div>
-                            </td>
-                            <td class="small text-muted">@HienThi.NgayGio(dg.NgayTao)</td>
-                            <td>
-                                @if (string.IsNullOrWhiteSpace(dg.NoiDung))
-                                {
-                                    <span class="text-muted fst-italic">@L["MyRev_NoComment"]</span>
-                                }
-                                else
-                                {
-                                    <span>@dg.NoiDung</span>
-                                }
-                            </td>
-                            <td>
+                        </td>
+                        <td>
+                            @if (dg.TrangThai == "VISIBLE")
+                            {
+                                <span class="rm-pill rm-pill-success">@L["MyRev_StatusVisible"]</span>
+                            }
+                            else
+                            {
+                                <span class="rm-pill rm-pill-neutral">@L["Common_Hide"]</span>
+                            }
+                        </td>
+                        <td class="text-end">
+                            <form asp-action="ToggleReviewStatus" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="maDanhGia" value="@dg.MaDanhGia" />
+                                <input type="hidden" name="maCuaHang" value="@shop.MaCuaHang" />
+                                <input type="hidden" name="trangThaiMoi" value="@(dg.TrangThai == "VISIBLE" ? "HIDDEN" : "VISIBLE")" />
+                                <input type="hidden" name="returnUrl" value="@returnUrl" />
                                 @if (dg.TrangThai == "VISIBLE")
                                 {
-                                    <span class="badge bg-success rounded-pill">@L["MyRev_StatusVisible"]</span>
+                                    <button class="btn-rm-danger btn-sm" type="submit"
+                                            title="@L["AdminRev_HideReviewTip"]"
+                                            onclick="return confirm(@hideConfirmJs);">
+                                        <i class="bi bi-eye-slash" aria-hidden="true"></i>
+                                        <span>@L["AdminRev_BtnHideReview"]</span>
+                                    </button>
                                 }
                                 else
                                 {
-                                    <span class="badge bg-secondary rounded-pill">@L["Common_Hide"]</span>
+                                    <button class="btn-rm-outline btn-sm" type="submit"
+                                            title="@L["AdminRev_ShowReviewTip"]">
+                                        <i class="bi bi-eye" aria-hidden="true"></i>
+                                        <span>@L["AdminRev_BtnShowReview"]</span>
+                                    </button>
                                 }
-                            </td>
-                            <td class="text-end pe-3">
-                                <form asp-action="ToggleReviewStatus" method="post" class="d-inline">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="maDanhGia" value="@dg.MaDanhGia" />
-                                    <input type="hidden" name="maCuaHang" value="@shop.MaCuaHang" />
-                                    <input type="hidden" name="trangThaiMoi" value="@(dg.TrangThai == "VISIBLE" ? "HIDDEN" : "VISIBLE")" />
-                                    <input type="hidden" name="returnUrl" value="@returnUrl" />
-                                    @if (dg.TrangThai == "VISIBLE")
-                                    {
-                                        <button class="btn btn-sm btn-outline-danger rounded-pill px-3"
-                                                title="@L["AdminRev_HideReviewTip"]"
-                                                onclick="return confirm(@hideConfirmJs);">
-                                            <i class="bi bi-eye-slash me-1"></i>@L["AdminRev_BtnHideReview"]
-                                        </button>
-                                    }
-                                    else
-                                    {
-                                        <button class="btn btn-sm btn-outline-success rounded-pill px-3"
-                                                title="@L["AdminRev_ShowReviewTip"]">
-                                            <i class="bi bi-eye me-1"></i>@L["AdminRev_BtnShowReview"]
-                                        </button>
-                                    }
-                                </form>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-
-        @if (danhGias.TotalPages > 1)
-        {
-            <div class="d-flex justify-content-between align-items-center p-3 border-top">
-                <span class="text-muted small">@L["Common_Page"] @danhGias.Page / @danhGias.TotalPages</span>
-                <nav aria-label="@L["MyRev_PaginationAria"]">
-                    <ul class="pagination pagination-sm mb-0">
-                        <li class="page-item @(danhGias.Page <= 1 ? "disabled" : "")">
-                            <a class="page-link" asp-action="Details" asp-route-id="@shop.MaCuaHang"
-                               asp-route-page="@(danhGias.Page - 1)">&laquo; @L["Btn_Prev"]</a>
-                        </li>
-                        <li class="page-item disabled"><span class="page-link">@danhGias.Page</span></li>
-                        <li class="page-item @(danhGias.Page >= danhGias.TotalPages ? "disabled" : "")">
-                            <a class="page-link" asp-action="Details" asp-route-id="@shop.MaCuaHang"
-                               asp-route-page="@(danhGias.Page + 1)">@L["Btn_Next"] &raquo;</a>
-                        </li>
-                    </ul>
-                </nav>
-            </div>
-        }
-    </div>
-
-    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
-        <div class="card-header bg-white border-0 pt-3 pb-2">
-            <h5 class="fw-bold text-dark mb-0"><i class="bi bi-clock-history me-1"></i>@L["AdminRev_RecentOrdersHeading"]</h5>
-        </div>
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light small text-muted">
-                    <tr>
-                        <th class="ps-3">@L["AdminRev_ColOrderCode"]</th>
-                        <th>@L["AdminRev_ColRecipient"]</th>
-                        <th>@L["AdminRev_ColTotal"]</th>
-                        <th>@L["Common_Status"]</th>
-                        <th>@L["AdminRev_ColOrderDate"]</th>
-                        <th class="text-end pe-3"></th>
+                            </form>
+                        </td>
                     </tr>
-                </thead>
-                <tbody>
-                    @if (Model.DonHangsGanDay.Count == 0)
-                    {
-                        <tr><td colspan="6" class="text-center py-4 text-muted">@L["AdminRev_NoOrders"]</td></tr>
-                    }
-                    @foreach (var don in Model.DonHangsGanDay)
-                    {
-                        <tr>
-                            <td class="ps-3 fw-semibold text-dark">@don.MaDon</td>
-                            <td>@don.TenNguoiNhan</td>
-                            <td>@HienThi.Tien(don.TongTien)</td>
-                            <td><span class="@HienThi.LopTrangThai(don.TrangThai)">@HienThi.TrangThaiDon(don.TrangThai)</span></td>
-                            <td class="small text-muted">@HienThi.NgayGio(don.NgayTao)</td>
-                            <td class="text-end pe-3">
-                                <a class="btn btn-sm btn-outline-secondary rounded-pill"
-                                   asp-area="Admin" asp-controller="Orders" asp-action="Details" asp-route-id="@don.MaDonHang">
-                                    @L["Admin_Details"]
-                                </a>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (danhGias.TotalPages > 1)
+    {
+        <div class="d-flex justify-content-between align-items-center p-3 border-top">
+            <span class="admin-muted small admin-tabular">@L["Common_Page"] @danhGias.Page / @danhGias.TotalPages</span>
+            <partial name="_Pager" model="new PagerVm(danhGias.Page, danhGias.TotalPages)" />
         </div>
+    }
+</div>
+
+<!-- Đơn hàng gần đây -->
+<div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up">
+    <div class="px-4 pt-3 pb-2 border-bottom">
+        <h3 class="h6 fw-semibold mb-0"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>@L["AdminRev_RecentOrdersHeading"]</h3>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 admin-table-stagger">
+            <thead>
+                <tr>
+                    <th>@L["AdminRev_ColOrderCode"]</th>
+                    <th>@L["AdminRev_ColRecipient"]</th>
+                    <th>@L["AdminRev_ColTotal"]</th>
+                    <th>@L["Common_Status"]</th>
+                    <th>@L["AdminRev_ColOrderDate"]</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.DonHangsGanDay.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center py-4 text-muted">@L["AdminRev_NoOrders"]</td></tr>
+                }
+                @foreach (var don in Model.DonHangsGanDay)
+                {
+                    <tr>
+                        <td class="fw-semibold admin-tabular">#@don.MaDon</td>
+                        <td>@don.TenNguoiNhan</td>
+                        <td class="fw-semibold admin-tabular">@HienThi.Tien(don.TongTien)</td>
+                        <td><span class="@HienThi.LopTrangThai(don.TrangThai)">@HienThi.TrangThaiDon(don.TrangThai)</span></td>
+                        <td class="small admin-muted admin-tabular">@HienThi.NgayGio(don.NgayTao)</td>
+                        <td class="text-end">
+                            <a class="btn-rm-outline btn-sm text-decoration-none"
+                               asp-area="Admin" asp-controller="Orders" asp-action="Details"
+                               asp-route-id="@don.MaDonHang" asp-route-returnUrl="@returnUrl">
+                                @L["Admin_Details"]
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     </div>
 </div>
 
 @* Modal khóa shop *@
 <div class="modal fade" id="modalKhoaShop" tabindex="-1" aria-labelledby="modalKhoaShopLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form asp-action="LockShop" method="post" class="modal-content border-0 rounded-4">
+        <form asp-action="LockShop" method="post" class="modal-content border rounded-4">
             @Html.AntiForgeryToken()
             <input type="hidden" name="maCuaHang" value="@shop.MaCuaHang" />
             <input type="hidden" name="returnUrl" value="@returnUrl" />
-            <div class="modal-header border-0">
+            <div class="modal-header border-bottom">
                 <h5 class="modal-title fw-bold text-danger" id="modalKhoaShopLabel">
-                    <i class="bi bi-lock me-1"></i>@L["AdminRev_ModalLockTitle"] — @shop.TenShop
+                    <i class="bi bi-lock me-1" aria-hidden="true"></i>@L["AdminRev_ModalLockTitle"] — @shop.TenShop
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Btn_Close"]"></button>
             </div>
@@ -334,10 +349,10 @@
                           placeholder="@L["AdminRev_ModalLockPlaceholder"]"></textarea>
                 <div class="form-text">@L["AdminRev_ModalLockHint"]</div>
             </div>
-            <div class="modal-footer border-0">
-                <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">@L["Btn_Cancel"]</button>
-                <button type="submit" class="btn btn-danger rounded-pill px-3">
-                    <i class="bi bi-lock me-1"></i>@L["AdminRev_ModalLockConfirm"]
+            <div class="modal-footer border-top">
+                <button type="button" class="btn-rm-outline btn-sm" data-bs-dismiss="modal">@L["Btn_Cancel"]</button>
+                <button type="submit" class="btn-rm-danger btn-sm">
+                    <i class="bi bi-lock me-1" aria-hidden="true"></i>@L["AdminRev_ModalLockConfirm"]
                 </button>
             </div>
         </form>
@@ -347,13 +362,13 @@
 @* Modal gửi cảnh cáo *@
 <div class="modal fade" id="modalCanhBao" tabindex="-1" aria-labelledby="modalCanhBaoLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <form asp-action="Warn" method="post" class="modal-content border-0 rounded-4">
+        <form asp-action="Warn" method="post" class="modal-content border rounded-4">
             @Html.AntiForgeryToken()
             <input type="hidden" name="maCuaHang" value="@shop.MaCuaHang" />
             <input type="hidden" name="returnUrl" value="@returnUrl" />
-            <div class="modal-header border-0">
-                <h5 class="modal-title fw-bold text-warning" id="modalCanhBaoLabel">
-                    <i class="bi bi-megaphone me-1"></i>@L["AdminRev_ModalWarnTitle"]
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title fw-bold" id="modalCanhBaoLabel">
+                    <i class="bi bi-megaphone me-1" aria-hidden="true"></i>@L["AdminRev_ModalWarnTitle"]
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="@L["Btn_Close"]"></button>
             </div>
@@ -364,10 +379,10 @@
                           placeholder="@L["AdminRev_ModalWarnPlaceholder"]"></textarea>
                 <div class="form-text">@L["AdminRev_ModalWarnHint"]</div>
             </div>
-            <div class="modal-footer border-0">
-                <button type="button" class="btn btn-outline-secondary rounded-pill px-3" data-bs-dismiss="modal">@L["Btn_Cancel"]</button>
-                <button type="submit" class="btn btn-warning rounded-pill px-3">
-                    <i class="bi bi-send me-1"></i>@L["AdminRev_BtnSendWarn"]
+            <div class="modal-footer border-top">
+                <button type="button" class="btn-rm-outline btn-sm" data-bs-dismiss="modal">@L["Btn_Cancel"]</button>
+                <button type="submit" class="btn-rm-primary btn-sm">
+                    <i class="bi bi-send me-1" aria-hidden="true"></i>@L["AdminRev_BtnSendWarn"]
                 </button>
             </div>
         </form>

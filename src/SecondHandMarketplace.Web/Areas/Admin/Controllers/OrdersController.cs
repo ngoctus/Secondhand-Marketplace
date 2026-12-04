@@ -11,11 +11,17 @@ public sealed class OrdersController(IOrderManagementService orders) : AdminBase
     [HttpGet]
     public async Task<IActionResult> Index([FromQuery] AdminOrderFilter filter, CancellationToken ct)
     {
+        filter.PageSize = filter.PageSize is 6 or 10 or 20 ? filter.PageSize : 10;
+        var result = await orders.SearchAdminOrdersAsync(filter, filter.PageSize, ct);
+        var summary = await orders.GetAdminOrderSummaryAsync(filter, ct);
+        var shops = await orders.GetShopOptionsAsync(ct);
+
         return View(new AdminOrderListVm
         {
             Filter = filter,
-            Result = await orders.SearchAdminOrdersAsync(filter, 15, ct),
-            Shops = await orders.GetShopOptionsAsync(ct)
+            Result = result,
+            Shops = shops,
+            Summary = summary
         });
     }
 

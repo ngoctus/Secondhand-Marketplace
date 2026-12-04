@@ -3,22 +3,78 @@
 @model SecondHandMarketplace.Web.Services.ProductReview.ProductListPage
 @{
     ViewData["Title"] = L["AdminMod_Title"].Value;
+    var f = Model.Filter ?? new ProductReviewFilter { Tab = Model.Tab, Page = Model.Page, PageSize = Model.PageSize };
+    var rawReturnUrl = ViewBag.ReturnUrl as string ?? Context.Request.Query["returnUrl"].ToString();
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
     var pending = Model.Tab == ProductReviewTabs.Pending;
+    var pageSizes = new[] { 6, 10, 20 };
     var greenLaneIds = pending
         ? Model.Items.Where(x => x.IsGreenLane).Select(x => x.MaSanPham).ToList()
         : new List<int>();
     var greenConfirmJs = JsonSerializer.Serialize(L["AdminMod_GreenLaneConfirm", greenLaneIds.Count].Value);
+    var hasAnyFilter = !string.IsNullOrWhiteSpace(f.Q)
+        || (pending && !string.IsNullOrWhiteSpace(f.Lane))
+        || !string.IsNullOrWhiteSpace(f.Sort);
+
+    string BuildUrl(
+        string? tab = null,
+        bool keepTab = true,
+        string? q = null,
+        bool keepQ = true,
+        string? lane = null,
+        bool keepLane = true,
+        string? sort = null,
+        bool keepSort = true,
+        int? pageSize = null)
+    {
+        var targetTab = keepTab ? (tab ?? Model.Tab) : tab;
+        var targetLane = string.Equals(targetTab, ProductReviewTabs.Active, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : (keepLane ? (lane ?? f.Lane) : lane);
+        return Url.Action("Index", new
+        {
+            tab = targetTab,
+            q = keepQ ? (q ?? f.Q) : q,
+            lane = targetLane,
+            sort = keepSort ? (sort ?? f.Sort) : sort,
+            pageSize = pageSize ?? Model.PageSize,
+            returnUrl = safeReturnUrl
+        }) ?? "#";
+    }
+
+    string LaneLabel(string? laneCode) => laneCode switch
+    {
+        "green" => HienThi.Chon("Làn Xanh — An toàn", "Green Lane — Safe"),
+        "yellow" => HienThi.Chon("Làn Vàng — Cần xem kỹ", "Yellow Lane — Needs Review"),
+        "pending_ai" => HienThi.Chon("Chưa phân tích / Lỗi", "Pending / Failed AI"),
+        _ => laneCode ?? ""
+    };
+
+    string SortLabel(string? sortCode) => sortCode switch
+    {
+        "newest" => HienThi.Chon("Mới nhất trước", "Newest first"),
+        "oldest" => HienThi.Chon("Cũ nhất trước", "Oldest first"),
+        "price_desc" => HienThi.Chon("Giá cao → thấp", "Price: High to Low"),
+        "price_asc" => HienThi.Chon("Giá thấp → cao", "Price: Low to High"),
+        _ => sortCode ?? ""
+    };
 }
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+
+<div data-rm-ajax-root data-rm-ajax-path="@Url.Action("Index")">
+    <div class="page-head">
         <div>
-            <h2 class="h4 fw-bold mb-1">@L["AdminMod_Title"]</h2>
-            <p class="text-muted small mb-0">@L["AdminMod_Subtitle"]</p>
+            <h2>@L["AdminMod_Title"]</h2>
+            <p class="muted">@L["AdminMod_Subtitle"]</p>
         </div>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <span class="badge bg-secondary-subtle text-secondary border px-3 py-2 rounded-pill">
-                @L["AdminMod_TotalProducts", Model.TotalItems]
-            </span>
+        <div class="d-flex flex-wrap align-items-center gap-2" data-rm-ajax-slot="header-actions">
+            @if (hasAnyFilter)
+            {
+                <a class="btn-rm-outline btn-sm text-decoration-none" href="@BuildUrl(q: null, keepQ: false, lane: null, keepLane: false, sort: null, keepSort: false)">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    <span>@HienThi.Chon("Xóa lọc", "Clear filters")</span>
+                </a>
+            }
             @if (pending && greenLaneIds.Count > 0)
             {
                 <form asp-action="ApproveGreenLane" method="post" class="m-0" onsubmit="return confirm(@greenConfirmJs);">
@@ -26,43 +82,168 @@
                     {
                         <input type="hidden" name="productIds" value="@gid" />
                     }
-                    <button type="submit" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
-                        <i class="bi bi-check2-all me-1"></i>@L["AdminMod_GreenLaneBtn", greenLaneIds.Count]
+                    <button type="submit" class="btn-rm-primary btn-sm">
+                        <i class="bi bi-check2-all" aria-hidden="true"></i>
+                        <span>@L["AdminMod_GreenLaneBtn", greenLaneIds.Count]</span>
                     </button>
                 </form>
             }
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden bg-white">
-        <div class="card-header bg-white border-bottom px-3 pt-3 pb-0">
-            <ul class="nav nav-tabs border-0">
-                <li class="nav-item">
-                    <a class="nav-link fw-semibold @(pending ? "active" : "text-muted")" asp-action="Index" asp-route-tab="@ProductReviewTabs.Pending">
-                        <i class="bi bi-hourglass-split me-1"></i>@L["AdminMod_TabPending"]
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link fw-semibold @(pending ? "text-muted" : "active")" asp-action="Index" asp-route-tab="@ProductReviewTabs.Active">
-                        <i class="bi bi-shield-x me-1"></i>@L["AdminMod_TabActive"]
-                    </a>
-                </li>
-            </ul>
+    <!-- 4 ô tóm tắt kiểm duyệt -->
+    <section class="admin-stat-strip" data-rm-stagger data-rm-ajax-slot="stats" aria-label="@HienThi.Chon("Tóm tắt kiểm duyệt", "Moderation summary")">
+        <div class="admin-stat-tile">
+            <span class="admin-stat-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Khớp danh sách", "Matching items")</div>
+                <div class="admin-stat-val" data-rm-count="@Model.TotalItems" data-rm-duration="650">@Model.TotalItems</div>
+            </div>
+        </div>
+        <a class="admin-stat-tile" href="@BuildUrl(tab: ProductReviewTabs.Pending, keepTab: false, lane: null, keepLane: false)">
+            <span class="admin-stat-icon is-warm"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@L["AdminMod_TabPending"]</div>
+                <div class="admin-stat-val" data-rm-count="@Model.PendingCount" data-rm-duration="650">@Model.PendingCount</div>
+            </div>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(tab: ProductReviewTabs.Pending, keepTab: false, lane: "green", keepLane: false)">
+            <span class="admin-stat-icon is-success"><i class="bi bi-shield-check" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Làn Xanh (trang này)", "Green Lane (page)")</div>
+                <div class="admin-stat-val" data-rm-count="@greenLaneIds.Count" data-rm-duration="650">@greenLaneIds.Count</div>
+            </div>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(tab: ProductReviewTabs.Active, keepTab: false, lane: null, keepLane: false)">
+            <span class="admin-stat-icon"><i class="bi bi-bag-check" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@L["AdminMod_TabActive"]</div>
+                <div class="admin-stat-val" data-rm-count="@Model.ActiveCount" data-rm-duration="650">@Model.ActiveCount</div>
+            </div>
+        </a>
+    </section>
+
+    <!-- Tab chuyển nhanh Chờ duyệt / Đang bán -->
+    <nav class="admin-status-tabs" data-rm-ajax-slot="tabs" aria-label="@HienThi.Chon("Nhóm trạng thái kiểm duyệt", "Moderation tabs")">
+        <a class="admin-status-tab @(pending ? "is-active" : "")"
+           href="@BuildUrl(tab: ProductReviewTabs.Pending, keepTab: false, lane: null, keepLane: false)">
+            <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+            <span>@L["AdminMod_TabPending"]</span>
+            <span class="admin-status-tab-count">@Model.PendingCount</span>
+        </a>
+        <a class="admin-status-tab @(!pending ? "is-active" : "")"
+           href="@BuildUrl(tab: ProductReviewTabs.Active, keepTab: false, lane: null, keepLane: false)">
+            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+            <span>@L["AdminMod_TabActive"]</span>
+            <span class="admin-status-tab-count">@Model.ActiveCount</span>
+        </a>
+    </nav>
+
+    <!-- Bộ lọc thông minh không tải lại trang -->
+    <form method="get" class="admin-filter-card" id="adminProductFilterForm" data-rm-ajax-form>
+        <input type="hidden" name="tab" value="@Model.Tab" />
+        <input type="hidden" name="pageSize" value="@Model.PageSize" />
+        @if (!string.IsNullOrEmpty(safeReturnUrl))
+        {
+            <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+        }
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-md flex-grow-1">
+                <input name="q" value="@f.Q" class="form-control"
+                       placeholder="@HienThi.Chon("Tìm tên sản phẩm, shop, người bán, email...", "Search product, shop, seller, email...")"
+                       aria-label="@HienThi.Chon("Tìm kiếm sản phẩm", "Search products")" />
+            </div>
+            <div class="@(pending ? "col-lg-3 col-md-4" : "d-none")" data-rm-ajax-slot="lane-col">
+                @if (pending)
+                {
+                    <select name="lane" class="form-select" aria-label="@L["AdminMod_ColAiAnalysis"]">
+                        <option value="">@HienThi.Chon("Mọi làn kiểm duyệt AI", "All AI moderation lanes")</option>
+                        <option value="green" selected="@(f.Lane == "green")">@HienThi.Chon("Làn Xanh — An toàn", "Green Lane — Safe")</option>
+                        <option value="yellow" selected="@(f.Lane == "yellow")">@HienThi.Chon("Làn Vàng — Cần xem kỹ", "Yellow Lane — Needs Review")</option>
+                        <option value="pending_ai" selected="@(f.Lane == "pending_ai")">@HienThi.Chon("Chưa phân tích / Lỗi", "Pending / Failed AI")</option>
+                    </select>
+                }
+            </div>
+            <div class="col-lg-3 col-md-4" data-rm-ajax-slot="sort-col">
+                <select name="sort" class="form-select" aria-label="@HienThi.Chon("Sắp xếp", "Sort products")">
+                    @if (pending)
+                    {
+                        <option value="" selected="@(string.IsNullOrEmpty(f.Sort) || f.Sort == "oldest")">@HienThi.Chon("Gửi sớm nhất trước (FIFO)", "Oldest submitted first")</option>
+                        <option value="newest" selected="@(f.Sort == "newest")">@HienThi.Chon("Gửi mới nhất trước", "Newest submitted first")</option>
+                    }
+                    else
+                    {
+                        <option value="" selected="@(string.IsNullOrEmpty(f.Sort) || f.Sort == "newest")">@HienThi.Chon("Mới cập nhật trước", "Recently updated")</option>
+                        <option value="oldest" selected="@(f.Sort == "oldest")">@HienThi.Chon("Cũ nhất trước", "Oldest first")</option>
+                    }
+                    <option value="price_desc" selected="@(f.Sort == "price_desc")">@HienThi.Chon("Giá cao → thấp", "Price: High to Low")</option>
+                    <option value="price_asc" selected="@(f.Sort == "price_asc")">@HienThi.Chon("Giá thấp → cao", "Price: Low to High")</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn-rm-primary btn-sm">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>@HienThi.Chon("Lọc", "Filter")</span>
+                </button>
+            </div>
         </div>
 
+        <div data-rm-ajax-slot="chips">
+        @if (hasAnyFilter)
+        {
+            <div class="admin-active-chips mt-3">
+                @if (!string.IsNullOrWhiteSpace(f.Q))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(q: null, keepQ: false)">
+                        <span>"@f.Q"</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (pending && !string.IsNullOrWhiteSpace(f.Lane))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(lane: null, keepLane: false)">
+                        <span>@LaneLabel(f.Lane)</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (!string.IsNullOrWhiteSpace(f.Sort))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(sort: null, keepSort: false)">
+                        <span>@HienThi.Chon("Sắp xếp", "Sort"): @SortLabel(f.Sort)</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+            </div>
+        }
+        </div>
+    </form>
+
+    <!-- Bảng hàng chờ kiểm duyệt -->
+    <div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up" data-rm-ajax-slot="table">
+        <div class="admin-ledger-topbar">
+            <span class="muted small admin-tabular">@L["AdminMod_TotalProducts", Model.TotalItems]</span>
+            <div class="admin-pagesize-bar" role="group" aria-label="@HienThi.Chon("Số dòng mỗi trang", "Rows per page")">
+                <span class="small text-muted">@HienThi.Chon("Hiển thị:", "Show:")</span>
+                @foreach (var size in pageSizes)
+                {
+                    <a class="admin-pagesize-btn @(Model.PageSize == size ? "is-active" : "")"
+                       href="@BuildUrl(pageSize: size)">@size</a>
+                }
+            </div>
+        </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light small text-muted">
+            <table class="table table-hover align-middle mb-0 admin-table-stagger">
+                <thead>
                     <tr>
-                        <th class="ps-3" style="width:76px"></th>
                         <th>@L["AdminMod_ColProduct"]</th>
                         <th>@L["AdminMod_ColSeller"]</th>
-                        <th>@L["AdminMod_ColPrice"]</th>
+                        <th class="text-end">@L["AdminMod_ColPrice"]</th>
                         <th>@(pending ? L["AdminMod_ColSubmitted"].Value : L["AdminMod_ColUpdated"].Value)</th>
                         @if (pending)
                         {
                             <th>@L["AdminMod_ColAiAnalysis"]</th>
                         }
+                        <th class="text-end"></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -70,52 +251,55 @@
                 {
                     var lane = ReviewDisplay.DescribeLane(item.AnalysisStatus, item.Level, item.RiskLevel, item.Recommendation, item.ModelVersion);
                     var rec = ReviewDisplay.DescribeRecommendation(item.Recommendation);
-                    var detailUrl = Url.Action("Details", new { id = item.MaSanPham });
+                    var detailUrl = Url.Action("Details", new { id = item.MaSanPham, returnUrl = currentUrl });
                     <tr class="admin-clickable-row" data-href="@detailUrl">
-                        <td class="ps-3">
-                            <a href="@detailUrl" class="d-inline-block">
-                            @if (!string.IsNullOrWhiteSpace(item.AnhDaiDien))
-                            {
-                                <img src="@item.AnhDaiDien" alt="@item.Ten" style="width:56px;height:56px;object-fit:cover" class="rounded-3 border" loading="lazy" data-fallback />
-                            }
-                            else
-                            {
-                                <div class="rounded-3 border bg-light d-flex align-items-center justify-content-center text-muted" style="width:56px;height:56px;">
-                                    <i class="bi bi-image"></i>
+                        <td>
+                            <a href="@detailUrl" class="admin-order-cell text-decoration-none">
+                                @if (!string.IsNullOrWhiteSpace(item.AnhDaiDien))
+                                {
+                                    <img src="@item.AnhDaiDien" alt="@item.Ten" class="admin-order-thumb" loading="lazy" data-fallback
+                                         onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                                    <span class="admin-order-thumb-fallback" style="display:none;" aria-hidden="true"><i class="bi bi-image"></i></span>
+                                }
+                                else
+                                {
+                                    <span class="admin-order-thumb-fallback" aria-hidden="true"><i class="bi bi-image"></i></span>
+                                }
+                                <div class="min-w-0">
+                                    <div class="admin-order-code admin-row-title text-truncate" style="max-width: 280px;">@item.Ten</div>
+                                    @if (!string.IsNullOrWhiteSpace(item.TenDanhMuc))
+                                    {
+                                        <div class="admin-order-item-sub">@HienThi.TenDanhMuc(item.TenDanhMuc)</div>
+                                    }
                                 </div>
-                            }
                             </a>
                         </td>
                         <td>
-                            <a asp-action="Details" asp-route-id="@item.MaSanPham" class="fw-semibold text-dark text-decoration-none admin-row-title">@item.Ten</a>
-                            @if (!string.IsNullOrWhiteSpace(item.TenDanhMuc))
-                            {
-                                <div class="small text-muted">@HienThi.TenDanhMuc(item.TenDanhMuc)</div>
-                            }
+                            <div class="fw-medium">@item.TenNguoiBan</div>
+                            <div class="small admin-muted"><i class="bi bi-shop me-1" aria-hidden="true"></i>@item.TenShop · @item.EmailNguoiBan</div>
                         </td>
-                        <td>
-                            <div class="fw-semibold text-dark">@item.TenNguoiBan</div>
-                            <div class="small text-muted">@item.EmailNguoiBan · @item.TenShop</div>
-                        </td>
-                        <td class="fw-semibold text-nowrap">@(item.Gia.HasValue ? HienThi.Tien(item.Gia.Value) : "—")</td>
-                        <td class="small text-muted text-nowrap">@HienThi.NgayGio(item.Moc)</td>
+                        <td class="text-end fw-semibold admin-tabular text-nowrap">@(item.Gia.HasValue ? HienThi.Tien(item.Gia.Value) : "—")</td>
+                        <td class="small admin-muted text-nowrap admin-tabular">@HienThi.NgayGio(item.Moc)</td>
                         @if (pending)
                         {
                             <td>
-                                <div><span class="badge @lane.BadgeClass rounded-pill px-2 py-1">@lane.Text</span></div>
+                                <div><span class="@lane.BadgeClass">@lane.Text</span></div>
                                 @if (!string.IsNullOrWhiteSpace(item.Recommendation))
                                 {
-                                    <div class="small text-muted mt-1">@rec.Text</div>
+                                    <div class="small admin-muted mt-1">@rec.Text</div>
                                 }
                             </td>
                         }
+                        <td class="text-end">
+                            <span class="admin-row-arrow" aria-hidden="true"><i class="bi bi-arrow-right-short"></i></span>
+                        </td>
                     </tr>
                 }
                 @if (Model.Items.Count == 0)
                 {
                     <tr>
                         <td colspan="@(pending ? 6 : 5)" class="text-center text-muted py-5">
-                            <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+                            <i class="bi bi-inbox fs-4 d-block mb-2" aria-hidden="true"></i>
                             @(pending ? L["AdminMod_EmptyPending"].Value : L["AdminMod_EmptyActive"].Value)
                         </td>
                     </tr>
@@ -125,18 +309,8 @@
         </div>
     </div>
 
-    <div class="d-flex justify-content-between align-items-center mt-3">
-        <span class="small text-muted">@L["AdminMod_TotalProducts", Model.TotalItems]</span>
-        <div class="d-flex gap-2 align-items-center">
-            @if (Model.Page > 1)
-            {
-                <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-tab="@Model.Tab" asp-route-page="@(Model.Page - 1)">@L["Btn_Prev"]</a>
-            }
-            <span class="small">@L["Common_Page"] @Model.Page / @Math.Max(1, Model.TotalPages)</span>
-            @if (Model.Page < Model.TotalPages)
-            {
-                <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-tab="@Model.Tab" asp-route-page="@(Model.Page + 1)">@L["Btn_Next"]</a>
-            }
-        </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3" data-rm-ajax-slot="pager">
+        <span class="muted small admin-tabular">@L["AdminMod_TotalProducts", Model.TotalItems]</span>
+        <partial name="_Pager" model="new PagerVm(Model.Page, Model.TotalPages)" />
     </div>
 </div>

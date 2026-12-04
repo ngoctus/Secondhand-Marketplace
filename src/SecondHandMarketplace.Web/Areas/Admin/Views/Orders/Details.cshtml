@@ -1,67 +1,323 @@
 @model OrderDetailVm
 @{
     ViewData["Title"] = L["E_OrderDetailTitle", Model.MaDon];
+    ViewData["HasBackLink"] = true;
     var tiep = OrderRules.TiepTheoChoAdmin(Model.Status);
-    var returnUrl = ViewBag.ReturnUrl as string;
-    var fromBannedShops = !string.IsNullOrEmpty(returnUrl)
-        && returnUrl.Contains("/Admin/BannedShopOrders", StringComparison.OrdinalIgnoreCase);
+    var rawReturnUrl = ViewBag.ReturnUrl as string;
+    if (string.IsNullOrWhiteSpace(rawReturnUrl))
+    {
+        rawReturnUrl = Context.Request.Query["returnUrl"].ToString();
+    }
+    var returnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    var isMeetup = string.Equals(Model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase);
+    var flowSteps = new[] { "PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "COMPLETED" };
+    var currentStepIndex = Array.IndexOf(flowSteps, Model.Status);
 }
-<p class="muted mt-3">
+
+<div>
     @if (!string.IsNullOrEmpty(returnUrl))
     {
-        <a href="@returnUrl">← @(fromBannedShops ? HienThi.Chon("Quay lại đơn shop bị khóa", "Back to banned shop orders") : L["E_OrderBackToList"].Value)</a>
+        <a class="admin-back-link" href="@returnUrl">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@HienThi.NhanQuayLaiAdmin(returnUrl)</span>
+        </a>
     }
     else
     {
-        <a asp-action="Index">← @L["E_OrderBackToList"]</a>
+        <a class="admin-back-link" asp-action="Index">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@L["E_OrderBackToList"]</span>
+        </a>
     }
-</p>
-<div class="page-head">
-    <div>
-        <h2>@L["E_OrderDetailTitle", Model.MaDon]</h2>
-        <p class="muted">@L["E_OrderBuyerShopMeta", Model.BuyerName, Model.ShopName, Model.SellerName, HienThi.NgayGio(Model.CreatedAt)]</p>
-    </div>
-    <span class="@HienThi.LopTrangThai(Model.Status)">@HienThi.TrangThaiDon(Model.Status, Model.HinhThucNhan)</span>
 </div>
+
+<section class="admin-detail-header-card admin-reveal-section" data-rm-reveal="up">
+    <div class="admin-detail-header-top">
+        <div>
+            <h2 class="admin-detail-title admin-tabular">@L["E_OrderDetailTitle", Model.MaDon]</h2>
+            <div class="admin-detail-meta">
+                <span><i class="bi bi-person" aria-hidden="true"></i> @Model.BuyerName</span>
+                <span><i class="bi bi-shop" aria-hidden="true"></i> @Model.ShopName (@Model.SellerName)</span>
+                <span class="admin-tabular"><i class="bi bi-clock" aria-hidden="true"></i> @HienThi.NgayGio(Model.CreatedAt)</span>
+                <span class="admin-delivery-pill @(isMeetup ? "is-meetup" : "")">
+                    <i class="bi @(isMeetup ? "bi-people-fill" : "bi-truck")" aria-hidden="true"></i>
+                    <span>@HienThi.TenHinhThucNhan(Model.HinhThucNhan)</span>
+                </span>
+            </div>
+        </div>
+        <span class="@HienThi.LopTrangThai(Model.Status)">@HienThi.TrangThaiDon(Model.Status, Model.HinhThucNhan)</span>
+    </div>
+
+    @if (Model.Status == "CANCELLED")
+    {
+        <div class="admin-detail-alert is-dispute mt-3 mb-0">
+            <i class="bi bi-x-octagon-fill text-danger mt-1" aria-hidden="true"></i>
+            <div>
+                <div class="fw-semibold">@HienThi.Chon("Đơn hàng đã bị hủy", "Order cancelled")</div>
+                <div class="small">@L["E_OrderCancelledNote", HienThi.NguoiThucHien(Model.CancelledBy ?? ""), Model.CancelReason ?? ""]</div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="admin-order-stepper" data-rm-stagger aria-label="@HienThi.Chon("Tiến trình đơn hàng", "Order progress")">
+            @for (var i = 0; i < flowSteps.Length; i++)
+            {
+                var step = flowSteps[i];
+                var stepState = currentStepIndex > i || Model.Status == "COMPLETED"
+                    ? "is-done"
+                    : (currentStepIndex == i ? "is-current" : "");
+                <div class="admin-step-node @stepState">
+                    <span class="admin-step-dot">
+                        @if (stepState == "is-done")
+                        {
+                            <i class="bi bi-check-lg" aria-hidden="true"></i>
+                        }
+                        else
+                        {
+                            @(i + 1)
+                        }
+                    </span>
+                    <span class="text-truncate">@HienThi.TrangThaiDon(step, Model.HinhThucNhan)</span>
+                </div>
+            }
+        </div>
+    }
+</section>
 
 @if (!string.IsNullOrWhiteSpace(Model.DeliveryWindow))
 {
-    <div class="alert alert-light border rounded-3"><strong>@L["E_OrderDeliveryWindow"]</strong> @Model.DeliveryWindow</div>
+    <div class="admin-detail-alert admin-reveal-section" data-rm-reveal="up">
+        <i class="bi bi-calendar-event mt-1" aria-hidden="true"></i>
+        <div><strong>@L["E_OrderDeliveryWindow"]</strong> @Model.DeliveryWindow</div>
+    </div>
+}
+
+@if (Model.ActiveDisputeId.HasValue)
+{
+    <div class="admin-detail-alert is-dispute admin-reveal-section" data-rm-reveal="up">
+        <i class="bi bi-exclamation-octagon-fill text-danger mt-1" aria-hidden="true"></i>
+        <div class="flex-grow-1">
+            <div class="fw-semibold">
+                @HienThi.Chon("Đơn hàng đang có tranh chấp mở", "Active dispute on this order")
+                @if (!string.IsNullOrWhiteSpace(Model.ActiveDisputeStatus))
+                {
+                    <span class="ms-1">(@HienThi.TrangThaiTranhChap(Model.ActiveDisputeStatus))</span>
+                }
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.ActiveDisputeReason))
+            {
+                <div class="small mt-1">@Model.ActiveDisputeReason</div>
+            }
+        </div>
+        <a asp-controller="Disputes" asp-action="ChiTiet" asp-route-id="@Model.ActiveDisputeId.Value"
+           class="btn-rm-outline btn-sm text-decoration-none">
+            <span>@HienThi.Chon("Xem tranh chấp", "View dispute")</span>
+        </a>
+    </div>
 }
 
 <div class="row g-4">
-    <div class="col-lg-8"><partial name="_ChiTietDon" model="Model" /></div>
+    <div class="col-lg-8">
+        <!-- Sản phẩm trong đơn -->
+        <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+            <div class="admin-detail-card-head">
+                <h3>@HienThi.Chon("Sản phẩm trong đơn", "Products in this order")</h3>
+                <span class="admin-status-tab-count">@string.Format(HienThi.Chon("{0} sản phẩm", "{0} items"), Model.Items.Count)</span>
+            </div>
+
+            <div>
+                @foreach (var it in Model.Items)
+                {
+                    <div class="admin-detail-item-row">
+                        <div class="d-flex align-items-center gap-3 min-w-0">
+                            @if (!string.IsNullOrEmpty(it.Image))
+                            {
+                                <img class="admin-order-thumb" src="@it.Image" alt="@it.Name" loading="lazy"
+                                     onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='inline-flex';" />
+                                <span class="admin-order-thumb-fallback" style="display:none;" aria-hidden="true"><i class="bi bi-bag"></i></span>
+                            }
+                            else
+                            {
+                                <span class="admin-order-thumb-fallback" aria-hidden="true"><i class="bi bi-bag"></i></span>
+                            }
+                            <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@it.ProductId"
+                               class="fw-semibold text-decoration-none text-dark admin-row-title text-truncate">@it.Name</a>
+                        </div>
+                        <div class="fw-bold admin-tabular text-nowrap">@HienThi.Tien(it.Price)</div>
+                    </div>
+                }
+            </div>
+
+            <div class="order-sum mt-3 pt-3 border-top">
+                <div><span>@HienThi.Chon("Tiền hàng", "Items subtotal")</span><span class="admin-tabular">@HienThi.Tien(Model.ItemsTotal)</span></div>
+                <div><span>@HienThi.Chon("Phí vận chuyển", "Shipping fee")</span><span class="admin-tabular">@HienThi.Tien(Model.ShippingFee)</span></div>
+                <div class="total"><span>@HienThi.Chon("Tổng thanh toán", "Order total")</span><span class="admin-tabular">@HienThi.Tien(Model.Total)</span></div>
+            </div>
+        </div>
+
+        <!-- Giao nhận & Thanh toán -->
+        <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+            <div class="admin-detail-card-head">
+                <h3>@HienThi.Chon("Hình thức giao nhận và thanh toán", "Fulfillment and payment")</h3>
+            </div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="admin-detail-subcard">
+                        <div class="admin-detail-kicker">@HienThi.Chon("Hình thức nhận", "Fulfillment")</div>
+                        <div class="mb-3">
+                            <span class="admin-delivery-pill @(isMeetup ? "is-meetup" : "")">
+                                <i class="bi @(isMeetup ? "bi-people-fill" : "bi-truck")" aria-hidden="true"></i>
+                                <span>@HienThi.TenHinhThucNhan(Model.HinhThucNhan)</span>
+                            </span>
+                        </div>
+
+                        <div class="admin-detail-kicker">
+                            @(isMeetup
+                                ? HienThi.Chon("Người hẹn & điểm hẹn giao dịch", "Meetup contact & location")
+                                : HienThi.Chon("Người nhận & địa chỉ giao hàng", "Recipient & delivery address"))
+                        </div>
+                        <div class="fw-semibold">@Model.RecipientName · <span class="admin-tabular">@Model.RecipientPhone</span></div>
+                        <div class="small text-muted mt-1">@Model.RecipientAddress</div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="admin-detail-subcard">
+                        <div class="admin-detail-kicker">@HienThi.Chon("Thanh toán", "Payment")</div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                            <span class="fw-semibold">@HienThi.PhuongThucThanhToan(Model.PaymentMethod)</span>
+                            <span class="@(Model.PaymentStatus == "PAID" ? "st st-completed" : "st st-pending")">
+                                @HienThi.TrangThaiThanhToan(Model.PaymentStatus)
+                            </span>
+                        </div>
+
+                        @if (Model.Payments.Count > 0)
+                        {
+                            <div class="mt-3 pt-2 border-top d-flex flex-column gap-2">
+                                @foreach (var p in Model.Payments)
+                                {
+                                    <div class="small text-muted admin-tabular">
+                                        <span class="fw-semibold text-dark">@HienThi.TrangThaiThanhToan(p.Status)</span>
+                                        · @HienThi.Tien(p.Amount)
+                                        @if (!string.IsNullOrWhiteSpace(p.TransactionCode))
+                                        {
+                                            <span> · @HienThi.Chon("Mã GD", "Ref"): <code>@p.TransactionCode</code></span>
+                                        }
+                                        @if (p.PaidAt.HasValue)
+                                        {
+                                            <span> · @HienThi.NgayGio(p.PaidAt)</span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lịch sử trạng thái -->
+        <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+            <div class="admin-detail-card-head">
+                <h3>@HienThi.Chon("Lịch sử trạng thái", "Status history")</h3>
+                <span class="admin-status-tab-count">@Model.History.Count</span>
+            </div>
+            <ol class="timeline mb-0">
+                @foreach (var h in Model.History.AsEnumerable().Reverse())
+                {
+                    <li>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="@HienThi.LopTrangThai(h.To)">@HienThi.TrangThaiDon(h.To, Model.HinhThucNhan)</span>
+                            <span class="small text-muted admin-tabular">@HienThi.NgayGio(h.At) · @h.Actor</span>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(h.Reason))
+                        {
+                            <div class="small mt-1 text-dark">@HienThi.Chon("Lý do:", "Reason:") @h.Reason</div>
+                        }
+                    </li>
+                }
+            </ol>
+        </div>
+    </div>
+
     <div class="col-lg-4">
-        <div class="panel">
-            <h3>@L["E_OrderIntervene"]</h3>
-            @if (Model.Status == "CANCELLED")
-            {
-                <div class="note">@L["E_OrderCancelledNote", HienThi.NguoiThucHien(Model.CancelledBy ?? ""), Model.CancelReason ?? ""]</div>
-            }
-            else if (tiep.Length == 0)
-            {
-                <div class="note">@L["E_OrderNoActions"]</div>
-            }
-            else
-            {
-                <form asp-action="UpdateStatus" method="post" onsubmit="return confirm('@L["E_OrderStatusConfirm"]');">
-                    <input type="hidden" name="id" value="@Model.Id" />
-                    @if (!string.IsNullOrEmpty(returnUrl))
-                    {
-                        <input type="hidden" name="returnUrl" value="@returnUrl" />
-                    }
-                    <label>@L["E_OrderChangeStatus"]
-                        <select name="status" class="form-select">
-                            @foreach (var s in tiep) { <option value="@s">@OrderRules.NhanHanhDong(s) → @HienThi.TrangThaiDon(s)</option> }
-                        </select>
-                    </label>
-                    <label>@L["E_OrderReasonLabel"]
-                        <textarea name="reason" class="form-control mt-1" rows="3" required minlength="5" maxlength="500"></textarea>
-                    </label>
-                    <button class="btn-rm-primary w-100 mt-3" type="submit">@L["E_OrderUpdateStatus"]</button>
-                </form>
-                <p class="muted mt-2">@L["E_OrderAuditNote"]</p>
-            }
+        <div class="admin-detail-sticky">
+            <!-- Bảng can thiệp đơn hàng -->
+            <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                <div class="admin-detail-card-head">
+                    <h3>@L["E_OrderIntervene"]</h3>
+                    <i class="bi bi-shield-check text-muted" aria-hidden="true"></i>
+                </div>
+
+                @if (Model.Status == "CANCELLED")
+                {
+                    <div class="note mb-0">@L["E_OrderCancelledNote", HienThi.NguoiThucHien(Model.CancelledBy ?? ""), Model.CancelReason ?? ""]</div>
+                }
+                else if (tiep.Length == 0)
+                {
+                    <div class="note mb-0">@L["E_OrderNoActions"]</div>
+                }
+                else
+                {
+                    <form asp-action="UpdateStatus" method="post" onsubmit="return confirm('@L["E_OrderStatusConfirm"]');">
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        @if (!string.IsNullOrEmpty(returnUrl))
+                        {
+                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        }
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="adminOrderNextStatus">@L["E_OrderChangeStatus"]</label>
+                            <select id="adminOrderNextStatus" name="status" class="form-select">
+                                @foreach (var s in tiep)
+                                {
+                                    <option value="@s">@OrderRules.NhanHanhDong(s) → @HienThi.TrangThaiDon(s, Model.HinhThucNhan)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="adminOrderReason">@L["E_OrderReasonLabel"]</label>
+                            <textarea id="adminOrderReason" name="reason" class="form-control" rows="3" required minlength="5" maxlength="500"
+                                      placeholder="@HienThi.Chon("Nhập lý do can thiệp tối thiểu 5 ký tự...", "Enter intervention reason (min 5 chars)...")"></textarea>
+                        </div>
+                        <button class="btn-rm-primary w-100" type="submit">@L["E_OrderUpdateStatus"]</button>
+                    </form>
+                    <p class="muted small mt-2 mb-0">@L["E_OrderAuditNote"]</p>
+                }
+            </div>
+
+            <!-- Thông tin các bên -->
+            <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                <div class="admin-detail-card-head">
+                    <h3>@HienThi.Chon("Thông tin các bên", "Order parties")</h3>
+                </div>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="text-muted">@L["E_OrderBuyer"]</span>
+                        @if (Model.BuyerId > 0)
+                        {
+                            <a asp-controller="Users" asp-action="Details" asp-route-id="@Model.BuyerId" asp-route-returnUrl="@(Context.Request.Path + Context.Request.QueryString)"
+                               class="fw-semibold admin-text-link text-end">@Model.BuyerName</a>
+                        }
+                        else
+                        {
+                            <span class="fw-semibold text-end">@Model.BuyerName</span>
+                        }
+                    </div>
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="text-muted">@L["E_OrderShop"]</span>
+                        <span class="fw-semibold text-end">@Model.ShopName</span>
+                    </div>
+                    <div class="d-flex justify-content-between gap-2">
+                        <span class="text-muted">@HienThi.Chon("Chủ shop", "Shop owner")</span>
+                        <span class="fw-semibold text-end">@Model.SellerName</span>
+                    </div>
+                    <div class="d-flex justify-content-between gap-2 pt-2 border-top">
+                        <span class="text-muted">@L["E_OrderTotal"]</span>
+                        <span class="fw-bold admin-tabular">@HienThi.Tien(Model.Total)</span>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>

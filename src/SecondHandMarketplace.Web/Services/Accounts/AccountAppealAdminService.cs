@@ -60,7 +60,8 @@ public sealed class AccountAppealAdminService(
         }
 
         var totalItems = await query.CountAsync(cancellationToken);
-        var totalPages = totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)AccountAppealRules.PageSize);
+        var pageSize = filter.PageSize is 6 or 10 or 20 ? filter.PageSize : AccountAppealRules.PageSize;
+        var totalPages = totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)pageSize);
 
         var ordered = normalizedStatus == AccountAppealRules.StatusPending
             ? query.OrderBy(k => k.NgayTao).ThenBy(k => k.MaKhieuNai)
@@ -69,8 +70,8 @@ public sealed class AccountAppealAdminService(
                 .ThenByDescending(k => k.MaKhieuNai);
 
         var items = await ordered
-            .Skip((page - 1) * AccountAppealRules.PageSize)
-            .Take(AccountAppealRules.PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(k => new AdminAccountAppealRowDto(
                 k.MaKhieuNai,
                 k.MaNguoiDung,
@@ -97,7 +98,8 @@ public sealed class AccountAppealAdminService(
             page,
             totalItems,
             totalPages,
-            pendingCount);
+            pendingCount,
+            pageSize);
     }
 
     public Task<int> CountPendingAsync(CancellationToken cancellationToken = default) =>

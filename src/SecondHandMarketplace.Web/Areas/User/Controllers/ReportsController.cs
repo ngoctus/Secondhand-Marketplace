@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using SecondHandMarketplace.Web.Data;
 using Microsoft.AspNetCore.Mvc;
 using SecondHandMarketplace.Web.Common;
 using SecondHandMarketplace.Web.Models.ViewModels.Reports;
@@ -25,17 +27,34 @@ public class ReportsController : UserBaseController
 
     /// <summary>Hiển thị trang tạo báo cáo vi phạm.</summary>
     [HttpGet]
-    public IActionResult Tao(string? loai, int id, string? ten = null, string? returnUrl = null)
+    public async Task<IActionResult> Tao(
+        string? loai,
+        int id,
+        string? ten = null,
+        string? returnUrl = null,
+        [FromServices] AppDbContext? db = null)
     {
         if (id <= 0)
         {
             return RedirectToAction(nameof(Index));
         }
 
+        var normalizedLoai = string.IsNullOrWhiteSpace(loai) ? "PRODUCT" : loai.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(ten) && db is not null)
+        {
+            ten = normalizedLoai switch
+            {
+                "USER" => await db.NguoiDungs.AsNoTracking().Where(x => x.MaNguoiDung == id).Select(x => x.HoTen).FirstOrDefaultAsync(),
+                "SHOP" => await db.CuaHangs.AsNoTracking().Where(x => x.MaCuaHang == id).Select(x => x.TenShop).FirstOrDefaultAsync(),
+                "PRODUCT" => await db.SanPhams.AsNoTracking().Where(x => x.MaSanPham == id).Select(x => x.Ten).FirstOrDefaultAsync(),
+                _ => null
+            };
+        }
+
         ViewBag.ReturnUrl = (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) ? returnUrl : null;
         var vm = new TaoBaoCaoViewModel
         {
-            LoaiDoiTuong = string.IsNullOrWhiteSpace(loai) ? "PRODUCT" : loai.ToUpper(),
+            LoaiDoiTuong = normalizedLoai,
             MaDoiTuong = id,
             TenDoiTuong = ten
         };

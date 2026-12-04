@@ -14,6 +14,7 @@ public interface IOrderManagementService
 
     // E2: Admin
     Task<PagedResult<OrderRowVm>> SearchAdminOrdersAsync(AdminOrderFilter filter, int pageSize, CancellationToken ct = default);
+    Task<AdminOrderSummaryVm> GetAdminOrderSummaryAsync(AdminOrderFilter filter, CancellationToken ct = default);
     Task<List<ShopOptionVm>> GetShopOptionsAsync(CancellationToken ct = default);
     Task<OrderDetailVm?> GetAdminOrderAsync(int orderId, CancellationToken ct = default);
     Task<(bool Ok, string? Error)> AdminUpdateStatusAsync(int adminId, int orderId, string newStatus, string reason, CancellationToken ct = default);

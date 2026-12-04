@@ -60,6 +60,7 @@ public class TranhChapDetailViewModel
 public class AdminDisputeListViewModel
 {
     public string? TrangThaiFilter { get; set; }
+    public string? Q { get; set; }
     public List<TranhChapDetailViewModel> Items { get; set; } = new();
     public int TongChuaGiaiQuyet { get; set; }
     public int Page { get; set; } = 1;

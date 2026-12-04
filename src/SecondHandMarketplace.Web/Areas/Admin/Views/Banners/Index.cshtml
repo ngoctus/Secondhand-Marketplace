@@ -3,157 +3,171 @@
     ViewData["Title"] = L["Banner_Title"];
 }
 
-<div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="mb-1">@L["Banner_Heading"]</h2>
-            <p class="text-muted mb-0">@L["Banner_Subtitle"]</p>
-        </div>
-    </div>
-
-    <!-- Form thêm banner mới -->
-    <div class="card shadow-sm mb-4 border-0">
-        <div class="card-header bg-white py-3 border-bottom">
-            <h5 class="mb-0 fw-bold text-primary"><i class="bi bi-plus-circle me-2"></i>@L["Banner_AddNew"]</h5>
-        </div>
-        <div class="card-body p-4">
-            <form asp-action="Save" method="post" enctype="multipart/form-data" data-banner-form>
-                <input type="hidden" name="id" value="" />
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">@L["Banner_FieldTitle"] <span class="text-danger">*</span></label>
-                        <input name="tieuDe" class="form-control" placeholder="@L["Banner_TitlePlaceholder"]" required maxlength="200" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">@L["Banner_Upload"] <span class="text-muted small fw-normal">@L["Banner_FormatHint"]</span></label>
-                        <input name="anhTaiLen" type="file" accept="image/jpeg,image/png,image/webp" class="form-control" data-banner-file data-rm-image-editor data-editor-aspect="16:9" data-editor-max-width="1920" />
 <link rel="stylesheet" href="~/css/features/image-upload-editor.css" asp-append-version="true" />
-<script src="~/js/image-upload-editor.js" asp-append-version="true"></script>
-                        <div class="text-center" data-banner-preview hidden>
-                            <img alt="@L["Js_BannerPreview"]" class="mt-2 rounded border" style="max-height: 90px; max-width: 100%; object-fit: cover;" />
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">@L["Banner_Url"] <span class="text-muted small fw-normal">@L["Banner_UrlHint"]</span></label>
-                        <input name="duongDanAnh" class="form-control" placeholder="@L["Banner_UrlPlaceholder"]" maxlength="500" data-banner-url />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">@L["Banner_Subdesc"]</label>
-                        <input name="moTa" class="form-control" placeholder="@L["Banner_SubdescPlaceholder"]" maxlength="500" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label fw-semibold">@L["Banner_Link"]</label>
-                        <input name="lienKet" class="form-control" placeholder="@L["Banner_LinkPlaceholder"]" maxlength="500" />
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold">@L["Banner_Order"]</label>
-                        <input name="thuTu" type="number" min="1" value="1" class="form-control" />
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold">@L["Admin_Status"]</label>
-                        <select name="dangHienThi" class="form-select">
-                            <option value="true" selected>@L["Banner_Show"]</option>
-                            <option value="false">@L["Banner_Hide"]</option>
-                        </select>
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold">@L["Banner_StartAt"]</label>
-                        <input name="batDauTu" type="datetime-local" class="form-control" />
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold">@L["Banner_EndAt"]</label>
-                        <input name="ketThucLuc" type="datetime-local" class="form-control" />
-                    </div>
-                    <div class="col-12 text-end mt-3">
-                        <button class="btn btn-primary px-4 fw-semibold"><i class="bi bi-save me-1"></i>@L["Banner_AddBtn"]</button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
 
-    <!-- Danh sách banner hiện tại -->
-    <div class="card shadow-sm border-0">
-        <div class="card-header bg-white py-3 border-bottom">
-            <h5 class="mb-0 fw-bold"><i class="bi bi-images me-2"></i>@L["Banner_ListTitle", Model.Banners.Count]</h5>
-        </div>
-        <div class="card-body p-0">
-            @if (Model.Banners.Count == 0)
-            {
-                <div class="p-4 text-center text-muted">@L["Banner_Empty"]</div>
-            }
-            else
-            {
-                <div class="list-group list-group-flush">
-                    @foreach (var b in Model.Banners)
-                    {
-                        <div class="list-group-item p-4">
-                            <form asp-action="Save" method="post" enctype="multipart/form-data" data-banner-form>
-                                <input type="hidden" name="id" value="@b.MaBanner" />
-                                <div class="row g-3 align-items-center">
-                                    <div class="col-lg-3 col-md-4 text-center">
-                                        <div class="border rounded p-1 bg-light">
-                                            <img src="@b.DuongDanAnh" alt="@b.TieuDe" class="img-fluid rounded" style="max-height: 110px; width: 100%; object-fit: cover;" onerror="this.src='/uploads/banners/banner-1.svg'" />
-                                        </div>
-                                        <span class="badge @(b.DangHienThi ? "bg-success" : "bg-secondary") mt-2">
-                                            @(b.DangHienThi ? (string)L["Banner_ActiveBadge"] : (string)L["Banner_HiddenBadge"])
-                                        </span>
-                                    </div>
-                                    <div class="col-lg-9 col-md-8">
-                                        <div class="row g-2">
-                                            <div class="col-md-8">
-                                                <label class="form-label small fw-semibold text-muted mb-1">@L["Banner_ColTitle"]</label>
-                                                <input name="tieuDe" value="@b.TieuDe" class="form-control form-control-sm fw-bold" required maxlength="200" />
-                                            </div>
-                                            <div class="col-md-4">
-                                                <label class="form-label small fw-semibold text-muted mb-1">@L["Banner_OrderStatus"]</label>
-                                                <div class="input-group input-group-sm">
-                                                    <span class="input-group-text">#</span>
-                                                    <input name="thuTu" type="number" min="1" value="@b.ThuTuHienThi" class="form-control" style="max-width: 70px;" />
-                                                    <select name="dangHienThi" class="form-select">
-                                                        <option value="true" selected="@b.DangHienThi">@L["Banner_OptShow"]</option>
-                                                        <option value="false" selected="@(!b.DangHienThi)">@L["Banner_OptHide"]</option>
-                                                    </select>
-                                                </div>
-                                            </div>
-                                            <div class="col-md-6">
-                                                <label class="form-label small fw-semibold text-muted mb-1">@L["Banner_Url"]</label>
-                                                <input name="duongDanAnh" value="@b.DuongDanAnh" class="form-control form-control-sm" maxlength="500" data-banner-url />
-                                                <label class="form-label small fw-semibold text-muted mb-1 mt-2">@L["Banner_UploadNew"]</label>
-                                                <input name="anhTaiLen" type="file" accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm" data-banner-file data-rm-image-editor data-editor-aspect="16:9" data-editor-max-width="1920" />
-                                                <div class="text-center" data-banner-preview hidden>
-                                                    <img alt="@L["Js_BannerPreview"]" class="mt-2 rounded border" style="max-height: 70px; max-width: 100%; object-fit: cover;" />
-                                                </div>
-                                            </div>
-                                            <div class="col-md-6">
-                                                <label class="form-label small fw-semibold text-muted mb-1">@L["Banner_TargetLink"]</label>
-                                                <input name="lienKet" value="@b.LienKet" class="form-control form-control-sm" placeholder="/Products" maxlength="500" />
-                                            </div>
-                                            <div class="col-md-12">
-                                                <label class="form-label small fw-semibold text-muted mb-1">@L["Banner_Subdesc"]</label>
-                                                <input name="moTa" value="@b.MoTa" class="form-control form-control-sm" maxlength="500" />
-                                            </div>
-                                            <div class="col-md-6">
-                                                <label class="form-label small fw-semibold text-muted mb-1">@L["Banner_StartAt"]</label>
-                                                <input name="batDauTu" type="datetime-local" value="@HienThi.ChoInputGio(b.BatDauTu)" class="form-control form-control-sm" />
-                                            </div>
-                                            <div class="col-md-6">
-                                                <label class="form-label small fw-semibold text-muted mb-1">@L["Banner_EndAt"]</label>
-                                                <input name="ketThucLuc" type="datetime-local" value="@HienThi.ChoInputGio(b.KetThucLuc)" class="form-control form-control-sm" />
-                                            </div>
-                                            <div class="col-12 d-flex justify-content-end gap-2 mt-3">
-                                                <button type="submit" class="btn btn-sm btn-primary px-3 fw-semibold"><i class="bi bi-check-lg me-1"></i>@L["Banner_SaveChanges"]</button>
-                                                <button formaction="@Url.Action("Delete")" name="id" value="@b.MaBanner" formmethod="post"
-                                                        class="btn btn-sm btn-outline-danger px-3" onclick="return confirm('@L["Banner_ConfirmDelete"]');"><i class="bi bi-trash me-1"></i>@L["Btn_Delete"]</button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </form>
-                        </div>
-                    }
-                </div>
-            }
-        </div>
+<div class="page-head">
+    <div>
+        <h2>@L["Banner_Heading"]</h2>
+        <p class="muted">@L["Banner_Subtitle"]</p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <span class="rm-pill rm-pill-sage admin-tabular">
+            <i class="bi bi-images" aria-hidden="true"></i>
+            <span>@L["Banner_ListTitle", Model.Banners.Count]</span>
+        </span>
     </div>
 </div>
+
+<!-- Form thêm banner mới -->
+<div class="admin-detail-card mb-4 admin-reveal-section" data-rm-reveal="up">
+    <div class="admin-detail-card-head">
+        <h3><i class="bi bi-plus-circle me-1" aria-hidden="true"></i>@L["Banner_AddNew"]</h3>
+    </div>
+    <form asp-action="Save" method="post" enctype="multipart/form-data" data-banner-form>
+        <input type="hidden" name="id" value="" />
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">@L["Banner_FieldTitle"] <span class="text-danger">*</span></label>
+                <input name="tieuDe" class="form-control" placeholder="@L["Banner_TitlePlaceholder"]" required maxlength="200" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">@L["Banner_Upload"] <span class="admin-muted small fw-normal">@L["Banner_FormatHint"]</span></label>
+                <input name="anhTaiLen" type="file" accept="image/jpeg,image/png,image/webp" class="form-control" data-banner-file data-rm-image-editor data-editor-aspect="16:9" data-editor-max-width="1920" />
+                <div class="text-center" data-banner-preview hidden>
+                    <img src="/uploads/banners/banner-1.svg" alt="@L["Js_BannerPreview"]" class="mt-2 rounded border" style="max-height: 90px; max-width: 100%; object-fit: cover;" />
+                </div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">@L["Banner_Url"] <span class="admin-muted small fw-normal">@L["Banner_UrlHint"]</span></label>
+                <input name="duongDanAnh" class="form-control" placeholder="@L["Banner_UrlPlaceholder"]" maxlength="500" data-banner-url />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">@L["Banner_Subdesc"]</label>
+                <input name="moTa" class="form-control" placeholder="@L["Banner_SubdescPlaceholder"]" maxlength="500" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small fw-semibold">@L["Banner_Link"]</label>
+                <input name="lienKet" class="form-control" placeholder="@L["Banner_LinkPlaceholder"]" maxlength="500" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">@L["Banner_Order"]</label>
+                <input name="thuTu" type="number" min="1" value="1" class="form-control admin-tabular" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">@L["Admin_Status"]</label>
+                <select name="dangHienThi" class="form-select">
+                    <option value="true" selected>@L["Banner_Show"]</option>
+                    <option value="false">@L["Banner_Hide"]</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">@L["Banner_StartAt"]</label>
+                <input name="batDauTu" type="datetime-local" class="form-control" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">@L["Banner_EndAt"]</label>
+                <input name="ketThucLuc" type="datetime-local" class="form-control" />
+            </div>
+            <div class="col-12 d-flex justify-content-end mt-2">
+                <button class="btn-rm-primary" type="submit">
+                    <i class="bi bi-save" aria-hidden="true"></i>
+                    <span>@L["Banner_AddBtn"]</span>
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Danh sách banner hiện tại -->
+<div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+    <div class="admin-detail-card-head">
+        <h3><i class="bi bi-images me-1" aria-hidden="true"></i>@L["Banner_ListTitle", Model.Banners.Count]</h3>
+    </div>
+
+    @if (Model.Banners.Count == 0)
+    {
+        <div class="p-4 text-center text-muted">@L["Banner_Empty"]</div>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3">
+            @foreach (var b in Model.Banners)
+            {
+                <div class="admin-detail-subcard">
+                    <form asp-action="Save" method="post" enctype="multipart/form-data" data-banner-form>
+                        <input type="hidden" name="id" value="@b.MaBanner" />
+                        <div class="row g-3 align-items-center">
+                            <div class="col-lg-3 col-md-4 text-center">
+                                <div class="admin-qr-frame mb-2">
+                                    <img src="@b.DuongDanAnh" alt="@b.TieuDe" class="img-fluid rounded" style="max-height: 115px; width: 100%; object-fit: cover;" onerror="this.src='/uploads/banners/banner-1.svg'" />
+                                </div>
+                                <span class="rm-pill @(b.DangHienThi ? "rm-pill-success" : "rm-pill-neutral")">
+                                    @(b.DangHienThi ? (string)L["Banner_ActiveBadge"] : (string)L["Banner_HiddenBadge"])
+                                </span>
+                            </div>
+                            <div class="col-lg-9 col-md-8">
+                                <div class="row g-2">
+                                    <div class="col-md-8">
+                                        <label class="form-label small fw-semibold admin-muted mb-1">@L["Banner_ColTitle"]</label>
+                                        <input name="tieuDe" value="@b.TieuDe" class="form-control form-control-sm fw-semibold" required maxlength="200" />
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold admin-muted mb-1">@L["Banner_OrderStatus"]</label>
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text">#</span>
+                                            <input name="thuTu" type="number" min="1" value="@b.ThuTuHienThi" class="form-control admin-tabular" style="max-width: 70px;" />
+                                            <select name="dangHienThi" class="form-select">
+                                                <option value="true" selected="@b.DangHienThi">@L["Banner_OptShow"]</option>
+                                                <option value="false" selected="@(!b.DangHienThi)">@L["Banner_OptHide"]</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold admin-muted mb-1">@L["Banner_Url"]</label>
+                                        <input name="duongDanAnh" value="@b.DuongDanAnh" class="form-control form-control-sm" maxlength="500" data-banner-url />
+                                        <label class="form-label small fw-semibold admin-muted mb-1 mt-2">@L["Banner_UploadNew"]</label>
+                                        <input name="anhTaiLen" type="file" accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm" data-banner-file data-rm-image-editor data-editor-aspect="16:9" data-editor-max-width="1920" />
+                                        <div class="text-center" data-banner-preview hidden>
+                                            <img src="/uploads/banners/banner-1.svg" alt="@L["Js_BannerPreview"]" class="mt-2 rounded border" style="max-height: 70px; max-width: 100%; object-fit: cover;" />
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold admin-muted mb-1">@L["Banner_TargetLink"]</label>
+                                        <input name="lienKet" value="@b.LienKet" class="form-control form-control-sm" placeholder="/Products" maxlength="500" />
+                                    </div>
+                                    <div class="col-md-12">
+                                        <label class="form-label small fw-semibold admin-muted mb-1">@L["Banner_Subdesc"]</label>
+                                        <input name="moTa" value="@b.MoTa" class="form-control form-control-sm" maxlength="500" />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold admin-muted mb-1">@L["Banner_StartAt"]</label>
+                                        <input name="batDauTu" type="datetime-local" value="@HienThi.ChoInputGio(b.BatDauTu)" class="form-control form-control-sm" />
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold admin-muted mb-1">@L["Banner_EndAt"]</label>
+                                        <input name="ketThucLuc" type="datetime-local" value="@HienThi.ChoInputGio(b.KetThucLuc)" class="form-control form-control-sm" />
+                                    </div>
+                                    <div class="col-12 d-flex justify-content-end gap-2 mt-3">
+                                        <button type="submit" class="btn-rm-primary btn-sm">
+                                            <i class="bi bi-check-lg" aria-hidden="true"></i>
+                                            <span>@L["Banner_SaveChanges"]</span>
+                                        </button>
+                                        <button formaction="@Url.Action("Delete")" name="id" value="@b.MaBanner" formmethod="post" type="submit"
+                                                class="btn-rm-danger btn-sm" onclick="return confirm('@L["Banner_ConfirmDelete"]');">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
+                                            <span>@L["Btn_Delete"]</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/image-upload-editor.js" asp-append-version="true"></script>
+}

@@ -1,68 +1,225 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Reports.AdminReportListViewModel
 @{
-    ViewData["Title"] = "Quản lý Báo cáo vi phạm";
-}
-<div class="container-fluid my-4 px-md-4" style="max-width: 1300px;">
+    ViewData["Title"] = HienThi.Chon("Quản lý Báo cáo vi phạm", "Violation Reports");
+    var pageSizes = new[] { 6, 10, 20 };
+    var rawReturnUrl = ViewBag.ReturnUrl as string ?? Context.Request.Query["returnUrl"].ToString();
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var hasAnyFilter = !string.IsNullOrWhiteSpace(Model.TrangThaiFilter)
+        || !string.IsNullOrWhiteSpace(Model.LoaiFilter)
+        || !string.IsNullOrWhiteSpace(Model.Q)
+        || !string.IsNullOrWhiteSpace(Model.Sort);
 
-    <!-- Tiêu đề trang Admin -->
-    <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+    string BuildUrl(
+        string? trangThai = null,
+        bool keepStatus = true,
+        string? loai = null,
+        bool keepLoai = true,
+        string? q = null,
+        bool keepQ = true,
+        string? sort = null,
+        bool keepSort = true,
+        int? pageSize = null)
+    {
+        return Url.Action("Index", new
+        {
+            trangThai = keepStatus ? (trangThai ?? Model.TrangThaiFilter) : trangThai,
+            loaiDoiTuong = keepLoai ? (loai ?? Model.LoaiFilter) : loai,
+            q = keepQ ? (q ?? Model.Q) : q,
+            sort = keepSort ? (sort ?? Model.Sort) : sort,
+            pageSize = pageSize ?? Model.PageSize,
+            returnUrl = safeReturnUrl
+        }) ?? "#";
+    }
+
+    string StatusLabel(string? s) => s switch
+    {
+        "PENDING" => HienThi.Chon("Chờ xử lý", "Pending"),
+        "RESOLVED" => HienThi.Chon("Đã giải quyết", "Resolved"),
+        "DISMISSED" => HienThi.Chon("Đã bỏ qua", "Dismissed"),
+        _ => s ?? ""
+    };
+
+    string TypeLabel(string? t) => t switch
+    {
+        "PRODUCT" => HienThi.Chon("Sản phẩm", "Product"),
+        "USER" => HienThi.Chon("Người dùng", "User"),
+        "SHOP" => HienThi.Chon("Cửa hàng", "Shop"),
+        _ => t ?? ""
+    };
+}
+
+<div data-rm-ajax-root data-rm-ajax-path="@Url.Action("Index")">
+    <div class="page-head">
         <div>
-            <h2 class="h3 fw-bold text-dark mb-1"><i class="bi bi-shield-shaded text-danger"></i> Quản lý Báo cáo vi phạm</h2>
-            <p class="text-muted small mb-0">Hiện có <strong class="text-danger">@Model.TongChuaXuLy</strong> phản ánh từ người dùng đang chờ kiểm duyệt.</p>
+            <h2>@HienThi.Chon("Quản lý Báo cáo vi phạm", "Violation Reports")</h2>
+            <p class="muted">
+                @HienThi.Chon(
+                    $"Hiện có {Model.TongChuaXuLy} phản ánh từ người dùng đang chờ kiểm duyệt.",
+                    $"{Model.TongChuaXuLy} user reports awaiting moderation.")
+            </p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2" data-rm-ajax-slot="header-actions">
+            @if (hasAnyFilter)
+            {
+                <a class="btn-rm-outline btn-sm text-decoration-none" asp-action="Index" asp-route-pageSize="@Model.PageSize" asp-route-returnUrl="@safeReturnUrl">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    <span>@HienThi.Chon("Xóa lọc", "Clear filters")</span>
+                </a>
+            }
         </div>
     </div>
-    <partial name="_ThongBao" />
 
-    <!-- Bộ lọc tìm kiếm -->
-
-    <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-3">
-
-        <form method="get" class="row g-3 align-items-center">
-            <div class="col-auto">
-                <label class="form-label mb-0 fw-semibold small text-dark">Trạng thái:</label>
+    <!-- 4 thẻ tóm tắt nhanh -->
+    <section class="admin-stat-strip" data-rm-stagger data-rm-ajax-slot="stats" aria-label="@HienThi.Chon("Tóm tắt báo cáo", "Report summary")">
+        <a class="admin-stat-tile" href="@BuildUrl(trangThai: null, keepStatus: false)">
+            <span class="admin-stat-icon"><i class="bi bi-flag" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Tổng báo cáo", "Total reports")</div>
+                <div class="admin-stat-val" data-rm-count="@Model.TongTatCa" data-rm-duration="650">@Model.TongTatCa</div>
             </div>
-            <div class="col-auto">
-                <select name="trangThai" class="form-select form-select-sm rounded-pill" onchange="this.form.submit()">
-                    <option value="">-- Tất cả trạng thái --</option>
-                    <option value="PENDING" selected="@(Model.TrangThaiFilter == "PENDING")">Chờ xử lý (PENDING)</option>
-                    <option value="RESOLVED" selected="@(Model.TrangThaiFilter == "RESOLVED")">Đã xử lý (RESOLVED)</option>
-                    <option value="DISMISSED" selected="@(Model.TrangThaiFilter == "DISMISSED")">Đã bỏ qua (DISMISSED)</option>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(trangThai: "PENDING", keepStatus: false)">
+            <span class="admin-stat-icon is-warm"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Chờ xử lý", "Pending")</div>
+                <div class="admin-stat-val" data-rm-count="@Model.TongChuaXuLy" data-rm-duration="650">@Model.TongChuaXuLy</div>
+            </div>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(trangThai: "RESOLVED", keepStatus: false)">
+            <span class="admin-stat-icon is-success"><i class="bi bi-shield-check" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Đã giải quyết", "Resolved")</div>
+                <div class="admin-stat-val" data-rm-count="@Model.TongDaGiaiQuyet" data-rm-duration="650">@Model.TongDaGiaiQuyet</div>
+            </div>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(trangThai: "DISMISSED", keepStatus: false)">
+            <span class="admin-stat-icon"><i class="bi bi-slash-circle" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Đã bỏ qua", "Dismissed")</div>
+                <div class="admin-stat-val" data-rm-count="@Model.TongDaBoQua" data-rm-duration="650">@Model.TongDaBoQua</div>
+            </div>
+        </a>
+    </section>
+
+    <!-- Tab trạng thái 1 chạm -->
+    <nav class="admin-status-tabs" data-rm-ajax-slot="tabs" aria-label="@HienThi.Chon("Lọc nhanh theo trạng thái báo cáo", "Filter by report status")">
+        <a class="admin-status-tab @(string.IsNullOrEmpty(Model.TrangThaiFilter) ? "is-active" : "")"
+           href="@BuildUrl(trangThai: null, keepStatus: false)">
+            <span>@HienThi.Chon("Tất cả trạng thái", "All statuses")</span>
+            <span class="admin-status-tab-count">@Model.TongTatCa</span>
+        </a>
+        <a class="admin-status-tab @(Model.TrangThaiFilter == "PENDING" ? "is-active" : "")"
+           href="@BuildUrl(trangThai: "PENDING", keepStatus: false)">
+            <span>@HienThi.Chon("Chờ xử lý", "Pending")</span>
+            <span class="admin-status-tab-count">@Model.TongChuaXuLy</span>
+        </a>
+        <a class="admin-status-tab @(Model.TrangThaiFilter == "RESOLVED" ? "is-active" : "")"
+           href="@BuildUrl(trangThai: "RESOLVED", keepStatus: false)">
+            <span>@HienThi.Chon("Đã giải quyết", "Resolved")</span>
+            <span class="admin-status-tab-count">@Model.TongDaGiaiQuyet</span>
+        </a>
+        <a class="admin-status-tab @(Model.TrangThaiFilter == "DISMISSED" ? "is-active" : "")"
+           href="@BuildUrl(trangThai: "DISMISSED", keepStatus: false)">
+            <span>@HienThi.Chon("Đã bỏ qua", "Dismissed")</span>
+            <span class="admin-status-tab-count">@Model.TongDaBoQua</span>
+        </a>
+    </nav>
+
+    <!-- Bộ lọc thông minh không tải lại trang -->
+    <form method="get" class="admin-filter-card" id="adminReportFilterForm" data-rm-ajax-form>
+        @if (!string.IsNullOrWhiteSpace(Model.TrangThaiFilter))
+        {
+            <input type="hidden" name="trangThai" value="@Model.TrangThaiFilter" />
+        }
+        @if (!string.IsNullOrEmpty(safeReturnUrl))
+        {
+            <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+        }
+        <input type="hidden" name="pageSize" value="@Model.PageSize" />
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-md flex-grow-1">
+                <input name="q" value="@Model.Q" class="form-control"
+                       placeholder="@HienThi.Chon("Tìm lý do, mô tả, đối tượng hoặc người gửi...", "Search reason, target, or reporter...")"
+                       aria-label="@HienThi.Chon("Tìm kiếm báo cáo", "Search reports")" />
+            </div>
+            <div class="col-lg-3 col-md-4">
+                <select name="loaiDoiTuong" class="form-select" aria-label="@HienThi.Chon("Loại đối tượng", "Target type")">
+                    <option value="">@HienThi.Chon("Mọi loại đối tượng", "All target types")</option>
+                    <option value="PRODUCT" selected="@(Model.LoaiFilter == "PRODUCT")">@HienThi.Chon("Sản phẩm", "Product")</option>
+                    <option value="USER" selected="@(Model.LoaiFilter == "USER")">@HienThi.Chon("Người dùng", "User")</option>
+                    <option value="SHOP" selected="@(Model.LoaiFilter == "SHOP")">@HienThi.Chon("Cửa hàng", "Shop")</option>
+                </select>
+            </div>
+            <div class="col-lg-3 col-md-4">
+                <select name="sort" class="form-select" aria-label="@HienThi.Chon("Sắp xếp", "Sort reports")">
+                    <option value="" selected="@(string.IsNullOrEmpty(Model.Sort) || Model.Sort == "newest")">@HienThi.Chon("Mới nhất trước", "Newest first")</option>
+                    <option value="oldest" selected="@(Model.Sort == "oldest")">@HienThi.Chon("Cũ nhất trước", "Oldest first")</option>
                 </select>
             </div>
             <div class="col-auto">
-                <label class="form-label mb-0 fw-semibold small text-dark">Loại đối tượng:</label>
+                <button type="submit" class="btn-rm-primary btn-sm">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>@HienThi.Chon("Lọc", "Filter")</span>
+                </button>
             </div>
-            <div class="col-auto">
-                <select name="loaiDoiTuong" class="form-select form-select-sm rounded-pill" onchange="this.form.submit()">
-                    <option value="">-- Tất cả loại --</option>
-                    <option value="PRODUCT" selected="@(Model.LoaiFilter == "PRODUCT")">Sản phẩm (PRODUCT)</option>
-                    <option value="USER" selected="@(Model.LoaiFilter == "USER")">Người dùng (USER)</option>
-                    <option value="SHOP" selected="@(Model.LoaiFilter == "SHOP")">Cửa hàng (SHOP)</option>
-                </select>
+        </div>
+
+        <div data-rm-ajax-slot="chips">
+        @if (hasAnyFilter)
+        {
+            <div class="admin-active-chips mt-3">
+                @if (!string.IsNullOrWhiteSpace(Model.TrangThaiFilter))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(trangThai: null, keepStatus: false)">
+                        <span>@HienThi.Chon("Trạng thái", "Status"): @StatusLabel(Model.TrangThaiFilter)</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.LoaiFilter))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(loai: null, keepLoai: false)">
+                        <span>@HienThi.Chon("Loại", "Type"): @TypeLabel(Model.LoaiFilter)</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.Q))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(q: null, keepQ: false)">
+                        <span>"@Model.Q"</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
             </div>
-            <div class="col-auto ms-auto">
-                <a asp-area="Admin" asp-controller="Reports" asp-action="Index" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-                    Xóa lọc
-                </a>
-            </div>
-        </form>
-    </div>
+        }
+        </div>
+    </form>
 
     <!-- Bảng danh sách báo cáo -->
-
-    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+    <div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up" data-rm-ajax-slot="table">
+        <div class="admin-ledger-topbar">
+            <span class="muted small admin-tabular">@HienThi.Chon($"Tổng cộng: {Model.TotalItems} báo cáo", $"{Model.TotalItems} reports total")</span>
+            <div class="admin-pagesize-bar" role="group" aria-label="@HienThi.Chon("Số dòng mỗi trang", "Rows per page")">
+                <span class="small text-muted">@HienThi.Chon("Hiển thị:", "Show:")</span>
+                @foreach (var size in pageSizes)
+                {
+                    <a class="admin-pagesize-btn @(Model.PageSize == size ? "is-active" : "")"
+                       href="@BuildUrl(pageSize: size)">@size</a>
+                }
+            </div>
+        </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light small text-muted">
+            <table class="table table-hover align-middle mb-0 admin-table-stagger">
+                <thead>
                     <tr>
-                        <th style="width: 70px;" class="ps-3">Mã</th>
-                        <th style="width: 110px;">Loại</th>
-                        <th>Đối tượng bị báo cáo</th>
-                        <th style="width: 170px;">Người gửi</th>
-                        <th>Lý do & Mô tả</th>
-                        <th style="width: 140px;">Ngày gửi</th>
-                        <th style="width: 120px;">Trạng thái</th>
-                        <th style="width: 170px;" class="text-end pe-3">Thao tác</th>
+                        <th style="width: 72px;">@HienThi.Chon("Mã", "ID")</th>
+                        <th style="width: 115px;">@HienThi.Chon("Loại", "Type")</th>
+                        <th>@HienThi.Chon("Đối tượng bị báo cáo", "Reported target")</th>
+                        <th>@HienThi.Chon("Người gửi", "Reporter")</th>
+                        <th>@HienThi.Chon("Lý do & Mô tả", "Reason & details")</th>
+                        <th>@HienThi.Chon("Ngày gửi", "Submitted")</th>
+                        <th>@HienThi.Chon("Trạng thái", "Status")</th>
+                        <th class="text-end">@HienThi.Chon("Thao tác", "Action")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -70,143 +227,83 @@
                     {
                         <tr>
                             <td colspan="8" class="text-center py-5 text-muted">
-                                Không tìm thấy báo cáo nào phù hợp với bộ lọc.
+                                <i class="bi bi-inbox fs-4 d-block mb-2" aria-hidden="true"></i>
+                                @HienThi.Chon("Không tìm thấy báo cáo nào phù hợp với bộ lọc.", "No violation reports match the current filters.")
                             </td>
                         </tr>
                     }
                     @foreach (var item in Model.Items)
                     {
-                        <tr>
-                            <td class="ps-3 fw-bold text-dark">#@item.MaBaoCao</td>
+                        var detailUrl = Url.Action("Details", new { id = item.MaBaoCao, returnUrl = currentUrl });
+                        var typePillClass = item.LoaiDoiTuong switch
+                        {
+                            "PRODUCT" => "rm-pill rm-pill-sage",
+                            "SHOP" => "rm-pill rm-pill-warn",
+                            _ => "rm-pill rm-pill-neutral"
+                        };
+                        var statusBadge = item.TrangThai switch
+                        {
+                            "PENDING" => "st st-pending",
+                            "RESOLVED" => "st st-completed",
+                            _ => "st st-dismissed"
+                        };
+                        <tr class="admin-clickable-row" data-href="@detailUrl">
+                            <td class="fw-medium admin-tabular">#@item.MaBaoCao</td>
                             <td>
-                                @switch (item.LoaiDoiTuong)
-                                {
-                                    case "PRODUCT":
-                                        <span class="badge bg-primary rounded-pill small">Sản phẩm</span>
-                                        break;
-                                    case "USER":
-                                        <span class="badge bg-info text-dark rounded-pill small">Người dùng</span>
-                                        break;
-                                    case "SHOP":
-                                        <span class="badge bg-warning text-dark rounded-pill small">Cửa hàng</span>
-                                        break;
-                                }
+                                <span class="@typePillClass">@TypeLabel(item.LoaiDoiTuong)</span>
                             </td>
                             <td>
-                                <strong class="text-dark">@item.TenDoiTuong</strong>
-                                <div class="small text-muted">ID: #@item.MaDoiTuong</div>
+                                <a href="@detailUrl" class="fw-semibold text-decoration-none text-dark admin-row-title">@item.TenDoiTuong</a>
+                                <div class="small admin-muted admin-tabular">ID: #@item.MaDoiTuong</div>
                             </td>
                             <td>
-                                <div class="fw-semibold text-dark">@item.TenNguoiBaoCao</div>
-                                <div class="small text-muted">ID: #@item.MaNguoiBaoCao</div>
+                                <div class="fw-medium">@item.TenNguoiBaoCao</div>
+                                <div class="small admin-muted admin-tabular">ID: #@item.MaNguoiBaoCao</div>
                             </td>
-                            <td>
-                                <div><strong class="text-dark">Lý do:</strong> @item.LyDo</div>
+                            <td style="max-width: 300px;">
+                                <div class="fw-medium">@item.LyDo</div>
                                 @if (!string.IsNullOrEmpty(item.MoTa))
                                 {
-                                    <div class="small text-secondary mt-1">@item.MoTa</div>
+                                    <div class="small admin-muted text-truncate" title="@item.MoTa">@item.MoTa</div>
                                 }
                                 @if (!string.IsNullOrEmpty(item.GhiChuXuLy))
                                 {
-                                    <div class="small text-success mt-1"><strong>Admin xử lý:</strong> @item.GhiChuXuLy</div>
+                                    <div class="small text-success mt-1 text-truncate" title="@item.GhiChuXuLy">
+                                        <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>@item.GhiChuXuLy
+                                    </div>
                                 }
                             </td>
-                            <td class="text-muted small">@HienThi.NgayGio(item.NgayTao)</td>
+                            <td class="admin-muted small text-nowrap admin-tabular">@HienThi.NgayGio(item.NgayTao)</td>
                             <td>
-                                @switch (item.TrangThai)
-                                {
-                                    case "PENDING":
-                                        <span class="badge bg-warning text-dark rounded-pill px-2 py-1 small">Chờ xử lý</span>
-                                        break;
-                                    case "RESOLVED":
-                                        <span class="badge bg-success rounded-pill px-2 py-1 small">Đã giải quyết</span>
-                                        break;
-                                    case "DISMISSED":
-                                        <span class="badge bg-secondary rounded-pill px-2 py-1 small">Đã bỏ qua</span>
-                                        break;
-                                }
+                                <span class="@statusBadge">@StatusLabel(item.TrangThai)</span>
                             </td>
-                            <td class="text-end pe-3">
+                            <td class="text-end text-nowrap">
                                 @if (item.TrangThai == "PENDING")
                                 {
-                                    <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold"
-                                            onclick="toggleRow('rowXuLy_@item.MaBaoCao')">
-                                        Xử lý vi phạm
-                                    </button>
+                                    <a href="@detailUrl" class="btn-rm-outline btn-sm text-decoration-none"
+                                       aria-label="@HienThi.Chon($"Xử lý báo cáo #{item.MaBaoCao} — {item.TenDoiTuong}", $"Review report #{item.MaBaoCao} — {item.TenDoiTuong}")">
+                                        <span>@HienThi.Chon("Xử lý", "Review")</span>
+                                        <i class="bi bi-arrow-right-short" aria-hidden="true"></i>
+                                    </a>
                                 }
                                 else
                                 {
-                                    <span class="text-muted small">Đã hoàn tất</span>
+                                    <a href="@detailUrl" class="small fw-semibold text-decoration-none admin-muted"
+                                       aria-label="@HienThi.Chon($"Xem chi tiết báo cáo #{item.MaBaoCao}", $"View report #{item.MaBaoCao}")">
+                                        <span>@HienThi.Chon("Chi tiết", "Details")</span>
+                                        <span class="admin-row-arrow ms-1" aria-hidden="true"><i class="bi bi-arrow-right-short"></i></span>
+                                    </a>
                                 }
                             </td>
                         </tr>
-                        @* Khung xử lý inline *@
-                        @if (item.TrangThai == "PENDING")
-                        {
-                            <tr id="rowXuLy_@item.MaBaoCao" style="display: none;" class="table-light">
-                                <td colspan="8" class="p-3">
-
-                                    <form asp-area="Admin" asp-controller="Reports" asp-action="XuLy" method="post" class="border rounded-3 p-3 bg-white">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="maBaoCao" value="@item.MaBaoCao" />
-                                        <h6 class="fw-bold text-dark mb-2"><i class="bi bi-shield-check text-danger me-1"></i> Xử lý báo cáo #@item.MaBaoCao - [@item.LoaiDoiTuong] @item.TenDoiTuong</h6>
-                                        <div class="row g-3">
-                                            <div class="col-md-4">
-                                                <label class="form-label fw-semibold small">Hành động của Admin <span class="text-danger">*</span></label>
-                                                <select name="hanhDong" class="form-select form-select-sm rounded-2">
-                                                    <option value="RESOLVE">Xử lý vi phạm (Gỡ SP / Khóa Shop / Khóa User)</option>
-                                                    <option value="DISMISS">Bỏ qua báo cáo (Không vi phạm)</option>
-                                                </select>
-                                            </div>
-                                            <div class="col-md-8">
-                                                <label class="form-label fw-semibold small">Ghi chú lý do xử lý</label>
-                                                <input type="text" name="ghiChu" class="form-control form-control-sm rounded-2" maxlength="500"
-                                                       placeholder="Ghi chú phản hồi cho người báo cáo hoặc lý do khóa/gỡ..." />
-                                            </div>
-                                        </div>
-                                        <div class="d-flex gap-2 justify-content-end mt-3">
-                                            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" onclick="toggleRow('rowXuLy_@item.MaBaoCao')">Hủy</button>
-                                            <button type="submit" class="btn btn-danger btn-sm rounded-pill px-3 fw-semibold">
-                                                Xác nhận thực hiện
-                                            </button>
-                                        </div>
-                                    </form>
-                                </td>
-                            </tr>
-                        }
                     }
                 </tbody>
             </table>
         </div>
-        @if (Model.TotalPages > 1)
-        {
-            <div class="d-flex justify-content-between align-items-center p-3 border-top">
-                <span class="text-muted small">Tổng cộng: @Model.TotalItems báo cáo</span>
-                <nav aria-label="Phân trang">
-                    <ul class="pagination pagination-sm mb-0">
-                        @if (Model.Page > 1)
-                        {
-                            <li class="page-item"><a class="page-link" asp-route-page="@(Model.Page - 1)" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loaiDoiTuong="@Model.LoaiFilter">&laquo; Trước</a></li>
-                        }
-                        <li class="page-item disabled"><span class="page-link">Trang @Model.Page / @Model.TotalPages</span></li>
-                        @if (Model.Page < Model.TotalPages)
-                        {
-                            <li class="page-item"><a class="page-link" asp-route-page="@(Model.Page + 1)" asp-route-trangThai="@Model.TrangThaiFilter" asp-route-loaiDoiTuong="@Model.LoaiFilter">Sau &raquo;</a></li>
-                        }
-                    </ul>
-                </nav>
-            </div>
-        }
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3" data-rm-ajax-slot="pager">
+        <span class="muted small admin-tabular">@HienThi.Chon($"Tổng cộng: {Model.TotalItems} báo cáo", $"{Model.TotalItems} reports total")</span>
+        <partial name="_Pager" model="new PagerVm(Model.Page, Model.TotalPages)" />
     </div>
 </div>
-
-@section Scripts {
-    <script>
-        function toggleRow(rowId) {
-            var row = document.getElementById(rowId);
-            if (row) {
-                row.style.display = (row.style.display === "none" || row.style.display === "") ? "table-row" : "none";
-            }
-        }
-    </script>
-}

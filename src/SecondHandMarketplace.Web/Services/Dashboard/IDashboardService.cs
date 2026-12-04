@@ -10,4 +10,6 @@ public interface IDashboardService
     Task<ChartDataVm> GetSellerChartAsync(int userId, string mode, CancellationToken ct = default);
     Task<AdminDashboardVm> GetAdminAsync(CancellationToken ct = default);
     Task<ChartDataVm> GetAdminChartAsync(string mode, CancellationToken ct = default);
+    Task<ActivityMatrixVm> GetAdminActivityMatrixAsync(int? year = null, int? month = null, CancellationToken ct = default);
+    Task<List<DailyOrderPreviewVm>> GetAdminOrdersByDateAsync(DateTime dateVn, CancellationToken ct = default);
 }
