@@ -16,7 +16,7 @@ public sealed record PayoutActionResult(
 
 public interface ISellerPayoutService
 {
-    Task<PayoutActionResult> CreatePayoutIfEligibleAsync(int orderId, decimal platformFeeRate = 0m, CancellationToken ct = default);
+    Task<PayoutActionResult> CreatePayoutIfEligibleAsync(int orderId, decimal platformFeeRate = 0.05m, CancellationToken ct = default);
     Task<PayoutActionResult> ConfirmPayoutAsync(int payoutId, int adminUserId, string bankTransferRef, string? note = null, CancellationToken ct = default);
     string? BuildPayoutVietQrUrl(YeuCauGiaiNgan payout, string orderCode);
 }
@@ -26,7 +26,7 @@ public sealed class SellerPayoutService(
     INotificationService? notifications = null,
     IAuditLogService? audit = null) : ISellerPayoutService
 {
-    public async Task<PayoutActionResult> CreatePayoutIfEligibleAsync(int orderId, decimal platformFeeRate = 0m, CancellationToken ct = default)
+    public async Task<PayoutActionResult> CreatePayoutIfEligibleAsync(int orderId, decimal platformFeeRate = 0.05m, CancellationToken ct = default)
     {
         var don = await db.DonHangs
             .Include(d => d.CuaHang)
@@ -58,7 +58,8 @@ public sealed class SellerPayoutService(
 
         var feeRate = Math.Clamp(platformFeeRate, 0m, 0.30m);
         var fee = Math.Round(don.TienHang * feeRate, 0, MidpointRounding.AwayFromZero);
-        var netAmount = Math.Max(0m, don.TongTien - fee);
+        // Phí giao hàng được đối soát riêng với bên vận chuyển, không phải doanh thu của shop.
+        var netAmount = Math.Max(0m, don.TienHang - fee);
 
         var bankName = don.CuaHang.NganHang;
         var bankAcc = don.CuaHang.SoTaiKhoan;
@@ -85,7 +86,7 @@ public sealed class SellerPayoutService(
         {
             MaDonHang = don.MaDonHang,
             MaCuaHang = don.MaCuaHang,
-            SoTienHang = don.TongTien,
+            SoTienHang = don.TienHang,
             PhiSan = fee,
             SoTienGiaiNgan = netAmount,
             NganHangNhan = bankName?.Trim(),

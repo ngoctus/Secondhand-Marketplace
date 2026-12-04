@@ -87,13 +87,14 @@ public sealed class DashboardController(IDashboardService dashboard, AppDbContex
                 CompletedAt = x.ThoiGianHoanTat ?? x.NgayTao,
                 Shop = x.CuaHang.TenShop,
                 Buyer = x.NguoiDung.HoTen,
-                x.TongTien
+                x.TongTien,
+                x.TienHang
             })
             .ToListAsync(ct);
 
         var rows = new List<IEnumerable<string?>>
         {
-            new[] { "Mã đơn", "Ngày hoàn tất (UTC)", "Cửa hàng", "Người mua", "Doanh thu (VND)", "Lợi nhuận sàn 5% (VND)" }
+            new[] { "Mã đơn", "Ngày hoàn tất (UTC)", "Cửa hàng", "Người mua", "Doanh thu (VND)", "Phí sàn ước tính 5% (VND)" }
         };
         rows.AddRange(orders.Select(x => (IEnumerable<string?>)new[]
         {
@@ -102,7 +103,7 @@ public sealed class DashboardController(IDashboardService dashboard, AppDbContex
             x.Shop,
             x.Buyer,
             CsvExport.Money(x.TongTien),
-            CsvExport.Money(Math.Round(x.TongTien * 0.05m, 0))
+            CsvExport.Money(Math.Round(x.TienHang * 0.05m, 0))
         }));
 
         return CsvExport.Create($"remarket-admin-revenue-{DateTime.UtcNow:yyyyMMdd}.csv", rows);

@@ -391,6 +391,7 @@ public class Program
         await app.Services.EnsureProductCommentSchemaAsync();
 
         EnsureAccountAppealSchema(app);
+        await EnsureAiSettingsSchemaAsync(app);
         EnsureGapTrucTiepSchema(app);
         EnsureShippingTrackingAndPayoutSchema(app);
         var forwardedHeaders = new ForwardedHeadersOptions
@@ -658,6 +659,35 @@ END;";
         }
     }
 
+    private static async Task EnsureAiSettingsSchemaAsync(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = """
+                IF OBJECT_ID(N'dbo.CauHinhAI', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.CauHinhAI', N'TroLyBanHangDangBat') IS NULL
+                        ALTER TABLE dbo.CauHinhAI ADD TroLyBanHangDangBat bit NOT NULL CONSTRAINT DF_CauHinhAI_TroLyBanHangDangBat DEFAULT (1);
+                    IF COL_LENGTH(N'dbo.CauHinhAI', N'KiemDuyetDangBat') IS NULL
+                        ALTER TABLE dbo.CauHinhAI ADD KiemDuyetDangBat bit NOT NULL CONSTRAINT DF_CauHinhAI_KiemDuyetDangBat DEFAULT (1);
+                    IF COL_LENGTH(N'dbo.CauHinhAI', N'KiemDuyetTenModel') IS NULL
+                        ALTER TABLE dbo.CauHinhAI ADD KiemDuyetTenModel varchar(100) NOT NULL CONSTRAINT DF_CauHinhAI_KiemDuyetTenModel DEFAULT ('gemini-3.5-flash-lite');
+                    IF COL_LENGTH(N'dbo.CauHinhAI', N'KiemDuyetSoAnhToiDa') IS NULL
+                        ALTER TABLE dbo.CauHinhAI ADD KiemDuyetSoAnhToiDa int NOT NULL CONSTRAINT DF_CauHinhAI_KiemDuyetSoAnhToiDa DEFAULT (2);
+                END;
+                """;
+            await db.Database.ExecuteSqlRawAsync(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự đồng bộ các cột mở rộng của CauHinhAI khi khởi động; hãy chạy migration database/migrations/202611_cauhinh_ai_mo_rong.sql bằng tài khoản triển khai.");
+        }
+    }
+
     private static void EnsureGapTrucTiepSchema(WebApplication app)
     {
         try
@@ -696,6 +726,10 @@ END;";
 
                 IF OBJECT_ID(N'dbo.DonHangGapTrucTiep', N'U') IS NOT NULL
                 BEGIN
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'ViDoDiemHen') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD ViDoDiemHen float NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KinhDoDiemHen') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD KinhDoDiemHen float NULL;');
                     IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'PhanLoaiKhoangCach') IS NULL
                         EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD PhanLoaiKhoangCach varchar(25) NOT NULL CONSTRAINT DF_DonHangGTT_KhoangCach DEFAULT (''DIRECT_MEETUP'');');
                     IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KhuVucNguoiMua') IS NULL

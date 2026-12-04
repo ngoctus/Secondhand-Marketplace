@@ -338,7 +338,7 @@
     <div class="admin-detail-card mb-0 d-flex flex-column justify-content-between">
         <div>
             <div class="admin-detail-card-head">
-                <h3 class="mb-0"><i class="bi bi-graph-up me-1" aria-hidden="true"></i>@(HienThi.LaTiengAnh ? "5% Profit Trend (14d)" : "Chuỗi Lợi nhuận 5% (14 ngày)")</h3>
+                <h3 class="mb-0"><i class="bi bi-graph-up me-1" aria-hidden="true"></i>@(HienThi.LaTiengAnh ? "Estimated 5% Platform Fee (14d)" : "Phí sàn ước tính 5% (14 ngày)")</h3>
                 <span class="rm-pill rm-pill-neutral admin-tabular">@HienThi.Tien(last14.Sum(x => x.Profit))</span>
             </div>
             <svg class="admin-trend-svg admin-anim-line" viewBox="0 0 320 134" aria-hidden="true">

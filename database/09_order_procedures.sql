@@ -14,7 +14,7 @@ IF TYPE_ID(N'dbo.DanhSachId') IS NULL
 GO
 
 -- Thêm vào giỏ
-CREATE OR ALTER PROCEDURE sp_ThemVaoGio
+CREATE OR ALTER PROCEDURE dbo.sp_ThemVaoGio
     @MaNguoiDung int,
     @MaSanPham   int
 AS
@@ -47,7 +47,7 @@ END
 GO
 
 -- 2. Cập nhật Stored Procedure sp_TaoDonHangTheoShop
-CREATE OR ALTER PROCEDURE sp_TaoDonHangTheoShop
+CREATE OR ALTER PROCEDURE dbo.sp_TaoDonHangTheoShop
     @MaNguoiDung         int,
     @MaCuaHang           int,
     @DanhSachSanPham     dbo.DanhSachId READONLY,
@@ -186,7 +186,7 @@ END;
 GO
 
 -- 3. Cập nhật Stored Procedure sp_TaoDonHang (dùng cho Mua Ngay)
-CREATE OR ALTER PROCEDURE sp_TaoDonHang
+CREATE OR ALTER PROCEDURE dbo.sp_TaoDonHang
     @MaNguoiDung         int,
     @MaSanPham           int,
     @TenNguoiNhan        nvarchar(100),
@@ -210,7 +210,7 @@ BEGIN
 
     INSERT @DanhSach (Id) VALUES (@MaSanPham);
 
-    EXEC sp_TaoDonHangTheoShop
+    EXEC dbo.sp_TaoDonHangTheoShop
          @MaNguoiDung = @MaNguoiDung,
          @MaCuaHang = @MaCuaHang,
          @DanhSachSanPham = @DanhSach,
@@ -226,7 +226,7 @@ END;
 GO
 
 -- 4. Cập nhật Stored Procedure sp_DatHangTuGio
-CREATE OR ALTER PROCEDURE sp_DatHangTuGio
+CREATE OR ALTER PROCEDURE dbo.sp_DatHangTuGio
     @MaNguoiDung          int,
     @TenNguoiNhan         nvarchar(100),
     @SoDienThoaiNhan      varchar(15),
@@ -311,7 +311,7 @@ BEGIN
               AND sp.TrangThai = 'ACTIVE'
               AND sp.DaXoa = 0;
 
-            EXEC sp_TaoDonHangTheoShop
+            EXEC dbo.sp_TaoDonHangTheoShop
                  @MaNguoiDung = @MaNguoiDung,
                  @MaCuaHang = @MaCuaHang,
                  @DanhSachSanPham = @DanhSach,
@@ -359,7 +359,7 @@ END;
 GO
 
 -- 6. Cập nhật Stored Procedure sp_CapNhatTrangThaiDon (Ràng buộc hình thức nhận hàng khi hoàn tất)
-CREATE OR ALTER PROCEDURE sp_CapNhatTrangThaiDon
+CREATE OR ALTER PROCEDURE dbo.sp_CapNhatTrangThaiDon
     @MaDonHang    int,
     @TrangThaiMoi varchar(15),
     @MaNguoiDung  int,

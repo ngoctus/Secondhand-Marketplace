@@ -71,8 +71,8 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
                          join dh in db.DonHangs.AsNoTracking() on ct2.MaDonHang equals dh.MaDonHang
                          where dh.MaCuaHang == shopId && dh.TrangThai == "COMPLETED" && dh.TrangThaiThanhToan == "PAID"
                          group ct2 by new { ct2.MaSanPham, ct2.TenSanPham } into g
-                         orderby g.Sum(x => x.Gia) descending
-                         select new TopProductVm { ProductId = g.Key.MaSanPham, Name = g.Key.TenSanPham, QuantitySold = g.Count(), Revenue = g.Sum(x => x.Gia) })
+                         orderby g.Sum(x => x.Gia * x.SoLuong) descending
+                         select new TopProductVm { ProductId = g.Key.MaSanPham, Name = g.Key.TenSanPham, QuantitySold = g.Sum(x => x.SoLuong), Revenue = g.Sum(x => x.Gia * x.SoLuong) })
             .Take(5).ToListAsync(ct);
 
         var phien = await db.PhienDauGias.AsNoTracking()
@@ -111,20 +111,23 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
 
         var donThang = await db.DonHangs.AsNoTracking()
             .Where(d => d.TrangThai == "COMPLETED" && d.TrangThaiThanhToan == "PAID" && (d.ThoiGianHoanTat ?? d.NgayTao) >= dauThangUtc)
-            .Select(d => d.TongTien)
+            .Select(d => new { d.TongTien, d.TienHang })
             .ToListAsync(ct);
 
-        var doanhThuThang = donThang.Sum();
+        var doanhThuThang = donThang.Sum(d => d.TongTien);
         var donHoanTatThang = donThang.Count;
-        const decimal tyLePhiSan = 0.05m; // Lợi nhuận sàn 5% trên doanh thu đơn hoàn tất
-        var loiNhuanThang = Math.Round(doanhThuThang * tyLePhiSan, 0);
-        var tongLoiNhuan = Math.Round(tk.DoanhThu * tyLePhiSan, 0);
+        const decimal tyLePhiSan = 0.05m; // Phí sàn chỉ tính trên tiền hàng, không tính phí giao hàng.
+        var loiNhuanThang = Math.Round(donThang.Sum(d => d.TienHang) * tyLePhiSan, 0);
+        var tongTienHangDaThanhToan = await db.DonHangs.AsNoTracking()
+            .Where(d => d.TrangThai == "COMPLETED" && d.TrangThaiThanhToan == "PAID")
+            .SumAsync(d => (decimal?)d.TienHang, ct) ?? 0m;
+        var tongLoiNhuan = Math.Round(tongTienHangDaThanhToan * tyLePhiSan, 0);
 
         var chiTietHoanTat = await (from ct2 in db.ChiTietDonHangs.AsNoTracking()
                                     join dh in db.DonHangs.AsNoTracking() on ct2.MaDonHang equals dh.MaDonHang
                                     join ch in db.CuaHangs.AsNoTracking() on dh.MaCuaHang equals ch.MaCuaHang
                                     where dh.TrangThai == "COMPLETED" && dh.TrangThaiThanhToan == "PAID"
-                                    select new { ct2.MaSanPham, ct2.TenSanPham, ct2.Gia, ch.TenShop })
+                                    select new { ct2.MaSanPham, ct2.TenSanPham, ct2.Gia, ct2.SoLuong, ch.TenShop })
             .ToListAsync(ct);
 
         var topSanPham = chiTietHoanTat
@@ -134,8 +137,8 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
                 ProductId = g.First().MaSanPham,
                 Name = g.Key,
                 ShopName = g.First().TenShop,
-                QuantitySold = g.Count(),
-                Revenue = g.Sum(x => x.Gia)
+                QuantitySold = g.Sum(x => x.SoLuong),
+                Revenue = g.Sum(x => x.Gia * x.SoLuong)
             })
             .OrderByDescending(x => x.QuantitySold)
             .ThenByDescending(x => x.Revenue)
@@ -199,11 +202,13 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
             .ToListAsync(ct);
         var don28HoanTat = await db.DonHangs.AsNoTracking()
             .Where(d => d.TrangThai == "COMPLETED" && d.TrangThaiThanhToan == "PAID" && (d.ThoiGianHoanTat ?? d.NgayTao) >= start28Utc)
-            .Select(d => new { T = d.ThoiGianHoanTat ?? d.NgayTao, d.TongTien })
+            .Select(d => new { T = d.ThoiGianHoanTat ?? d.NgayTao, d.TongTien, d.TienHang })
             .ToListAsync(ct);
 
         var donTheoNgay = don28Tao.GroupBy(t => HienThi.SangGioVn(t).Date).ToDictionary(g => g.Key, g => g.Count());
         var dtTheoNgay = don28HoanTat.GroupBy(x => HienThi.SangGioVn(x.T).Date).ToDictionary(g => g.Key, g => g.Sum(x => x.TongTien));
+        var phiSanTheoNgay = don28HoanTat.GroupBy(x => HienThi.SangGioVn(x.T).Date)
+            .ToDictionary(g => g.Key, g => Math.Round(g.Sum(x => x.TienHang) * tyLePhiSan, 0));
         var hoatDong28Ngay = Enumerable.Range(0, 28)
             .Select(i => start28Vn.AddDays(i))
             .Select(d =>
@@ -218,7 +223,7 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
                     Orders = donTheoNgay.GetValueOrDefault(d),
                     Revenue = rev,
                     RevenueFormatted = HienThi.Tien(rev),
-                    Profit = Math.Round(rev * tyLePhiSan, 0)
+                    Profit = phiSanTheoNgay.GetValueOrDefault(d)
                 };
             })
             .ToList();
@@ -338,7 +343,7 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
 
         var donHoanTat = await db.DonHangs.AsNoTracking()
             .Where(d => d.TrangThai == "COMPLETED" && d.TrangThaiThanhToan == "PAID" && (d.ThoiGianHoanTat ?? d.NgayTao) >= startUtc && (d.ThoiGianHoanTat ?? d.NgayTao) < endUtc)
-            .Select(d => new { T = d.ThoiGianHoanTat ?? d.NgayTao, d.TongTien })
+            .Select(d => new { T = d.ThoiGianHoanTat ?? d.NgayTao, d.TongTien, d.TienHang })
             .ToListAsync(ct);
 
         var donTheoNgay = donTao.GroupBy(t => HienThi.SangGioVn(t).Date).ToDictionary(g => g.Key, g => g.Count());
@@ -346,6 +351,8 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
 
         var totalDays = (int)(endVnExclusive - startVn).TotalDays;
         const decimal tyLePhiSan = 0.05m;
+        var phiSanTheoNgay = donHoanTat.GroupBy(x => HienThi.SangGioVn(x.T).Date)
+            .ToDictionary(g => g.Key, g => Math.Round(g.Sum(x => x.TienHang) * tyLePhiSan, 0));
         var days = Enumerable.Range(0, totalDays)
             .Select(i => startVn.AddDays(i))
             .Select(d =>
@@ -360,7 +367,7 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
                     Orders = donTheoNgay.GetValueOrDefault(d),
                     Revenue = rev,
                     RevenueFormatted = HienThi.Tien(rev),
-                    Profit = Math.Round(rev * tyLePhiSan, 0)
+                    Profit = phiSanTheoNgay.GetValueOrDefault(d)
                 };
             })
             .ToList();
