@@ -343,7 +343,7 @@ textarea:focus-visible,
     color: #FFFFFF;
 }
 
-/* 6. Tables & Admin Polish */
+/* 6. Tables, Modals, Dropdowns, Pagination & KPI Cards Polish */
 .table {
     --bs-table-hover-bg: rgba(104, 112, 90, 0.055);
     --bs-table-border-color: var(--color-border-subtle);
@@ -353,6 +353,245 @@ textarea:focus-visible,
     color: var(--color-text-secondary);
     font-weight: 600;
     letter-spacing: 0.01em;
+}
+
+.dropdown-menu {
+    border: 1px solid #E4DAC8;
+    border-radius: 14px;
+    box-shadow: 0 12px 30px rgba(41, 35, 29, 0.12);
+    padding: 6px;
+}
+
+.dropdown-item {
+    border-radius: 8px;
+    padding: 7px 12px;
+    transition: background-color var(--rm-transition-fast), color var(--rm-transition-fast);
+}
+
+.dropdown-item:hover,
+.dropdown-item:focus {
+    background-color: #F3F6EF;
+    color: #3D4334;
+}
+
+.modal-content {
+    border: 1px solid #E4DAC8;
+    border-radius: 18px;
+    box-shadow: 0 18px 44px rgba(41, 35, 29, 0.16);
+}
+
+.modal-header {
+    border-bottom-color: #EDE5D5;
+}
+
+.modal-footer {
+    border-top-color: #EDE5D5;
+}
+
+.pagination {
+    gap: 5px;
+}
+
+.pagination .page-link {
+    border-radius: 10px !important;
+    border-color: #E4DAC8;
+    color: #535B47;
+    transition: background-color var(--rm-transition-fast), color var(--rm-transition-fast), border-color var(--rm-transition-fast);
+}
+
+.pagination .page-link:hover {
+    background-color: #F3F6EF;
+    border-color: #68705A;
+    color: #3D4334;
+}
+
+.pagination .page-item.active .page-link {
+    background-color: #68705A;
+    border-color: #68705A;
+    color: #FFFFFF;
+}
+
+.rm-km-stat-card,
+.rm-km-card,
+.detail-content-card {
+    border-radius: 16px;
+    border: 1px solid #E4DAC8;
+    box-shadow: var(--rm-shadow-card);
+    transition: transform var(--rm-transition-base), box-shadow var(--rm-transition-base), border-color var(--rm-transition-base);
+}
+
+.rm-km-stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--rm-shadow-card-hover);
+    border-color: #C6D2BC;
+}
+
+/* Balanced 2x2 Reviews Grid & Elevated Bottom CTA on Home */
+.reviews-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 16px !important;
+}
+
+.review-card {
+    background: #FFFFFF;
+    border: 1px solid #E4DAC8;
+    border-radius: 16px;
+    padding: 20px 22px;
+    box-shadow: var(--rm-shadow-card);
+}
+
+.review-card:hover {
+    border-color: #C6D2BC;
+}
+
+.landing-cta-banner {
+    background: linear-gradient(125deg, #434A38 0%, #5D6650 55%, #6F7860 100%) !important;
+    border-radius: 20px !important;
+    box-shadow: 0 10px 28px rgba(41, 35, 29, 0.14);
+}
+
+.landing-cta-banner .btn,
+.landing-cta-banner a {
+    border-radius: 999px !important;
+    font-weight: 600;
+}
+
+/* Profile narrow-column Province/Ward stack (prevents '-- Chọn tỉn' truncation) */
+.rm-kv-stack .row > [class*="col-"],
+.rm-kv-stack .kv-grid > * {
+    flex: 0 0 100% !important;
+    max-width: 100% !important;
+    width: 100% !important;
+}
+
+.rm-kv-stack .kv-grid {
+    grid-template-columns: 1fr !important;
+}
+
+/* Top Header frosted-glass editorial bar */
+.rm-header {
+    background: rgba(250, 247, 242, 0.92) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(213, 200, 179, 0.75) !important;
+    box-shadow: 0 2px 14px rgba(41, 35, 29, 0.04);
+}
+
+/* User Workspace Sidebar — unmistakable modern pill navigation */
+.rm-user-sidebar {
+    background: #FFFFFF !important;
+    border-radius: 20px !important;
+    border: 1px solid #E4DAC8 !important;
+    box-shadow: 0 8px 26px rgba(41, 35, 29, 0.055) !important;
+    overflow: hidden;
+    padding-bottom: 10px;
+}
+
+.rm-user-sidebar-header {
+    background: linear-gradient(135deg, #F3F6EF 0%, #E7EEE0 100%) !important;
+    border-bottom: 1px solid #DCE5D4 !important;
+    padding: 18px 16px !important;
+}
+
+.rm-user-sidebar-avatar {
+    box-shadow: 0 0 0 3px #FFFFFF, 0 4px 10px rgba(41, 35, 29, 0.12);
+}
+
+.rm-user-sidebar-nav {
+    padding: 8px 10px !important;
+}
+
+.rm-user-nav-group {
+    padding: 12px 12px 6px !important;
+    font-size: 11px !important;
+    letter-spacing: 0.06em !important;
+    color: #79563A !important;
+}
+
+.rm-user-nav-item {
+    border-radius: 11px !important;
+    border-left: none !important;
+    margin: 2px 0 !important;
+    padding: 9px 12px !important;
+    color: #29231D !important;
+    font-weight: 500;
+    transition: background-color 180ms ease-out, color 180ms ease-out, transform 180ms ease-out, box-shadow 180ms ease-out !important;
+}
+
+.rm-user-nav-item:hover {
+    background: #F3F6EF !important;
+    color: #3D4334 !important;
+    transform: translateX(3px);
+}
+
+.rm-user-nav-item.active,
+.rm-user-nav-item[aria-current="page"] {
+    background: linear-gradient(135deg, #68705A 0%, #535B47 100%) !important;
+    color: #FFFFFF !important;
+    font-weight: 600 !important;
+    box-shadow: 0 4px 12px rgba(83, 91, 71, 0.28) !important;
+}
+
+.rm-user-nav-item.active i,
+.rm-user-nav-item[aria-current="page"] i {
+    color: #FFFFFF !important;
+}
+
+/* Profile, Empty States & Form Cards — elevated crisp white surfaces */
+.rm-profile-card,
+.rm-empty-state {
+    background: #FFFFFF !important;
+    border: 1px solid #E4DAC8 !important;
+    border-radius: 20px !important;
+    box-shadow: 0 8px 26px rgba(41, 35, 29, 0.05) !important;
+}
+
+.rm-profile-card .form-control,
+.rm-profile-card .form-select,
+.card .form-control,
+.card .form-select {
+    background-color: #FCFBF8;
+}
+
+.rm-profile-card .form-control:focus,
+.rm-profile-card .form-select:focus,
+.card .form-control:focus,
+.card .form-select:focus {
+    background-color: #FFFFFF;
+}
+
+/* Seller Products toolbar clipping fix */
+.rm-seller-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 2px;
+    max-width: 100%;
+    overflow: visible;
+}
+
+.rm-seller-toolbar-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.rm-seller-inline-ctrl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--color-text-muted);
+    margin: 0;
+}
+
+@media (max-width: 767.98px) {
+    .reviews-grid {
+        grid-template-columns: 1fr !important;
+    }
 }
 
 .admin-nav-item {

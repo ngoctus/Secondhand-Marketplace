@@ -434,43 +434,58 @@
     </div>
 </section>
 
-<!-- 4. CÁCH THỨC HOẠT ĐỘNG (Ảnh 3) -->
-<section class="landing-section" data-rm-reveal>
+<!-- 4. CÁCH THỨC HOẠT ĐỘNG -->
+<section class="landing-section rm-editorial-section" data-rm-reveal>
     <div class="section-label">@L["Home_HowLabel"]</div>
     <h2 class="section-title">@L["Home_HowTitle"]</h2>
 
     <div class="steps-grid" data-rm-stagger>
         <div class="step-card">
-            <div class="step-num">1</div>
+            <div class="rm-step-top">
+                <div class="step-num">01</div>
+                <span class="rm-step-icon" aria-hidden="true"><i class="bi bi-search"></i></span>
+            </div>
             <h3 class="step-title">@L["Home_Step1Title"]</h3>
             <p class="step-desc">@L["Home_Step1Desc"]</p>
         </div>
         <div class="step-card">
-            <div class="step-num">2</div>
+            <div class="rm-step-top">
+                <div class="step-num">02</div>
+                <span class="rm-step-icon" aria-hidden="true"><i class="bi bi-chat-dots"></i></span>
+            </div>
             <h3 class="step-title">@L["Home_Step2Title"]</h3>
             <p class="step-desc">@L["Home_Step2Desc"]</p>
         </div>
         <div class="step-card">
-            <div class="step-num">3</div>
+            <div class="rm-step-top">
+                <div class="step-num">03</div>
+                <span class="rm-step-icon" aria-hidden="true"><i class="bi bi-bag-check"></i></span>
+            </div>
             <h3 class="step-title">@L["Home_Step3Title"]</h3>
             <p class="step-desc">@L["Home_Step3Desc"]</p>
         </div>
     </div>
     <div class="step-seller-note rm-home-seller-note">
-        <i class="bi bi-shop-window" aria-hidden="true"></i>
-        @L["Home_SellerNote"]
+        <span class="d-inline-flex align-items-center gap-2">
+            <span class="rm-seller-note-ico" aria-hidden="true"><i class="bi bi-shop-window"></i></span>
+            <span>@L["Home_SellerNote"]</span>
+        </span>
+        <a asp-area="User" asp-controller="Products" asp-action="Create" class="rm-seller-note-cta">
+            @HienThi.Chon("Đăng bán ngay", "Start selling") <i class="bi bi-arrow-right ms-1"></i>
+        </a>
     </div>
 </section>
 
-<!-- 5. GIÁ TRỊ BỀN VỮNG (Ảnh 3) -->
-<section class="landing-section" data-rm-reveal>
-    <div class="sustainability-row">
-        <div class="sustainability-image-wrap" data-rm-media>
-            <img src="~/images/sustainable-shopping.jpg" alt="@L["Home_ValueImageAlt"]" class="sustainability-image" asp-append-version="true" />
+<!-- 5. GIÁ TRỊ BỀN VỮNG -->
+<section class="landing-section rm-editorial-section" data-rm-reveal>
+    <div class="sustainability-row rm-sust-card">
+        <div class="sustainability-image-wrap rm-sust-media" data-rm-media>
+            <img src="~/uploads/banners/promo-banner-3.jpg" alt="@L["Home_ValueImageAlt"]" class="sustainability-image" asp-append-version="true" />
+            <span class="rm-sust-badge"><i class="bi bi-recycle me-1"></i>@HienThi.Chon("Tiêu dùng tuần hoàn", "Circular Commerce")</span>
         </div>
         <div class="sustainability-copy">
             <div class="section-label">@L["Home_ValueLabel"]</div>
-            <h2 class="section-title" style="font-size: 26px; line-height: 1.25; margin-bottom: 12px;">
+            <h2 class="section-title" style="font-size: clamp(1.4rem, 2.2vw, 1.8rem); line-height: 1.25; margin-bottom: 10px;">
                 @L["Home_ValueTitle"]
             </h2>
             <p style="color: var(--color-text-secondary); font-size: 14px; margin-bottom: 20px;">
@@ -494,29 +509,29 @@
     </div>
 </section>
 
-<!-- 6. ĐỘ TIN CẬY (Ảnh 3) -->
-<section class="landing-section" data-rm-reveal>
+<!-- 6. ĐỘ TIN CẬY -->
+<section class="landing-section rm-editorial-section" data-rm-reveal>
     <div class="section-label">@L["Home_TrustLabel"]</div>
     <h2 class="section-title">@L["Home_TrustTitle"]</h2>
 
     <div class="trust-grid" data-rm-stagger>
         <div class="trust-card">
-            <div class="trust-dot" aria-hidden="true">✓</div>
+            <div class="trust-dot rm-trust-icon" aria-hidden="true"><i class="bi bi-patch-check-fill"></i></div>
             <h4>@L["Home_Trust1Title"]</h4>
             <p>@L["Home_Trust1Desc"]</p>
         </div>
         <div class="trust-card">
-            <div class="trust-dot" aria-hidden="true">↔</div>
+            <div class="trust-dot rm-trust-icon" aria-hidden="true"><i class="bi bi-shield-lock-fill"></i></div>
             <h4>@L["Home_Trust2Title"]</h4>
             <p>@L["Home_Trust2Desc"]</p>
         </div>
         <div class="trust-card">
-            <div class="trust-dot" aria-hidden="true">♡</div>
+            <div class="trust-dot rm-trust-icon" aria-hidden="true"><i class="bi bi-heart-fill"></i></div>
             <h4>@L["Home_Trust3Title"]</h4>
             <p>@L["Home_Trust3Desc"]</p>
         </div>
         <div class="trust-card">
-            <div class="trust-dot" aria-hidden="true">!</div>
+            <div class="trust-dot rm-trust-icon" aria-hidden="true"><i class="bi bi-flag-fill"></i></div>
             <h4>@L["Home_Trust4Title"]</h4>
             <p>@L["Home_Trust4Desc"]</p>
         </div>

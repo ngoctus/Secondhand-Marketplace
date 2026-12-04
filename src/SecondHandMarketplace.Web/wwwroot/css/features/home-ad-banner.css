@@ -574,7 +574,194 @@
     .rm-ad-shortcut-item:nth-child(5) { animation-delay: 180ms; }
 }
 
-/* ---------- 6. RESPONSIVE ---------- */
+/* ---------- 6. EDITORIAL LANDING SECTIONS (HOW IT WORKS · SUSTAINABILITY · TRUST) ---------- */
+.rm-editorial-section .step-card,
+.rm-editorial-section .trust-card {
+    background: #FFFFFF;
+    border: 1px solid #E4DAC8;
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 3px 12px rgba(41, 35, 29, 0.04);
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 220ms ease;
+}
+
+.rm-editorial-section .step-card:hover,
+.rm-editorial-section .trust-card:hover {
+    transform: translateY(-3px);
+    border-color: #C6D2BC;
+    box-shadow: 0 10px 24px rgba(41, 35, 29, 0.08);
+}
+
+.rm-step-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+}
+
+.rm-editorial-section .step-num {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: #68705A;
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    box-shadow: 0 0 0 4px #EBF0E6;
+}
+
+.rm-step-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: #F8F5EE;
+    border: 1px solid #EAE0CE;
+    color: #535B47;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    transition: background-color 200ms ease, color 200ms ease, transform 200ms ease;
+}
+
+.rm-editorial-section .step-card:hover .rm-step-icon {
+    background: #68705A;
+    border-color: #68705A;
+    color: #FFFFFF;
+    transform: scale(1.06);
+}
+
+.rm-home-seller-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    margin-top: 14px;
+    padding: 12px 18px;
+    border-radius: 14px;
+    background: #FFFFFF;
+    border: 1px solid #E4DAC8;
+    color: #29231D;
+    font-size: 13.5px;
+}
+
+.rm-seller-note-ico {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: #EBF0E6;
+    color: #3F6B4F;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.rm-seller-note-cta {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: #68705A;
+    color: #FFFFFF;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 180ms ease, transform 180ms ease;
+}
+
+.rm-seller-note-cta:hover {
+    background: #535B47;
+    color: #FFFFFF;
+    transform: translateY(-1px);
+}
+
+/* Sustainability unified card */
+.rm-sust-card {
+    background: #FFFFFF !important;
+    border: 1px solid #E4DAC8 !important;
+    border-radius: 20px !important;
+    padding: 24px !important;
+    box-shadow: 0 6px 22px rgba(41, 35, 29, 0.05);
+}
+
+.rm-sust-media {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid #EAE0CE;
+}
+
+.rm-sust-media .sustainability-image {
+    width: 100%;
+    height: 100%;
+    min-height: 250px;
+    object-fit: cover;
+    display: block;
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rm-sust-card:hover .rm-sust-media .sustainability-image {
+    transform: scale(1.035);
+}
+
+.rm-sust-badge {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(41, 35, 29, 0.72);
+    backdrop-filter: blur(6px);
+    color: #F8F5EE;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+.rm-sust-card .sust-stat-card {
+    background: #F8F5EE;
+    border: 1px solid #EAE0CE;
+    border-radius: 14px;
+    padding: 14px 16px;
+}
+
+.rm-sust-card .sust-stat-card b {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.35rem;
+    color: #3F6B4F;
+}
+
+/* Trust cards icon badges */
+.rm-trust-icon {
+    width: 40px !important;
+    height: 40px !important;
+    border-radius: 12px !important;
+    background: #EBF0E6 !important;
+    border: 1px solid #D5E0CB;
+    color: #3F6B4F !important;
+    font-size: 1.05rem !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12px;
+    transition: background-color 200ms ease, color 200ms ease, transform 200ms ease;
+}
+
+.rm-editorial-section .trust-card:hover .rm-trust-icon {
+    background: #68705A !important;
+    border-color: #68705A;
+    color: #FFFFFF !important;
+    transform: scale(1.06);
+}
+
+/* ---------- 7. RESPONSIVE ---------- */
 @media (max-width: 991px) {
     .rm-ad-hero-grid {
         grid-template-columns: 1fr;
