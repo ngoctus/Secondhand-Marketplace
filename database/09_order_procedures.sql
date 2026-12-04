@@ -59,6 +59,7 @@ CREATE OR ALTER PROCEDURE sp_TaoDonHangTheoShop
     @PhuongThucThanhToan varchar(20)   = 'COD',
     @GiaTuyChon          decimal(18,2) = NULL,   -- giá chốt từ đấu giá (NULL = lấy SanPham.Gia)
     @HinhThucNhan        varchar(20)   = 'GIAO_HANG',
+    @DonViVanChuyen      nvarchar(60)  = N'GHN',
     @MaDonHangMoi        int OUTPUT
 AS
 BEGIN
@@ -93,7 +94,12 @@ BEGIN
     IF @HinhThucNhan NOT IN ('GIAO_HANG','GAP_TRUC_TIEP')
         THROW 51115, N'Hình thức nhận hàng không hợp lệ (chỉ nhận GIAO_HANG hoặc GAP_TRUC_TIEP).', 1;
     IF @HinhThucNhan = 'GAP_TRUC_TIEP'
+    BEGIN
         SET @PhiVanChuyen = 0;
+        SET @DonViVanChuyen = NULL;
+    END
+    ELSE IF @DonViVanChuyen NOT IN (N'GHN', N'GHTK', N'Viettel Post', N'J&T Express', N'SPX Express', N'Đơn vị khác')
+        THROW 51117, N'Đơn vị vận chuyển không hợp lệ.', 1;
     IF @PhiVanChuyen IS NULL OR @PhiVanChuyen < 0
         THROW 51109, N'Phí vận chuyển không hợp lệ.', 1;
     IF LEN(LTRIM(RTRIM(ISNULL(@TenNguoiNhan, N'')))) = 0
@@ -124,9 +130,9 @@ BEGIN
                + RIGHT('000000' + CAST(@SoThuTu AS varchar(10)), 6);
 
     INSERT DonHang (MaDon, MaNguoiDung, MaCuaHang, TenNguoiNhan, SoDienThoaiNhan, DiaChiNhan, KhungGioNhan,
-                    TienHang, PhiVanChuyen, TongTien, PhuongThucThanhToan, HinhThucNhan)
+                    TienHang, PhiVanChuyen, TongTien, PhuongThucThanhToan, HinhThucNhan, DonViVanChuyen)
     VALUES (@MaDon, @MaNguoiDung, @MaCuaHang, LTRIM(RTRIM(@TenNguoiNhan)), @SoDienThoaiNhan, LTRIM(RTRIM(@DiaChiNhan)), NULLIF(LTRIM(RTRIM(@KhungGioNhan)), N''),
-            @TienHang, @PhiVanChuyen, @TienHang + @PhiVanChuyen, @PhuongThucThanhToan, @HinhThucNhan);
+            @TienHang, @PhiVanChuyen, @TienHang + @PhiVanChuyen, @PhuongThucThanhToan, @HinhThucNhan, @DonViVanChuyen);
     SET @MaDonHangMoi = SCOPE_IDENTITY();
 
     INSERT ThanhToan (MaDonHang, MaGiaoDich, PhuongThucThanhToan, SoTien, TrangThaiThanhToan, ThoiGianThanhToan)
@@ -227,6 +233,9 @@ CREATE OR ALTER PROCEDURE sp_DatHangTuGio
     @DiaChiNhan           nvarchar(500),
     @KhungGioNhan         nvarchar(200) = NULL,
     @PhiVanChuyenMoiDon   decimal(18,2) = 0,
+    @MaTinhNhan           int = NULL,
+    @MaPhuongXaNhan       int = NULL,
+    @DonViVanChuyen       nvarchar(60) = N'GHN',
     @PhuongThucThanhToan  varchar(20)   = 'COD',
     @HinhThucNhan         varchar(20)   = 'GIAO_HANG'
 AS
@@ -237,10 +246,14 @@ BEGIN
     IF @HinhThucNhan NOT IN ('GIAO_HANG','GAP_TRUC_TIEP')
         THROW 51115, N'Hình thức nhận hàng không hợp lệ (chỉ nhận GIAO_HANG hoặc GAP_TRUC_TIEP).', 1;
     IF @HinhThucNhan = 'GAP_TRUC_TIEP'
+    BEGIN
         SET @PhiVanChuyenMoiDon = 0;
+        SET @DonViVanChuyen = NULL;
+    END
 
     DECLARE @DonDaTao TABLE (MaDonHang int PRIMARY KEY);
-    DECLARE @MaCuaHang int, @MaDonHangMoi int, @DanhSach dbo.DanhSachId;
+    DECLARE @MaCuaHang int, @MaDonHangMoi int, @DanhSach dbo.DanhSachId,
+            @MaTinhShop int, @MaXaShop int, @PhiVanChuyenTheoShop decimal(18,2);
 
     IF NOT EXISTS (
         SELECT 1
@@ -277,6 +290,17 @@ BEGIN
         BEGIN
             DELETE FROM @DanhSach;
 
+            SELECT @MaTinhShop = ch.MaTinhThanh, @MaXaShop = ch.MaPhuongXa
+            FROM CuaHang ch WHERE ch.MaCuaHang = @MaCuaHang;
+
+            SET @PhiVanChuyenTheoShop = CASE
+                WHEN @HinhThucNhan = 'GAP_TRUC_TIEP' THEN 0
+                WHEN @MaTinhNhan IS NULL OR @MaTinhShop IS NULL THEN 30000
+                WHEN @MaTinhNhan <> @MaTinhShop THEN 40000
+                WHEN @MaPhuongXaNhan IS NOT NULL AND @MaXaShop = @MaPhuongXaNhan THEN 15000
+                ELSE 25000
+            END;
+
             INSERT @DanhSach (Id)
             SELECT gh.MaSanPham
             FROM GioHang gh
@@ -295,9 +319,10 @@ BEGIN
                  @SoDienThoaiNhan = @SoDienThoaiNhan,
                  @DiaChiNhan = @DiaChiNhan,
                  @KhungGioNhan = @KhungGioNhan,
-                 @PhiVanChuyen = @PhiVanChuyenMoiDon,
+                 @PhiVanChuyen = @PhiVanChuyenTheoShop,
                  @PhuongThucThanhToan = @PhuongThucThanhToan,
                  @HinhThucNhan = @HinhThucNhan,
+                 @DonViVanChuyen = @DonViVanChuyen,
                  @MaDonHangMoi = @MaDonHangMoi OUTPUT;
 
             INSERT @DonDaTao (MaDonHang) VALUES (@MaDonHangMoi);

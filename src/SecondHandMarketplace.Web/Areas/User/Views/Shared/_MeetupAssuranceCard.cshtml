@@ -646,6 +646,12 @@
     }
 </section>
 
+<style>.rm-meetup-map-shell { padding: 12px; border: 1px solid #e3e9e1; border-radius: 16px; background: #f9fbf8; } .rm-meetup-map { width: 100%; height: 300px; border-radius: 12px; overflow: hidden; z-index: 1; } .rm-meetup-map-results { display: grid; gap: 8px; } .rm-meetup-map-results[hidden] { display: none !important; } .rm-meetup-place-result { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid #e3e9e1; border-radius: 12px; background: #fff; text-align: left; } .rm-meetup-place-result:hover, .rm-meetup-place-result.is-selected { border-color: #62805d; background: #f1f6ef; }</style>
+<style>.rm-map-current-location-marker { display: block; width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; background: #4285f4; box-shadow: 0 1px 8px #2228; }</style>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" />
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script src="~/js/smart-meetup-map.js" asp-append-version="true"></script>
+
 <script>
     (function () {
         document.querySelectorAll('.rm-inspect-timer').forEach(el => {

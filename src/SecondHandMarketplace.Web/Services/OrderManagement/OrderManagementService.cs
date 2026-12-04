@@ -178,7 +178,7 @@ public sealed class OrderManagementService(
 
         if (newStatus == "SHIPPING" && !string.Equals(order.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrWhiteSpace(carrierTrim))
+            if (!ShippingRules.IsSupportedCarrier(carrierTrim))
                 return (false, "Vui lòng chọn đơn vị vận chuyển trước khi giao hàng.");
             if (trackingTrim.Length < 4 || trackingTrim.Length > 80)
                 return (false, "Vui lòng nhập mã vận đơn hợp lệ (4–80 ký tự) trước khi giao hàng.");
@@ -210,10 +210,25 @@ public sealed class OrderManagementService(
 
         if (newStatus == "SHIPPING" && !string.IsNullOrWhiteSpace(carrierTrim) && !string.IsNullOrWhiteSpace(trackingTrim))
         {
+            var buyerPreferredCarrier = order.DonViVanChuyen;
             order.DonViVanChuyen = carrierTrim;
             order.MaVanDon = trackingTrim;
             order.GhiChuVanChuyen = string.IsNullOrWhiteSpace(shippingNoteTrim) ? null : shippingNoteTrim;
             order.NgayCapNhat = DateTime.UtcNow;
+            if (!string.IsNullOrWhiteSpace(buyerPreferredCarrier)
+                && !string.Equals(buyerPreferredCarrier, carrierTrim, StringComparison.OrdinalIgnoreCase))
+            {
+                db.ThongBaos.Add(new ThongBao
+                {
+                    MaNguoiDung = order.MaNguoiDung,
+                    Loai = "ORDER",
+                    TieuDe = $"Shop đã đổi hãng giao hàng cho đơn {order.MaDon}",
+                    NoiDung = $"Shop không gửi được qua {buyerPreferredCarrier} và đã chuyển sang {carrierTrim}. Mã vận đơn: {trackingTrim}.",
+                    MaThamChieu = order.MaDonHang,
+                    DaDoc = false,
+                    NgayTao = DateTime.UtcNow
+                });
+            }
             await db.SaveChangesAsync(ct);
         }
 

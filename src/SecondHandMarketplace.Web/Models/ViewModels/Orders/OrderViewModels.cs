@@ -62,11 +62,15 @@ public class CheckoutViewModel : IValidatableObject
     /// Hình thức nhận: GIAO_HANG (Giao hàng tận nơi) hoặc GAP_TRUC_TIEP (Gặp mặt trực tiếp).
     /// </summary>
     public string HinhThucNhan { get; set; } = "GIAO_HANG";
+    /// <summary>Hãng người mua mong muốn; người bán xác nhận hãng thực tế khi gửi hàng.</summary>
+    [RegularExpression("^(GHN|GHTK|Viettel Post|J&T Express|SPX Express|Đơn vị khác)$", ErrorMessage = "Vui lòng chọn hãng vận chuyển hợp lệ.")]
+    public string DonViVanChuyen { get; set; } = "GHN";
     public int? MaSanPhamMuaNgay { get; set; }
     public int SoLuongMuaNgay { get; set; } = 1;
     public CartIndexViewModel? GioHang { get; set; }
     public CartItemViewModel? SanPhamMuaNgay { get; set; }
     public List<ThongTinThanhToanShopVm> ThanhToanTheoShop { get; set; } = new();
+    public List<ShippingFeeLineVm> PhiVanChuyenTheoShop { get; set; } = new();
     public bool CoTheChuyenKhoan => ThanhToanTheoShop.Count > 0 && ThanhToanTheoShop.All(x => x.CoTheChuyenKhoan);
     public decimal TienHang { get; set; }
 
@@ -78,10 +82,8 @@ public class CheckoutViewModel : IValidatableObject
     {
         if (string.Equals(HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
         {
-            if (string.IsNullOrWhiteSpace(DiaChiChiTiet) && !MaTinhThanh.HasValue && string.IsNullOrWhiteSpace(DiaChiNhan))
-            {
-                yield return new ValidationResult("Vui lòng nhập điểm hẹn công cộng hoặc chọn khu vực hẹn gặp.", new[] { nameof(DiaChiChiTiet) });
-            }
+            if (string.IsNullOrWhiteSpace(DiaChiChiTiet))
+                yield return new ValidationResult("Vui lòng nhập tên điểm hẹn công cộng để người kia nhận diện.", new[] { nameof(DiaChiChiTiet) });
             yield break;
         }
 
@@ -94,6 +96,12 @@ public class CheckoutViewModel : IValidatableObject
             yield return new ValidationResult("Vui lòng chọn Phường/Xã nhận hàng.", new[] { nameof(MaPhuongXa) });
         }
     }
+}
+
+public sealed class ShippingFeeLineVm
+{
+    public string TenShop { get; set; } = string.Empty;
+    public decimal PhiVanChuyen { get; set; }
 }
 
 /// <summary>Thông tin chuyển khoản do từng cửa hàng cung cấp; luôn kiểm tra đủ dữ liệu trước khi tạo VietQR.</summary>

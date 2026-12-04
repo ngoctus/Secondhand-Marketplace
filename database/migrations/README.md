@@ -12,6 +12,8 @@ For a database that already has the prior Re:Market schema, back it up and apply
 4. `202611_payment_refund_due.sql` — adds the refund-due states and updates order-state procedures.
 5. `20261203_product_quantity.sql` — adds inventory quantity columns to products, cart rows, and order lines when missing. This fixes runtime queries that require `dbo.SanPham.SoLuong` without recreating the database.
 6. `20261204_admin_cancel_delivered_refund.sql` — allows Admin to cancel `DELIVERED` / `COMPLETED` orders (for `REFUND_BUYER` dispute resolution and refund flows) while keeping buyer/seller direct cancellations blocked.
+7. `20261204_shipping_tracking_and_payout.sql` — adds carrier/tracking fields and payout workflow tables.
+8. `20261204_per_shop_shipping_fees.sql` — stores the buyer's preferred carrier, calculates a carrier-and-area estimate per seller order, and updates the cart/buy-now procedures. Requires step 7.
 
 The scripts no longer switch databases internally. Always connect with `sqlcmd -d "%DB_NAME%"` so a custom database name is honored. Stop if the migration assumptions do not match the actual schema; do not run the fresh-install bootstrap against a database with data.
 

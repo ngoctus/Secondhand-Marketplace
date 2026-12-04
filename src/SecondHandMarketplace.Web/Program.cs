@@ -49,6 +49,7 @@ public class Program
                 options.DataAnnotationLocalizerProvider = (_, factory) =>
                     factory.Create(typeof(SharedResource));
             });
+        builder.Services.AddHttpClient("OSRMRouteMaps", client => client.Timeout = TimeSpan.FromSeconds(20));
         builder.Services.Configure<RequestLocalizationOptions>(options =>
         {
             var supportedCultures = new[]
@@ -410,7 +411,7 @@ public class Program
             context.Response.Headers["X-Content-Type-Options"] = "nosniff";
             context.Response.Headers["X-Frame-Options"] = "DENY";
             context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-            context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+            context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)";
             await next();
         });
         if (jwtKeyIsPlaceholder)
@@ -735,6 +736,10 @@ END;";
                         EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD AnhNguoiBanGiao varchar(500) NULL;');
                     IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'DaNhacHen10Phut') IS NULL
                         EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD DaNhacHen10Phut bit NOT NULL CONSTRAINT DF_DonHangGTT_Nhac10p DEFAULT (0);');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'ViDoDiemHen') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD ViDoDiemHen float NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'KinhDoDiemHen') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD KinhDoDiemHen float NULL;');
                     IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'TrangThaiEscrow') IS NULL
                         EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD TrangThaiEscrow varchar(30) NOT NULL CONSTRAINT DF_DonHangGTT_Escrow DEFAULT (''CHUA_THANH_TOAN'');');
                 END;
