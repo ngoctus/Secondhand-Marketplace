@@ -10,8 +10,14 @@
                 <td style="width:64px">
                     @if (!string.IsNullOrEmpty(it.Image)) { <img class="thumb" src="@it.Image" alt="" data-fallback /> }
                 </td>
-                <td><a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@it.ProductId">@it.Name</a></td>
-                <td class="text-end"><b>@HienThi.Tien(it.Price)</b></td>
+                <td>
+                    <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@it.ProductId">@it.Name</a>
+                    @if (it.Quantity > 1)
+                    {
+                        <span class="badge bg-light text-dark border ms-1">× @it.Quantity</span>
+                    }
+                </td>
+                <td class="text-end"><b>@HienThi.Tien(it.Price * Math.Max(1, it.Quantity))</b></td>
             </tr>
         }
         </tbody>
@@ -31,12 +37,27 @@
             <div class="fw-bold mb-2 text-primary">@HienThi.TenHinhThucNhan(Model.HinhThucNhan)</div>
             <div class="muted">@(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? HienThi.Chon("NGƯỜI HẸN & ĐIỂM HẸN GIAO DỊCH", "MEETUP CONTACT & LOCATION") : HienThi.Chon("NGƯỜI NHẬN & ĐỊA CHỈ GIAO HÀNG", "RECIPIENT & DELIVERY ADDRESS"))</div>
             <b>@Model.RecipientName</b> · @Model.RecipientPhone<br />@Model.RecipientAddress
+            @if (Model.HinhThucNhan != "GAP_TRUC_TIEP" && (!string.IsNullOrWhiteSpace(Model.ShippingCarrier) || !string.IsNullOrWhiteSpace(Model.TrackingCode)))
+            {
+                <div class="mt-2 p-2 rounded-3 bg-light border small">
+                    <div><strong>@HienThi.Chon("Đơn vị vận chuyển:", "Carrier:")</strong> @(Model.ShippingCarrier ?? "—")</div>
+                    <div><strong>@HienThi.Chon("Mã vận đơn:", "Tracking code:")</strong> <span class="font-monospace fw-semibold text-primary">@(Model.TrackingCode ?? "—")</span></div>
+                    @if (!string.IsNullOrWhiteSpace(Model.ShippingNote))
+                    {
+                        <div class="text-muted"><strong>@HienThi.Chon("Ghi chú:", "Note:")</strong> @Model.ShippingNote</div>
+                    }
+                </div>
+            }
             @if (Model.BuyerId > 0)
             {
                 <div class="mt-1">
-                    <a asp-area="User" asp-controller="Reports" asp-action="Tao" asp-route-loai="USER" asp-route-id="@Model.BuyerId" asp-route-ten="@Model.BuyerName"
-                       class="text-danger small text-decoration-none" title="@HienThi.Chon("Báo cáo người mua vi phạm", "Report buyer")">
-                        🚩 @HienThi.Chon("Báo cáo người mua", "Report buyer")
+                    <a asp-area="User" asp-controller="Reports" asp-action="Tao"
+                       asp-route-loai="USER" asp-route-id="@Model.BuyerId" asp-route-ten="@Model.BuyerName"
+                       asp-route-returnUrl="@(Context.Request.Path + Context.Request.QueryString)"
+                       class="text-danger small text-decoration-none d-inline-flex align-items-center gap-1"
+                       title="@HienThi.Chon("Báo cáo người mua vi phạm", "Report buyer")">
+                        <i class="bi bi-flag" aria-hidden="true"></i>
+                        <span>@HienThi.Chon("Báo cáo người mua", "Report buyer")</span>
                     </a>
                 </div>
             }

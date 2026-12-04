@@ -2,11 +2,12 @@ using Microsoft.AspNetCore.Mvc;
 using SecondHandMarketplace.Web.Common;
 using SecondHandMarketplace.Web.Models.ViewModels.Auctions;
 using SecondHandMarketplace.Web.Services.Auctions;
+using SecondHandMarketplace.Web.Services.Shops;
 
 namespace SecondHandMarketplace.Web.Areas.User.Controllers;
 
 /// <summary>Đấu giá của tôi (người bán): xem phiên, tạo phiên, hủy phiên khi chưa có người đặt.</summary>
-public sealed class AuctionsController(IAuctionService auctions) : UserBaseController
+public sealed class AuctionsController(IAuctionService auctions, IShopService? shops = null) : UserBaseController
 {
     [HttpGet]
     public async Task<IActionResult> Index(int page = 1, CancellationToken ct = default)
@@ -23,6 +24,11 @@ public sealed class AuctionsController(IAuctionService auctions) : UserBaseContr
         var userId = User.LayNguoiDungId();
         if (userId is null) return Challenge();
         if (!await auctions.HasShopAsync(userId.Value, ct)) return YeuCauTaoShop();
+        if (shops is not null && await shops.GetByOwnerAsync(userId.Value, ct) is { TrangThai: not "ACTIVE" })
+        {
+            this.ThongBaoLoi("Cửa hàng của bạn đang bị khóa, không thể tạo phiên đấu giá mới.");
+            return RedirectToAction("Index", "Shop");
+        }
 
         var vm = new CreateAuctionVm { ProductId = productId, EndAt = HienThi.SangGioVn(DateTime.UtcNow).AddDays(3) };
         vm.EndAt = new DateTime(vm.EndAt.Value.Year, vm.EndAt.Value.Month, vm.EndAt.Value.Day, vm.EndAt.Value.Hour, 0, 0);

@@ -24,7 +24,18 @@ public class ProductsController : Controller
 
     public async Task<IActionResult> Index([FromQuery] ProductSearchVm filter, CancellationToken cancellationToken)
     {
-        var ketQua = await TaoTimKiemAsync(filter, cancellationToken);
+        ProductSearchResultVm ketQua;
+        try
+        {
+            ketQua = await TaoTimKiemAsync(filter, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            // Người dùng có thể gửi yêu cầu AJAX mới trước khi yêu cầu cũ hoàn tất.
+            // Khi đó ASP.NET hủy RequestAborted và EF Core ném TaskCanceledException.
+            // Đây là kết thúc bình thường của request cũ, không phải lỗi ứng dụng.
+            return NoContent();
+        }
 
         // B-04: JS gọi lại đúng action này kèm X-Requested-With và chỉ nhận khối kết quả, nhờ đó
         // người mua giữ được thanh trượt/bộ lọc đang chọn thay vì reload cả trang. Request thường
@@ -38,6 +49,12 @@ public class ProductsController : Controller
     private async Task<ProductSearchResultVm> TaoTimKiemAsync(ProductSearchVm filter, CancellationToken cancellationToken)
     {
         var ketQua = await _products.SearchAsync(filter);
+        var cuaHangKhop = await _products.SearchActiveShopsAsync(
+            filter.Keyword,
+            filter.MaTinhThanh,
+            filter.MaPhuongXa,
+            maxResults: 6,
+            cancellationToken);
 
         var danhSachTinh = await _khuVuc.GetTinhThanhAsync(cancellationToken);
         var danhSachXa = new List<PhuongXaItem>();
@@ -52,6 +69,7 @@ public class ProductsController : Controller
         {
             Filter = filter,
             Result = ketQua,
+            CuaHangKhop = cuaHangKhop,
             DanhSachDanhMuc = await _categories.GetCategoriesAsync(cancellationToken),
             DanhSachTinhTrang = await _categories.GetConditionsAsync(cancellationToken),
             BienGiaMin = giaMax > 0 ? giaMin : null,

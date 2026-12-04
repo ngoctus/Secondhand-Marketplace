@@ -1,0 +1,298 @@
+@using SecondHandMarketplace.Web.Common
+@using SecondHandMarketplace.Web.Models.ViewModels.Meetup
+@using SecondHandMarketplace.Web.Services.Meetup
+@model AdminMeetupPageVm
+@{
+    ViewData["Title"] = HienThi.Chon("Giám sát Smart Meet-up & Escrow", "Smart Meet-up & Escrow Oversight");
+    var currentFilter = Model.StatusFilter ?? string.Empty;
+    var pageSizes = new[] { 6, 10, 20 };
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var hasAnyFilter = !string.IsNullOrWhiteSpace(Model.StatusFilter) || !string.IsNullOrWhiteSpace(Model.Keyword);
+
+    string BuildUrl(string? status = null, bool keepStatus = true, string? q = null, bool keepQ = true, int? pageSize = null) =>
+        Url.Action("Index", new
+        {
+            status = keepStatus ? (status ?? Model.StatusFilter) : status,
+            q = keepQ ? (q ?? Model.Keyword) : q,
+            pageSize = pageSize ?? Model.Result.PageSize
+        }) ?? "#";
+
+    string StatusLabel(string? s) => s switch
+    {
+        "incidents" => HienThi.Chon("Sự cố & Chờ phân xử", "Incidents & Disputes"),
+        "active" => HienThi.Chon("Đang hẹn", "Active"),
+        "completed" => HienThi.Chon("Hoàn tất 2 chiều", "2-Way Verified"),
+        "NO_SHOW" => HienThi.Chon("Bùng kèo (No-Show)", "No-Show Incidents"),
+        _ => string.IsNullOrWhiteSpace(s) ? "" : MeetupRules.TenTrangThaiHen(s)
+    };
+}
+
+<div data-rm-ajax-root data-rm-ajax-path="@Url.Action("Index")">
+    <div class="page-head">
+        <div>
+            <h2>@HienThi.Chon("Giám sát Smart Meet-up & Escrow", "Smart Meet-up & Escrow Oversight")</h2>
+            <p class="muted">@HienThi.Chon("Theo dõi lịch hẹn, phân loại khoảng cách, biên bản bàn giao, tiền cọc/Escrow và xử lý các ca bùng kèo (No-Show).", "Monitor meetup schedules, distance tiers, handover records, deposit/Escrow, and no-show incidents.")</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2" data-rm-ajax-slot="header-actions">
+            @if (hasAnyFilter)
+            {
+                <a class="btn-rm-outline btn-sm text-decoration-none" asp-action="Index" asp-route-pageSize="@Model.Result.PageSize">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    <span>@HienThi.Chon("Xóa lọc", "Clear filters")</span>
+                </a>
+            }
+        </div>
+    </div>
+
+    <!-- 4 thẻ tóm tắt nhanh -->
+    <section class="admin-stat-strip" data-rm-stagger data-rm-ajax-slot="stats" aria-label="@HienThi.Chon("Tóm tắt lịch hẹn gặp mặt", "Meetup summary")">
+        <a class="admin-stat-tile" href="@BuildUrl(status: null, keepStatus: false)">
+            <span class="admin-stat-icon"><i class="bi bi-calendar-check" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Tổng lịch hẹn", "Total meetups")</div>
+                <div class="admin-stat-val" data-rm-count="@Model.TongLichHen" data-rm-duration="650">@Model.TongLichHen</div>
+            </div>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(status: "active", keepStatus: false)">
+            <span class="admin-stat-icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Lịch hẹn đang diễn ra", "Active meetups")</div>
+                <div class="admin-stat-val" data-rm-count="@Model.ActiveCount" data-rm-duration="650">@Model.ActiveCount</div>
+            </div>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(status: "completed", keepStatus: false)">
+            <span class="admin-stat-icon is-success"><i class="bi bi-patch-check" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Hoàn tất xác nhận 2 chiều", "2-way verified")</div>
+                <div class="admin-stat-val" data-rm-count="@Model.CompletedCount" data-rm-duration="650">@Model.CompletedCount</div>
+            </div>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(status: "incidents", keepStatus: false)">
+            <span class="admin-stat-icon is-warm"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Sự cố (Bùng kèo / Từ chối)", "Incidents / No-Show")</div>
+                <div class="admin-stat-val" data-rm-count="@Model.NoShowCount" data-rm-duration="650">@Model.NoShowCount</div>
+            </div>
+        </a>
+    </section>
+
+    <!-- Tab trạng thái 1 chạm -->
+    <nav class="admin-status-tabs" data-rm-ajax-slot="tabs" aria-label="@HienThi.Chon("Lọc nhanh theo trạng thái hẹn gặp", "Filter by meetup status")">
+        <a class="admin-status-tab @(string.IsNullOrEmpty(currentFilter) ? "is-active" : "")"
+           href="@BuildUrl(status: null, keepStatus: false)">
+            <span>@HienThi.Chon("Tất cả", "All")</span>
+            <span class="admin-status-tab-count">@Model.TongLichHen</span>
+        </a>
+        <a class="admin-status-tab @(currentFilter == "incidents" ? "is-active" : "")"
+           href="@BuildUrl(status: "incidents", keepStatus: false)">
+            <span>@HienThi.Chon("Sự cố & Chờ phân xử", "Incidents & Disputes")</span>
+            <span class="admin-status-tab-count">@Model.NoShowCount</span>
+        </a>
+        <a class="admin-status-tab @(currentFilter == "active" ? "is-active" : "")"
+           href="@BuildUrl(status: "active", keepStatus: false)">
+            <span>@HienThi.Chon("Đang hẹn", "Active")</span>
+            <span class="admin-status-tab-count">@Model.ActiveCount</span>
+        </a>
+        <a class="admin-status-tab @(currentFilter == "completed" ? "is-active" : "")"
+           href="@BuildUrl(status: "completed", keepStatus: false)">
+            <span>@HienThi.Chon("Hoàn tất 2 chiều", "Completed")</span>
+            <span class="admin-status-tab-count">@Model.CompletedCount</span>
+        </a>
+    </nav>
+
+    <!-- Bộ lọc -->
+    <form method="get" class="admin-filter-card" id="adminMeetupFilterForm" data-rm-ajax-form>
+        <input type="hidden" name="pageSize" value="@Model.Result.PageSize" />
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-md flex-grow-1">
+                <input name="q" value="@Model.Keyword" class="form-control"
+                       placeholder="@HienThi.Chon("Tìm mã đơn, người mua, shop hoặc địa điểm...", "Search order code, buyer, shop, or location...")"
+                       aria-label="@HienThi.Chon("Tìm kiếm lịch hẹn", "Search meetups")" />
+            </div>
+            <div class="col-lg-3 col-md-4">
+                <select name="status" class="form-select" aria-label="@HienThi.Chon("Trạng thái lịch hẹn", "Meetup status")">
+                    <option value="">@HienThi.Chon("Tất cả trạng thái hẹn", "All meetup statuses")</option>
+                    <option value="incidents" selected="@(Model.StatusFilter == "incidents")">@HienThi.Chon("Sự cố & Chờ phân xử", "Incidents & Disputes")</option>
+                    <option value="active" selected="@(Model.StatusFilter == "active")">@HienThi.Chon("Đang hẹn", "Active")</option>
+                    <option value="completed" selected="@(Model.StatusFilter == "completed")">@HienThi.Chon("Hoàn tất 2 chiều", "2-Way Verified")</option>
+                    <option value="NO_SHOW" selected="@(Model.StatusFilter == "NO_SHOW")">@HienThi.Chon("Bùng kèo (No-Show)", "No-Show Incidents")</option>
+                    <option value="@MeetupRules.StatusQualityRejected" selected="@(Model.StatusFilter == MeetupRules.StatusQualityRejected)">@MeetupRules.TenTrangThaiHen(MeetupRules.StatusQualityRejected)</option>
+                    <option value="@MeetupRules.StatusWaitingSchedule" selected="@(Model.StatusFilter == MeetupRules.StatusWaitingSchedule)">@MeetupRules.TenTrangThaiHen(MeetupRules.StatusWaitingSchedule)</option>
+                    <option value="@MeetupRules.StatusScheduled" selected="@(Model.StatusFilter == MeetupRules.StatusScheduled)">@MeetupRules.TenTrangThaiHen(MeetupRules.StatusScheduled)</option>
+                    <option value="@MeetupRules.StatusArriving" selected="@(Model.StatusFilter == MeetupRules.StatusArriving)">@MeetupRules.TenTrangThaiHen(MeetupRules.StatusArriving)</option>
+                    <option value="@MeetupRules.StatusInspecting" selected="@(Model.StatusFilter == MeetupRules.StatusInspecting)">@MeetupRules.TenTrangThaiHen(MeetupRules.StatusInspecting)</option>
+                    <option value="@MeetupRules.StatusCompleted" selected="@(Model.StatusFilter == MeetupRules.StatusCompleted)">@MeetupRules.TenTrangThaiHen(MeetupRules.StatusCompleted)</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn-rm-primary btn-sm">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>@L["Btn_Filter"]</span>
+                </button>
+            </div>
+        </div>
+
+        <div data-rm-ajax-slot="chips">
+        @if (hasAnyFilter)
+        {
+            <div class="admin-active-chips mt-3">
+                @if (!string.IsNullOrWhiteSpace(Model.StatusFilter))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(status: null, keepStatus: false)">
+                        <span>@HienThi.Chon("Trạng thái", "Status"): @StatusLabel(Model.StatusFilter)</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.Keyword))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(q: null, keepQ: false)">
+                        <span>"@Model.Keyword"</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+            </div>
+        }
+        </div>
+    </form>
+
+    <!-- Bảng giám sát gặp mặt -->
+    <div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up" data-rm-ajax-slot="table">
+        <div class="admin-ledger-topbar">
+            <span class="muted small admin-tabular">@HienThi.Chon($"Tổng cộng: {Model.Result.TotalItems} lịch hẹn", $"{Model.Result.TotalItems} meetups total")</span>
+            <div class="admin-pagesize-bar" role="group" aria-label="@HienThi.Chon("Số dòng mỗi trang", "Rows per page")">
+                <span class="small text-muted">@HienThi.Chon("Hiển thị:", "Show:")</span>
+                @foreach (var size in pageSizes)
+                {
+                    <a class="admin-pagesize-btn @(Model.Result.PageSize == size ? "is-active" : "")"
+                       href="@BuildUrl(pageSize: size)">@size</a>
+                }
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 admin-table-stagger">
+                <thead>
+                    <tr>
+                        <th>@HienThi.Chon("Đơn hàng", "Order")</th>
+                        <th>@HienThi.Chon("Người mua / Shop", "Buyer / Shop")</th>
+                        <th>@HienThi.Chon("Lịch hẹn & Phân loại", "Schedule & Tier")</th>
+                        <th>@HienThi.Chon("Check-in & Biên bản", "Check-in & Record")</th>
+                        <th>@HienThi.Chon("Cọc / Escrow", "Deposit / Escrow")</th>
+                        <th>@L["Admin_Status"]</th>
+                        <th style="min-width: 215px;">@HienThi.Chon("Phân xử (Admin)", "Admin Resolution")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Result.Items.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-5">
+                                <i class="bi bi-inbox fs-4 d-block mb-2" aria-hidden="true"></i>
+                                @HienThi.Chon("Chưa có đơn gặp mặt trực tiếp nào.", "No meetup orders found.")
+                            </td>
+                        </tr>
+                    }
+                    @foreach (var item in Model.Result.Items)
+                    {
+                        var isIncident = item.TrangThaiHen is MeetupRules.StatusBuyerNoShow or MeetupRules.StatusSellerNoShow or MeetupRules.StatusQualityRejected or MeetupRules.HenStatus.QuaHan;
+                        var statusPillClass = isIncident
+                            ? "rm-pill rm-pill-danger"
+                            : item.TrangThaiHen == MeetupRules.StatusCompleted
+                                ? "rm-pill rm-pill-success"
+                                : "rm-pill rm-pill-sage";
+
+                        <tr>
+                            <td>
+                                <a asp-area="Admin" asp-controller="Orders" asp-action="Details"
+                                   asp-route-id="@item.MaDonHang" asp-route-returnUrl="@currentUrl"
+                                   class="admin-row-title admin-text-link admin-tabular">#@item.MaDon</a>
+                                <div class="small admin-muted admin-tabular mb-1">@HienThi.Tien(item.OrderTotal)</div>
+                                <span class="rm-pill rm-pill-neutral">@HienThi.TrangThaiDon(item.OrderStatus, "GAP_TRUC_TIEP")</span>
+                            </td>
+                            <td>
+                                <div class="small">
+                                    <span class="admin-muted">@HienThi.Chon("Mua:", "Buyer:")</span>
+                                    <a asp-area="Admin" asp-controller="Users" asp-action="Index"
+                                       asp-route-search="@item.BuyerName" asp-route-returnUrl="@currentUrl"
+                                       class="admin-text-link">@item.BuyerName</a>
+                                </div>
+                                <div class="small mt-1">
+                                    <span class="admin-muted">@HienThi.Chon("Bán:", "Shop:")</span>
+                                    <a asp-area="Admin" asp-controller="Sellers" asp-action="Index"
+                                       asp-route-search="@item.ShopName" asp-route-returnUrl="@currentUrl"
+                                       class="admin-text-link">@item.ShopName</a>
+                                </div>
+                            </td>
+                            <td style="max-width: 240px;">
+                                <div class="fw-semibold small admin-tabular">@(item.ThoiGianHenUtc.HasValue ? HienThi.NgayGio(item.ThoiGianHenUtc) : HienThi.Chon("Chưa chốt giờ", "No fixed time"))</div>
+                                <div class="small admin-muted text-truncate" title="@item.DiaDiemHen">@item.DiaDiemHen</div>
+                                @if (!string.IsNullOrWhiteSpace(item.PhanLoaiKhoangCach))
+                                {
+                                    <span class="rm-pill rm-pill-sage mt-1">@item.PhanLoaiKhoangCach</span>
+                                }
+                            </td>
+                            <td style="max-width: 220px;" class="small">
+                                <div class="admin-tabular"><span class="admin-muted">@HienThi.Chon("Mua:", "B:")</span> @(item.NguoiMuaDaDenLuc.HasValue ? HienThi.NgayGio(item.NguoiMuaDaDenLuc) : "—")</div>
+                                <div class="admin-tabular"><span class="admin-muted">@HienThi.Chon("Bán:", "S:")</span> @(item.NguoiBanDaDenLuc.HasValue ? HienThi.NgayGio(item.NguoiBanDaDenLuc) : "—")</div>
+                                @if (item.ThoiGianXacNhanHaiChieu.HasValue)
+                                {
+                                    <div class="mt-1"><span class="rm-pill rm-pill-success admin-tabular">PIN OK · @HienThi.NgayGio(item.ThoiGianXacNhanHaiChieu)</span></div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.BienBanKiemTra))
+                                {
+                                    <div class="admin-muted text-truncate mt-1" title="@item.BienBanKiemTra">@item.BienBanKiemTra</div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.AnhBanGiao))
+                                {
+                                    <a href="@item.AnhBanGiao" target="_blank" rel="noopener noreferrer" class="small admin-text-link d-inline-block mt-1">
+                                        <i class="bi bi-image me-1" aria-hidden="true"></i>@HienThi.Chon("Ảnh bàn giao", "Evidence")
+                                    </a>
+                                }
+                            </td>
+                            <td>
+                                <div class="fw-semibold admin-tabular mb-1">@HienThi.Tien(item.TienCocYeuCau)</div>
+                                <div><span class="rm-pill rm-pill-neutral">@MeetupRules.TenTrangThaiCoc(item.TrangThaiCoc)</span></div>
+                                <div class="mt-1"><span class="rm-pill rm-pill-warn">@MeetupRules.TenTrangThaiEscrow(item.TrangThaiEscrow)</span></div>
+                            </td>
+                            <td>
+                                <span class="@statusPillClass">@MeetupRules.TenTrangThaiHen(item.TrangThaiHen)</span>
+                                @if (!string.IsNullOrWhiteSpace(item.LyDoNoShow))
+                                {
+                                    <div class="small text-danger mt-1" style="max-width: 200px;">@item.LyDoNoShow</div>
+                                }
+                            </td>
+                            <td>
+                                <form asp-action="Resolve" method="post" class="d-flex flex-column gap-1" style="min-width: 205px;">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="maDonHang" value="@item.MaDonHang" />
+                                    <select name="trangThaiCoc" class="form-select form-select-sm">
+                                        <option value="@MeetupRules.DepositNone" selected="@(item.TrangThaiCoc == MeetupRules.DepositNone)">@MeetupRules.TenTrangThaiCoc(MeetupRules.DepositNone)</option>
+                                        <option value="@MeetupRules.DepositPaid" selected="@(item.TrangThaiCoc == MeetupRules.DepositPaid)">@MeetupRules.TenTrangThaiCoc(MeetupRules.DepositPaid)</option>
+                                        <option value="@MeetupRules.DepositRefunded" selected="@(item.TrangThaiCoc == MeetupRules.DepositRefunded)">@MeetupRules.TenTrangThaiCoc(MeetupRules.DepositRefunded)</option>
+                                        <option value="@MeetupRules.DepositForfeitBuyer" selected="@(item.TrangThaiCoc == MeetupRules.DepositForfeitBuyer)">@MeetupRules.TenTrangThaiCoc(MeetupRules.DepositForfeitBuyer)</option>
+                                        <option value="@MeetupRules.DepositForfeitSeller" selected="@(item.TrangThaiCoc == MeetupRules.DepositForfeitSeller)">@MeetupRules.TenTrangThaiCoc(MeetupRules.DepositForfeitSeller)</option>
+                                    </select>
+                                    <select name="trangThaiEscrow" class="form-select form-select-sm">
+                                        <option value="@MeetupRules.EscrowUnpaid" selected="@(item.TrangThaiEscrow == MeetupRules.EscrowUnpaid)">@MeetupRules.TenTrangThaiEscrow(MeetupRules.EscrowUnpaid)</option>
+                                        <option value="@MeetupRules.EscrowHeld" selected="@(item.TrangThaiEscrow == MeetupRules.EscrowHeld)">@MeetupRules.TenTrangThaiEscrow(MeetupRules.EscrowHeld)</option>
+                                        <option value="@MeetupRules.EscrowReleasePending" selected="@(item.TrangThaiEscrow == MeetupRules.EscrowReleasePending)">@MeetupRules.TenTrangThaiEscrow(MeetupRules.EscrowReleasePending)</option>
+                                        <option value="@MeetupRules.EscrowReleased" selected="@(item.TrangThaiEscrow == MeetupRules.EscrowReleased)">@MeetupRules.TenTrangThaiEscrow(MeetupRules.EscrowReleased)</option>
+                                        <option value="@MeetupRules.EscrowRefundPending" selected="@(item.TrangThaiEscrow == MeetupRules.EscrowRefundPending)">@MeetupRules.TenTrangThaiEscrow(MeetupRules.EscrowRefundPending)</option>
+                                        <option value="@MeetupRules.EscrowRefunded" selected="@(item.TrangThaiEscrow == MeetupRules.EscrowRefunded)">@MeetupRules.TenTrangThaiEscrow(MeetupRules.EscrowRefunded)</option>
+                                        <option value="@MeetupRules.EscrowDisputed" selected="@(item.TrangThaiEscrow == MeetupRules.EscrowDisputed)">@MeetupRules.TenTrangThaiEscrow(MeetupRules.EscrowDisputed)</option>
+                                    </select>
+                                    <input type="text" name="ghiChuAdmin" value="@item.GhiChuAdmin" class="form-control form-control-sm" placeholder="@HienThi.Chon("Ghi chú xử lý...", "Admin note...")" maxlength="500" />
+                                    <button type="submit" class="btn-rm-outline btn-sm w-100">@L["Btn_Save"]</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3" data-rm-ajax-slot="pager">
+        <span class="muted small admin-tabular">@HienThi.Chon($"Tổng cộng: {Model.Result.TotalItems} lịch hẹn", $"{Model.Result.TotalItems} meetups total")</span>
+        <partial name="_Pager" model="new PagerVm(Model.Result.Page, Model.Result.TotalPages)" />
+    </div>
+</div>

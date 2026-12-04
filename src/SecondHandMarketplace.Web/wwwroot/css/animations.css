@@ -216,3 +216,259 @@ html.rm-motion .rm-cat-contents .pane-cat.show.active {
     from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: none; }
 }
+
+/* ---------- 7. ADMIN DASHBOARD: HIỆU ỨNG HIỆN ĐẠI & CUỘN TRANG ---------- */
+html.rm-motion .admin-reveal-section[data-rm-reveal] {
+    opacity: 0;
+    transform: translateY(16px) scale(0.992);
+    transition: opacity 0.46s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.46s cubic-bezier(0.16, 1, 0.3, 1);
+    transition-delay: var(--rm-delay, 0ms);
+}
+
+html.rm-motion .admin-reveal-section[data-rm-reveal].rm-reveal-in {
+    opacity: 1;
+    transform: none;
+}
+
+/* Stagger nhanh cho lưới KPI, Stat Strip và Action Queue phía trên */
+html.rm-motion .admin-kpi-grid[data-rm-stagger] > [data-rm-reveal],
+html.rm-motion .admin-stat-strip[data-rm-stagger] > [data-rm-reveal],
+html.rm-motion .admin-urgent-grid[data-rm-stagger] > [data-rm-reveal] {
+    transform: translateY(10px);
+    transition: opacity 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.2s ease,
+                border-color 0.2s ease;
+}
+
+/* Thanh tiến độ trong Sơ đồ luồng vận hành: chạy mượt theo GPU scaleX khi cuộn tới */
+html.rm-motion .admin-health-bars .progress-bar {
+    transform-origin: left center;
+    transform: scaleX(0);
+    transition: transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.rm-motion .admin-health-bars.rm-reveal-in .progress-bar {
+    transform: scaleX(1);
+}
+
+/* Nút luồng vận hành xuất hiện lần lượt khi cuộn tới */
+html.rm-motion .admin-flow-row[data-rm-stagger] .admin-flow-arrow {
+    opacity: 0;
+    transform: translateX(-6px);
+    transition: opacity 0.35s ease 0.12s, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.12s;
+}
+
+html.rm-motion .admin-flow-row.rm-reveal-in .admin-flow-arrow {
+    opacity: 1;
+    transform: none;
+}
+
+/* Bảng dữ liệu hiện từng dòng mượt mà khi cuộn tới */
+html.rm-motion .admin-table-stagger tbody tr {
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+                transform 0.34s cubic-bezier(0.16, 1, 0.3, 1),
+                background-color 0.15s ease;
+    transition-delay: var(--rm-row-delay, 0ms);
+}
+
+html.rm-motion .admin-table-stagger.rm-reveal-in tbody tr {
+    opacity: 1;
+    transform: none;
+}
+
+/* Topbar Admin đổ bóng nhẹ khi cuộn xuống */
+.admin-topbar {
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.admin-topbar.is-scrolled {
+    box-shadow: 0 4px 16px rgba(41, 35, 29, 0.08);
+    border-bottom-color: var(--color-border);
+}
+
+[data-rm-ajax-slot="table"] {
+    transition: opacity 0.16s ease;
+}
+
+[data-rm-ajax-slot="table"].rm-ajax-loading {
+    opacity: 0.58;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.rm-motion .admin-health-bars .progress-bar {
+        transform: scaleX(1) !important;
+    }
+
+    html.rm-motion .admin-table-stagger tbody tr,
+    html.rm-motion .admin-flow-row .admin-flow-arrow,
+    html.rm-motion .admin-reveal-section[data-rm-reveal] {
+        opacity: 1 !important;
+        transform: none !important;
+    }
+}
+
+/* ---------- 8. ADMIN-WIDE MOTION SYSTEM (/impeccable animate) ---------- */
+/* Focal Moment: Stepped Funnel, Mini Stripes, Segmented Bars & Dot Matrix */
+html.rm-motion .admin-anim-funnel rect,
+html.rm-motion .admin-anim-funnel polygon {
+    transform-box: fill-box;
+    transform-origin: center bottom;
+    transform: scaleY(0.08);
+    opacity: 0;
+    transition: transform 0.54s cubic-bezier(0.16, 1, 0.3, 1),
+                opacity 0.36s ease;
+}
+
+html.rm-motion .rm-reveal-in .admin-anim-funnel rect,
+html.rm-motion .rm-reveal-in .admin-anim-funnel polygon,
+html.rm-motion .admin-anim-funnel.rm-reveal-in rect,
+html.rm-motion .admin-anim-funnel.rm-reveal-in polygon {
+    transform: scaleY(1);
+    opacity: 1;
+}
+
+html.rm-motion .admin-anim-stripes > span {
+    transform-origin: center bottom;
+    transform: scaleY(0.15);
+    opacity: 0.35;
+    transition: transform 0.44s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+}
+
+html.rm-motion .rm-reveal-in .admin-anim-stripes > span {
+    transform: scaleY(1);
+    opacity: 1;
+}
+
+html.rm-motion .admin-anim-stripes > span:nth-child(1) { transition-delay: 20ms; }
+html.rm-motion .admin-anim-stripes > span:nth-child(2) { transition-delay: 45ms; }
+html.rm-motion .admin-anim-stripes > span:nth-child(3) { transition-delay: 70ms; }
+html.rm-motion .admin-anim-stripes > span:nth-child(4) { transition-delay: 95ms; }
+html.rm-motion .admin-anim-stripes > span:nth-child(5) { transition-delay: 120ms; }
+html.rm-motion .admin-anim-stripes > span:nth-child(6) { transition-delay: 145ms; }
+html.rm-motion .admin-anim-stripes > span:nth-child(7) { transition-delay: 170ms; }
+html.rm-motion .admin-anim-stripes > span:nth-child(8) { transition-delay: 195ms; }
+html.rm-motion .admin-anim-stripes > span:nth-child(9) { transition-delay: 220ms; }
+html.rm-motion .admin-anim-stripes > span:nth-child(10) { transition-delay: 245ms; }
+
+html.rm-motion .admin-anim-segbar > span {
+    transform-origin: left center;
+    transform: scaleX(0);
+    transition: transform 0.56s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.rm-motion .rm-reveal-in .admin-anim-segbar > span,
+html.rm-motion .admin-anim-segbar.rm-reveal-in > span {
+    transform: scaleX(1);
+}
+
+html.rm-motion .admin-anim-matrix .admin-matrix-cell {
+    opacity: 0;
+    transform: scale(0.75);
+    transition: opacity 0.28s ease,
+                transform 0.32s cubic-bezier(0.16, 1, 0.3, 1),
+                outline-color 0.14s ease;
+    transition-delay: calc(var(--rm-dot-i, 0) * 12ms);
+}
+
+html.rm-motion .rm-reveal-in .admin-anim-matrix .admin-matrix-cell {
+    opacity: 1;
+    transform: scale(1);
+}
+
+html.rm-motion .rm-reveal-in .admin-anim-matrix .admin-matrix-cell:hover {
+    transform: scale(1.16);
+    transition-delay: 0ms;
+}
+
+/* Continuity & Interaction Feedback across ALL Admin surfaces */
+@keyframes rmAdminEnter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+
+html.rm-motion .admin-main > .page-head {
+    animation: rmAdminEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Stable outer hover target + child icon micro-motion */
+html.rm-motion .admin-nav-item i,
+html.rm-motion .admin-back-link i,
+html.rm-motion tr.admin-clickable-row .admin-row-arrow {
+    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.rm-motion .admin-nav-item:hover i {
+    transform: translateX(2px);
+}
+
+html.rm-motion .admin-back-link:hover i {
+    transform: translateX(-3px);
+}
+
+html.rm-motion tr.admin-clickable-row:hover .admin-row-arrow {
+    transform: translateX(3px);
+}
+
+html.rm-motion .btn-rm-primary,
+html.rm-motion .btn-rm-outline,
+html.rm-motion .btn-rm-danger,
+html.rm-motion .admin-status-tab,
+html.rm-motion .admin-pagesize-btn,
+html.rm-motion .admin-kebab-btn,
+html.rm-motion .admin-urgent-chip {
+    transition: background-color 0.15s ease,
+                border-color 0.15s ease,
+                color 0.15s ease,
+                box-shadow 0.18s ease,
+                transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.rm-motion .btn-rm-primary:active,
+html.rm-motion .btn-rm-outline:active,
+html.rm-motion .btn-rm-danger:active,
+html.rm-motion .admin-kebab-btn:active,
+html.rm-motion .admin-status-tab:active {
+    transform: scale(0.975);
+}
+
+/* Crisp dropdown & inline drawer transitions (opacity-only so Popper's translate3d positioning stays intact) */
+@keyframes rmMenuPop {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+html.rm-motion .admin-kebab-menu.show {
+    animation: rmMenuPop 0.14s ease-out both;
+}
+
+@keyframes rmDrawerSlide {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: none; }
+}
+
+html.rm-motion tr.admin-inline-drawer-row:not(.d-none) > td {
+    animation: rmDrawerSlide 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html.rm-motion .admin-anim-funnel rect,
+    html.rm-motion .admin-anim-funnel polygon,
+    html.rm-motion .admin-anim-stripes > span,
+    html.rm-motion .admin-anim-segbar > span,
+    html.rm-motion .admin-anim-matrix .admin-matrix-cell {
+        opacity: 1 !important;
+        transform: none !important;
+        transition: opacity 0.14s ease !important;
+    }
+
+    html.rm-motion .admin-main > .page-head,
+    html.rm-motion .admin-kebab-menu.show,
+    html.rm-motion tr.admin-inline-drawer-row:not(.d-none) > td {
+        animation: none !important;
+    }
+}

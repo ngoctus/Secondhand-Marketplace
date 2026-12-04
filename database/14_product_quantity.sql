@@ -153,6 +153,7 @@ CREATE OR ALTER PROCEDURE sp_TaoDonHangTheoShop
     @PhuongThucThanhToan varchar(20)   = 'COD',
     @GiaTuyChon          decimal(18,2) = NULL,
     @HinhThucNhan        varchar(20)   = 'GIAO_HANG',
+    @DonViVanChuyen      nvarchar(60)  = N'GHN',
     @SoLuongMacDinh      int           = 1,
     @LaySoLuongTuGio     bit           = 0,
     @MaDonHangMoi        int OUTPUT
@@ -192,7 +193,12 @@ BEGIN
     IF @HinhThucNhan NOT IN ('GIAO_HANG','GAP_TRUC_TIEP')
         THROW 51115, N'Hình thức nhận hàng không hợp lệ (chỉ nhận GIAO_HANG hoặc GAP_TRUC_TIEP).', 1;
     IF @HinhThucNhan = 'GAP_TRUC_TIEP'
+    BEGIN
         SET @PhiVanChuyen = 0;
+        SET @DonViVanChuyen = NULL;
+    END
+    ELSE IF @DonViVanChuyen NOT IN (N'GHN', N'GHTK', N'Viettel Post', N'J&T Express', N'SPX Express', N'Đơn vị khác')
+        THROW 51117, N'Đơn vị vận chuyển không hợp lệ.', 1;
     IF @PhiVanChuyen IS NULL OR @PhiVanChuyen < 0
         THROW 51109, N'Phí vận chuyển không hợp lệ.', 1;
     IF LEN(LTRIM(RTRIM(ISNULL(@TenNguoiNhan, N'')))) = 0
@@ -241,9 +247,9 @@ BEGIN
                + RIGHT('000000' + CAST(@SoThuTu AS varchar(10)), 6);
 
     INSERT DonHang (MaDon, MaNguoiDung, MaCuaHang, TenNguoiNhan, SoDienThoaiNhan, DiaChiNhan, KhungGioNhan,
-                    TienHang, PhiVanChuyen, TongTien, PhuongThucThanhToan, HinhThucNhan)
+                    TienHang, PhiVanChuyen, TongTien, PhuongThucThanhToan, HinhThucNhan, DonViVanChuyen)
     VALUES (@MaDon, @MaNguoiDung, @MaCuaHang, LTRIM(RTRIM(@TenNguoiNhan)), @SoDienThoaiNhan, LTRIM(RTRIM(@DiaChiNhan)), NULLIF(LTRIM(RTRIM(@KhungGioNhan)), N''),
-            @TienHang, @PhiVanChuyen, @TienHang + @PhiVanChuyen, @PhuongThucThanhToan, @HinhThucNhan);
+            @TienHang, @PhiVanChuyen, @TienHang + @PhiVanChuyen, @PhuongThucThanhToan, @HinhThucNhan, @DonViVanChuyen);
     SET @MaDonHangMoi = SCOPE_IDENTITY();
 
     INSERT ThanhToan (MaDonHang, MaGiaoDich, PhuongThucThanhToan, SoTien, TrangThaiThanhToan, ThoiGianThanhToan)
@@ -319,6 +325,7 @@ CREATE OR ALTER PROCEDURE sp_TaoDonHang
     @PhiVanChuyen        decimal(18,2) = 0,
     @PhuongThucThanhToan varchar(20)   = 'COD',
     @HinhThucNhan        varchar(20)   = 'GIAO_HANG',
+    @DonViVanChuyen      nvarchar(60)  = N'GHN',
     @SoLuong             int           = 1,
     @MaDonHangMoi        int OUTPUT
 AS
@@ -345,6 +352,7 @@ BEGIN
          @PhiVanChuyen = @PhiVanChuyen,
          @PhuongThucThanhToan = @PhuongThucThanhToan,
          @HinhThucNhan = @HinhThucNhan,
+         @DonViVanChuyen = @DonViVanChuyen,
          @SoLuongMacDinh = @SoLuong,
          @LaySoLuongTuGio = 0,
          @MaDonHangMoi = @MaDonHangMoi OUTPUT;
@@ -359,6 +367,9 @@ CREATE OR ALTER PROCEDURE sp_DatHangTuGio
     @DiaChiNhan           nvarchar(500),
     @KhungGioNhan         nvarchar(200) = NULL,
     @PhiVanChuyenMoiDon   decimal(18,2) = 0,
+    @MaTinhNhan           int = NULL,
+    @MaPhuongXaNhan       int = NULL,
+    @DonViVanChuyen       nvarchar(60) = N'GHN',
     @PhuongThucThanhToan  varchar(20)   = 'COD',
     @HinhThucNhan         varchar(20)   = 'GIAO_HANG'
 AS
@@ -369,10 +380,16 @@ BEGIN
     IF @HinhThucNhan NOT IN ('GIAO_HANG','GAP_TRUC_TIEP')
         THROW 51115, N'Hình thức nhận hàng không hợp lệ (chỉ nhận GIAO_HANG hoặc GAP_TRUC_TIEP).', 1;
     IF @HinhThucNhan = 'GAP_TRUC_TIEP'
+    BEGIN
         SET @PhiVanChuyenMoiDon = 0;
+        SET @DonViVanChuyen = NULL;
+    END
+    ELSE IF @DonViVanChuyen NOT IN (N'GHN', N'GHTK', N'Viettel Post', N'J&T Express', N'SPX Express', N'Đơn vị khác')
+        THROW 51117, N'Đơn vị vận chuyển không hợp lệ.', 1;
 
     DECLARE @DonDaTao TABLE (MaDonHang int PRIMARY KEY);
-    DECLARE @MaCuaHang int, @MaDonHangMoi int, @DanhSach dbo.DanhSachId;
+    DECLARE @MaCuaHang int, @MaDonHangMoi int, @DanhSach dbo.DanhSachId,
+            @MaTinhShop int, @MaXaShop int, @PhiVanChuyenTheoShop decimal(18,2);
 
     IF NOT EXISTS (
         SELECT 1
@@ -411,6 +428,17 @@ BEGIN
         BEGIN
             DELETE FROM @DanhSach;
 
+            SELECT @MaTinhShop = ch.MaTinhThanh, @MaXaShop = ch.MaPhuongXa
+            FROM CuaHang ch WHERE ch.MaCuaHang = @MaCuaHang;
+
+            SET @PhiVanChuyenTheoShop = CASE
+                WHEN @HinhThucNhan = 'GAP_TRUC_TIEP' THEN 0
+                WHEN @MaTinhNhan IS NULL OR @MaTinhShop IS NULL THEN CASE @DonViVanChuyen WHEN N'GHN' THEN 30000 WHEN N'GHTK' THEN 32000 WHEN N'Viettel Post' THEN 34000 WHEN N'J&T Express' THEN 32000 WHEN N'SPX Express' THEN 30000 ELSE 35000 END
+                WHEN @MaTinhNhan <> @MaTinhShop THEN CASE @DonViVanChuyen WHEN N'GHN' THEN 40000 WHEN N'GHTK' THEN 42000 WHEN N'Viettel Post' THEN 45000 WHEN N'J&T Express' THEN 41000 WHEN N'SPX Express' THEN 39000 ELSE 50000 END
+                WHEN @MaPhuongXaNhan IS NOT NULL AND @MaXaShop = @MaPhuongXaNhan THEN CASE @DonViVanChuyen WHEN N'GHN' THEN 15000 WHEN N'GHTK' THEN 16000 WHEN N'Viettel Post' THEN 18000 WHEN N'J&T Express' THEN 16000 WHEN N'SPX Express' THEN 15000 ELSE 20000 END
+                ELSE CASE @DonViVanChuyen WHEN N'GHN' THEN 25000 WHEN N'GHTK' THEN 26000 WHEN N'Viettel Post' THEN 28000 WHEN N'J&T Express' THEN 25000 WHEN N'SPX Express' THEN 24000 ELSE 30000 END
+            END;
+
             INSERT @DanhSach (Id)
             SELECT gh.MaSanPham
             FROM GioHang gh
@@ -430,9 +458,10 @@ BEGIN
                  @SoDienThoaiNhan = @SoDienThoaiNhan,
                  @DiaChiNhan = @DiaChiNhan,
                  @KhungGioNhan = @KhungGioNhan,
-                 @PhiVanChuyen = @PhiVanChuyenMoiDon,
+                 @PhiVanChuyen = @PhiVanChuyenTheoShop,
                  @PhuongThucThanhToan = @PhuongThucThanhToan,
                  @HinhThucNhan = @HinhThucNhan,
+                 @DonViVanChuyen = @DonViVanChuyen,
                  @LaySoLuongTuGio = 1,
                  @MaDonHangMoi = @MaDonHangMoi OUTPUT;
 
@@ -554,7 +583,7 @@ BEGIN
             TrangThaiThanhToan = CASE WHEN @TrangThaiMoi = 'COMPLETED' AND PhuongThucThanhToan = 'COD' AND TrangThaiThanhToan = 'UNPAID'
                                       THEN 'PAID'
                                       WHEN @TrangThaiMoi = 'CANCELLED' AND TrangThaiThanhToan = 'PAID'
-                                      THEN 'REFUNDED'
+                                      THEN 'REFUND_DUE'
                                       ELSE TrangThaiThanhToan END
         WHERE MaDonHang = @MaDonHang;
 
@@ -611,10 +640,10 @@ BEGIN
                 ThoiGianThanhToan = ISNULL(ThoiGianThanhToan, @Now)
             WHERE MaDonHang = @MaDonHang;
         END
-        ELSE IF @TrangThaiMoi = 'CANCELLED' AND EXISTS (SELECT 1 FROM DonHang WHERE MaDonHang = @MaDonHang AND TrangThaiThanhToan = 'REFUNDED')
+        ELSE IF @TrangThaiMoi = 'CANCELLED' AND EXISTS (SELECT 1 FROM DonHang WHERE MaDonHang = @MaDonHang AND TrangThaiThanhToan = 'REFUND_DUE')
         BEGIN
             UPDATE ThanhToan
-            SET TrangThaiThanhToan = 'REFUNDED'
+            SET TrangThaiThanhToan = 'REFUND_DUE'
             WHERE MaDonHang = @MaDonHang;
         END;
 

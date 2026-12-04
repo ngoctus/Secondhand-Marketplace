@@ -340,4 +340,53 @@ public class ProductSearchServiceTests
         var (giaGiam, _) = await service.GetMyFilteredAsync(1, new SellerProductFilterVm { Sort = "price_desc" });
         Assert.Equal(new[] { 301, 302, 303 }, giaGiam.Items.Select(x => x.Id));
     }
+
+    [Fact]
+    public async Task SearchAsync_Va_SearchActiveShopsAsync_TimDungTheoTenShopNganVaKhongDau_AnShopLocked()
+    {
+        var db = NewDb();
+        db.NguoiDungs.AddRange(User(1), User(2));
+        db.CuaHangs.AddRange(
+            new CuaHang
+            {
+                MaCuaHang = 1,
+                MaNguoiDung = 1,
+                TenShop = "Lan mẹ và bé",
+                SoDienThoaiLienHe = "0900000001",
+                TrangThai = "ACTIVE",
+                NgayTao = DateTime.UtcNow
+            },
+            new CuaHang
+            {
+                MaCuaHang = 2,
+                MaNguoiDung = 2,
+                TenShop = "Lan shop bị khóa",
+                SoDienThoaiLienHe = "0900000002",
+                TrangThai = "LOCKED",
+                NgayTao = DateTime.UtcNow
+            });
+        db.SanPhams.AddRange(
+            Product(401, 1, 95_000m, "Đồ chơi gỗ xếp hình 100 chi tiết"),
+            Product(402, 2, 120_000m, "Áo trẻ em"));
+        await db.SaveChangesAsync();
+
+        var service = new ProductService(db, new ReviewService(db));
+
+        // 1. Tìm từ ngắn "Lan" -> phải ra shop "Lan mẹ và bé" (ẩn shop LOCKED) và ra sản phẩm của shop đó
+        var shopsShort = await service.SearchActiveShopsAsync("Lan");
+        Assert.Single(shopsShort);
+        Assert.Equal("Lan mẹ và bé", shopsShort[0].Name);
+        Assert.Equal(1, shopsShort[0].ActiveProductCount);
+
+        var productsShort = await service.SearchAsync(new ProductSearchVm { Keyword = "Lan" });
+        Assert.Equal(new[] { 401 }, productsShort.Items.Select(x => x.Id));
+
+        // 2. Tìm không dấu nhiều từ ngắn "lan me va be" -> vẫn khớp cả shop lẫn sản phẩm
+        var shopsPhrase = await service.SearchActiveShopsAsync("lan me va be");
+        Assert.Single(shopsPhrase);
+        Assert.Equal(1, shopsPhrase[0].Id);
+
+        var productsPhrase = await service.SearchAsync(new ProductSearchVm { Keyword = "lan me va be" });
+        Assert.Equal(new[] { 401 }, productsPhrase.Items.Select(x => x.Id));
+    }
 }

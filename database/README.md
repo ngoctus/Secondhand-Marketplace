@@ -46,7 +46,7 @@ Các đối tượng được phân tách theo loại để dễ tra cứu. Depe
 
 Các cột trước đây được thêm qua migration đã được đưa vào định nghĩa `CREATE TABLE`:
 - `CuaHang`: `MaTinhThanh`, `MaPhuongXa`, `DiaChiChiTiet`, `KhuVucHienThi`, `NganHang`, `MaNganHang`, `SoTaiKhoan`, `TenChuTaiKhoan`.
-- `DonHang`: `HinhThucNhan`, `KhungGioNhan`.
+- `DonHang`: `HinhThucNhan`, `KhungGioNhan`, `DonViVanChuyen`, `MaVanDon`, `GhiChuVanChuyen`.
 - `TuKhoaCam`: `MucDo`.
 - `PhanTichAI`: `MucDoTuKhoa`.
 - `LuotKiemDuyet`: `QuyetDinhTuDong`.

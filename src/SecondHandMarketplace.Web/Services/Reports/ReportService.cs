@@ -50,6 +50,13 @@ public class ReportService : IReportService
             return (false, "Lý do báo cáo không được vượt quá 255 ký tự.");
         }
         var moTaTrim = vm.MoTa?.Trim();
+        var trangGapLoi = vm.TrangGapLoi?.Trim();
+        if (!string.IsNullOrWhiteSpace(trangGapLoi))
+        {
+            moTaTrim = string.IsNullOrWhiteSpace(moTaTrim)
+                ? $"Trang gặp lỗi: {trangGapLoi}"
+                : $"Trang gặp lỗi: {trangGapLoi}\n{moTaTrim}";
+        }
         if (moTaTrim != null && moTaTrim.Length > 1000)
         {
             return (false, "Mô tả chi tiết không được vượt quá 1000 ký tự.");
@@ -57,28 +64,33 @@ public class ReportService : IReportService
 
         // Chuẩn hóa loại đối tượng thành chữ in hoa trước khi so sánh chống trùng
         var loaiDoiTuong = (vm.LoaiDoiTuong ?? string.Empty).Trim().ToUpperInvariant();
-        if (loaiDoiTuong != "PRODUCT" && loaiDoiTuong != "USER" && loaiDoiTuong != "SHOP")
+        if (loaiDoiTuong != "PRODUCT" && loaiDoiTuong != "USER" && loaiDoiTuong != "SHOP" && loaiDoiTuong != "TECHNICAL")
         {
             return (false, "Loại đối tượng báo cáo không hợp lệ.");
         }
 
-        // 2. Chống gửi trùng khi đang có báo cáo PENDING
-        var daTonTai = await _db.BaoCaos.AnyAsync(x =>
-            x.MaNguoiBaoCao == maNguoiBaoCao &&
-            x.LoaiDoiTuong == loaiDoiTuong &&
-            x.MaDoiTuong == vm.MaDoiTuong &&
-            x.TrangThai == "PENDING");
+        var maDoiTuong = loaiDoiTuong == "TECHNICAL" ? 0 : vm.MaDoiTuong;
 
-        if (daTonTai)
+        // 2. Chống gửi trùng khi đang có báo cáo PENDING (riêng báo cáo kỹ thuật cho phép gửi nhiều lỗi khác nhau)
+        if (loaiDoiTuong != "TECHNICAL")
         {
-            return (false, "Bạn đã gửi báo cáo cho đối tượng này và đang chờ ban quản trị xử lý.");
+            var daTonTai = await _db.BaoCaos.AnyAsync(x =>
+                x.MaNguoiBaoCao == maNguoiBaoCao &&
+                x.LoaiDoiTuong == loaiDoiTuong &&
+                x.MaDoiTuong == maDoiTuong &&
+                x.TrangThai == "PENDING");
+
+            if (daTonTai)
+            {
+                return (false, "Bạn đã gửi báo cáo cho đối tượng này và đang chờ ban quản trị xử lý.");
+            }
         }
 
         // 3. Kiểm tra đối tượng báo cáo tồn tại
         switch (loaiDoiTuong)
         {
             case "PRODUCT":
-                var sp = await _db.SanPhams.FindAsync(vm.MaDoiTuong);
+                var sp = await _db.SanPhams.FindAsync(maDoiTuong);
                 if (sp == null || sp.DaXoa) return (false, "Sản phẩm không tồn tại.");
                 var chuShop = await _db.CuaHangs.AsNoTracking()
                     .Where(c => c.MaCuaHang == sp.MaCuaHang)
@@ -87,14 +99,16 @@ public class ReportService : IReportService
                 if (chuShop == maNguoiBaoCao) return (false, "Không thể tự báo cáo sản phẩm của cửa hàng mình.");
                 break;
             case "USER":
-                var nd = await _db.NguoiDungs.FindAsync(vm.MaDoiTuong);
+                var nd = await _db.NguoiDungs.FindAsync(maDoiTuong);
                 if (nd == null) return (false, "Người dùng không tồn tại.");
                 if (nd.MaNguoiDung == maNguoiBaoCao) return (false, "Không thể tự báo cáo chính mình.");
                 break;
             case "SHOP":
-                var ch = await _db.CuaHangs.FindAsync(vm.MaDoiTuong);
+                var ch = await _db.CuaHangs.FindAsync(maDoiTuong);
                 if (ch == null) return (false, "Cửa hàng không tồn tại.");
                 if (ch.MaNguoiDung == maNguoiBaoCao) return (false, "Không thể tự báo cáo cửa hàng của mình.");
+                break;
+            case "TECHNICAL":
                 break;
         }
 
@@ -102,7 +116,7 @@ public class ReportService : IReportService
         var baoCao = new BaoCao
         {
             LoaiDoiTuong = loaiDoiTuong,
-            MaDoiTuong = vm.MaDoiTuong,
+            MaDoiTuong = maDoiTuong,
             MaNguoiBaoCao = maNguoiBaoCao,
             LyDo = lyDoTrim,
             MoTa = moTaTrim,
@@ -115,7 +129,10 @@ public class ReportService : IReportService
             _db.BaoCaos.Add(baoCao);
             await _db.SaveChangesAsync();
             await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache);
-            return (true, "Đã gửi báo cáo vi phạm thành công. Ban quản trị sẽ sớm xem xét.");
+            var okMsg = loaiDoiTuong == "TECHNICAL"
+                ? "Đã gửi báo cáo kỹ thuật thành công. Quản trị viên sẽ kiểm tra và gửi thông báo phản hồi cho bạn."
+                : "Đã gửi báo cáo vi phạm thành công. Ban quản trị sẽ sớm xem xét.";
+            return (true, okMsg);
         }
         catch (DbUpdateException ex)
         {
@@ -140,48 +157,173 @@ public class ReportService : IReportService
         return await NapTenDoiTuongVaMapVm(rawList);
     }
 
-    public async Task<AdminReportListViewModel> LayDanhSachBaoCaoAdminAsync(string? trangThai, string? loaiDoiTuong, int page = 1, int pageSize = 10)
+    public Task<AdminReportListViewModel> LayDanhSachBaoCaoAdminAsync(string? trangThai, string? loaiDoiTuong, int page = 1, int pageSize = 10) =>
+        LayDanhSachBaoCaoAdminAsync(trangThai, loaiDoiTuong, null, null, page, pageSize);
+
+    public async Task<AdminReportListViewModel> LayDanhSachBaoCaoAdminAsync(string? trangThai, string? loaiDoiTuong, string? q, string? sort, int page = 1, int pageSize = 10)
     {
         if (page < 1) page = 1;
-        if (pageSize < 1) pageSize = 10;
+        pageSize = pageSize is 6 or 10 or 20 ? pageSize : 10;
 
-        var query = _db.BaoCaos
+        var baseScope = _db.BaoCaos
             .Include(x => x.NguoiBaoCao)
             .Include(x => x.NguoiXuLy)
             .AsQueryable();
 
+        var loaiChuan = loaiDoiTuong?.Trim().ToUpperInvariant();
+        if (loaiChuan is "PRODUCT" or "USER" or "SHOP" or "TECHNICAL")
+        {
+            baseScope = baseScope.Where(x => x.LoaiDoiTuong == loaiChuan);
+        }
+        else
+        {
+            // Trang "Báo cáo vi phạm" mặc định tách riêng khỏi "Báo cáo kỹ thuật"
+            baseScope = baseScope.Where(x => x.LoaiDoiTuong != "TECHNICAL");
+        }
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var k = q.Trim();
+            baseScope = baseScope.Where(x =>
+                x.LyDo.Contains(k) ||
+                (x.MoTa != null && x.MoTa.Contains(k)) ||
+                x.NguoiBaoCao.HoTen.Contains(k) ||
+                x.NguoiBaoCao.Email.Contains(k) ||
+                (x.LoaiDoiTuong == "PRODUCT" && _db.SanPhams.Any(p => p.MaSanPham == x.MaDoiTuong && p.Ten.Contains(k))) ||
+                (x.LoaiDoiTuong == "USER" && _db.NguoiDungs.Any(u => u.MaNguoiDung == x.MaDoiTuong && u.HoTen.Contains(k))) ||
+                (x.LoaiDoiTuong == "SHOP" && _db.CuaHangs.Any(c => c.MaCuaHang == x.MaDoiTuong && c.TenShop.Contains(k))));
+        }
+
+        var statusCounts = await baseScope
+            .GroupBy(x => x.TrangThai)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count);
+
+        var query = baseScope;
         var ttChuan = trangThai?.Trim().ToUpperInvariant();
         if (ttChuan is "PENDING" or "RESOLVED" or "DISMISSED")
         {
             query = query.Where(x => x.TrangThai == ttChuan);
         }
 
-        var loaiChuan = loaiDoiTuong?.Trim().ToUpperInvariant();
-        if (loaiChuan is "PRODUCT" or "USER" or "SHOP")
-        {
-            query = query.Where(x => x.LoaiDoiTuong == loaiChuan);
-        }
+        var ordered = string.Equals(sort?.Trim(), "oldest", StringComparison.OrdinalIgnoreCase)
+            ? query.OrderBy(x => x.NgayTao).ThenBy(x => x.MaBaoCao)
+            : query.OrderByDescending(x => x.NgayTao).ThenByDescending(x => x.MaBaoCao);
 
         var totalItems = await query.CountAsync();
-        var rawList = await query
-            .OrderByDescending(x => x.NgayTao)
+        var rawList = await ordered
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
 
         var items = await NapTenDoiTuongVaMapVm(rawList);
-        var tongChuaXuLy = await _db.BaoCaos.CountAsync(x => x.TrangThai == "PENDING");
+        var tongChuaXuLy = loaiChuan == "TECHNICAL"
+            ? await _db.BaoCaos.CountAsync(x => x.TrangThai == "PENDING" && x.LoaiDoiTuong == "TECHNICAL")
+            : await _db.BaoCaos.CountAsync(x => x.TrangThai == "PENDING" && x.LoaiDoiTuong != "TECHNICAL");
 
         return new AdminReportListViewModel
         {
             TrangThaiFilter = trangThai,
             LoaiFilter = loaiDoiTuong,
+            Q = q?.Trim(),
+            Sort = sort?.Trim(),
             Items = items,
-            TongChuaXuLy = tongChuaXuLy,
+            TongTatCa = statusCounts.Values.Sum(),
+            TongChuaXuLy = string.IsNullOrWhiteSpace(q) && string.IsNullOrWhiteSpace(loaiChuan)
+                ? tongChuaXuLy
+                : statusCounts.GetValueOrDefault("PENDING"),
+            TongDaGiaiQuyet = statusCounts.GetValueOrDefault("RESOLVED"),
+            TongDaBoQua = statusCounts.GetValueOrDefault("DISMISSED"),
             Page = page,
             PageSize = pageSize,
             TotalItems = totalItems
         };
+    }
+
+    public async Task<AdminReportDetailViewModel?> LayChiTietBaoCaoAdminAsync(int maBaoCao)
+    {
+        var bc = await _db.BaoCaos
+            .AsNoTracking()
+            .Include(x => x.NguoiBaoCao)
+            .Include(x => x.NguoiXuLy)
+            .FirstOrDefaultAsync(x => x.MaBaoCao == maBaoCao);
+
+        if (bc is null) return null;
+
+        var mapped = (await NapTenDoiTuongVaMapVm([bc])).First();
+        var relatedCount = await _db.BaoCaos.AsNoTracking()
+            .CountAsync(x => x.LoaiDoiTuong == bc.LoaiDoiTuong && x.MaDoiTuong == bc.MaDoiTuong && x.MaBaoCao != bc.MaBaoCao);
+
+        var vm = new AdminReportDetailViewModel
+        {
+            Report = mapped,
+            RelatedReportsCount = relatedCount
+        };
+
+        if (bc.LoaiDoiTuong == "PRODUCT")
+        {
+            var prod = await _db.SanPhams.AsNoTracking()
+                .Where(p => p.MaSanPham == bc.MaDoiTuong)
+                .Select(p => new
+                {
+                    p.Gia,
+                    p.TrangThai,
+                    Anh = p.Anh.Where(a => a.LaAnhChinh).Select(a => a.DuongDan).FirstOrDefault()
+                        ?? p.Anh.Select(a => a.DuongDan).FirstOrDefault(),
+                    TenShop = p.CuaHang.TenShop,
+                    MaNguoiBan = p.CuaHang.MaNguoiDung,
+                    TenNguoiBan = p.CuaHang.NguoiDung.HoTen
+                })
+                .FirstOrDefaultAsync();
+            if (prod is not null)
+            {
+                vm.ProductPrice = prod.Gia;
+                vm.ProductStatus = prod.TrangThai;
+                vm.ProductImage = prod.Anh;
+                vm.ProductShopName = prod.TenShop;
+                vm.ProductSellerId = prod.MaNguoiBan;
+                vm.ProductSellerName = prod.TenNguoiBan;
+            }
+        }
+        else if (bc.LoaiDoiTuong == "SHOP")
+        {
+            // Giữ projection cột an toàn (script 21)
+            var shop = await _db.CuaHangs.AsNoTracking()
+                .Where(s => s.MaCuaHang == bc.MaDoiTuong)
+                .Select(s => new
+                {
+                    s.TrangThai,
+                    s.MoTa,
+                    s.MaNguoiDung,
+                    TenChu = s.NguoiDung.HoTen,
+                    EmailChu = s.NguoiDung.Email
+                })
+                .FirstOrDefaultAsync();
+            if (shop is not null)
+            {
+                vm.ShopStatus = shop.TrangThai;
+                vm.ShopDescription = shop.MoTa;
+                vm.ShopOwnerId = shop.MaNguoiDung;
+                vm.ShopOwnerName = shop.TenChu;
+                vm.ShopOwnerEmail = shop.EmailChu;
+            }
+        }
+        else if (bc.LoaiDoiTuong == "USER")
+        {
+            var user = await _db.NguoiDungs.AsNoTracking()
+                .Where(u => u.MaNguoiDung == bc.MaDoiTuong)
+                .Select(u => new { u.Email, u.SoDienThoai, u.VaiTro, u.TrangThai })
+                .FirstOrDefaultAsync();
+            if (user is not null)
+            {
+                vm.TargetUserEmail = user.Email;
+                vm.TargetUserPhone = user.SoDienThoai;
+                vm.TargetUserRole = user.VaiTro;
+                vm.TargetUserStatus = user.TrangThai;
+            }
+        }
+
+        return vm;
     }
 
     public async Task<(bool ThanhCong, string? ThongBao)> XuLyBaoCaoAdminAsync(int maBaoCao, int adminId, string hanhDong, string? ghiChu)
@@ -372,26 +514,26 @@ public class ReportService : IReportService
                         .Distinct()
                         .CountAsync();
 
-                    var countBaoCaoNguoiDungShop = await _db.BaoCaos
+                    var countBaoCaoShop = await _db.BaoCaos
                         .Where(b => b.TrangThai == "RESOLVED" &&
                                     (mocTinh == null || (b.NgayXuLy != null && b.NgayXuLy > mocTinh.Value)) &&
-                                    ((b.LoaiDoiTuong == "USER" && b.MaDoiTuong == chuShopId) ||
-                                     (b.LoaiDoiTuong == "SHOP" && _db.CuaHangs.Any(c => c.MaCuaHang == b.MaDoiTuong && c.MaNguoiDung == chuShopId))))
+                                    b.LoaiDoiTuong == "SHOP" &&
+                                    _db.CuaHangs.Any(c => c.MaCuaHang == b.MaDoiTuong && c.MaNguoiDung == chuShopId))
                         .CountAsync();
 
-                    var tongViPham = countViPhamKiemDuyet + countSpBiBaoCao + countBaoCaoNguoiDungShop + 1; // +1 cho sản phẩm bị gỡ hiện tại
+                    var tongViPham = countViPhamKiemDuyet + countSpBiBaoCao + countBaoCaoShop + 1; // +1 cho sản phẩm bị gỡ hiện tại
                     if (tongViPham >= 3)
                     {
-                        var lyDoKhoa = $"Tự động khóa: Đạt {tongViPham} lần vi phạm/bị gỡ do báo cáo và kiểm duyệt (ngưỡng 3 gậy).";
-                        var (okUser, _) = await _userAdmin.LockUserAsync(adminId, chuShopId, lyDoKhoa);
+                        var lyDoKhoa = $"Tự động khóa cửa hàng: Đạt {tongViPham} lần vi phạm sản phẩm/shop (ngưỡng 3 gậy).";
+                        // Hướng B: 3 gậy sản phẩm/shop CHỈ khóa CuaHang, giữ tài khoản NguoiDung hoạt động
                         var (okShop, _) = await _shopService.LockShopAsync(adminId, product.MaCuaHang, lyDoKhoa);
-                        if (okUser || okShop)
+                        if (okShop)
                         {
                             try
                             {
                                 await _notifications.CreateAsync(chuShopId, NotificationTypes.System,
-                                    "Tài khoản của bạn đã bị khóa",
-                                    $"Tài khoản và cửa hàng của bạn đã bị khóa tự động vì tích lũy {tongViPham} lần vi phạm (đạt ngưỡng 3 gậy). Vui lòng liên hệ ban quản trị để được hỗ trợ.");
+                                    "Cửa hàng của bạn đã bị khóa",
+                                    $"Cửa hàng '{product.CuaHang.TenShop}' đã bị khóa tự động vì tích lũy {tongViPham} lần vi phạm (đạt ngưỡng 3 gậy). Tài khoản mua hàng của bạn vẫn hoạt động bình thường; vui lòng vào mục Cửa hàng của tôi để xem chi tiết và gửi khiếu nại mở khóa.");
                             }
                             catch { /* Best-effort */ }
                         }
@@ -432,6 +574,69 @@ public class ReportService : IReportService
         }
     }
 
+    public async Task<(bool ThanhCong, string? ThongBao)> PhanHoiBaoCaoKyThuatAdminAsync(
+        int maBaoCao,
+        int adminId,
+        string hanhDong,
+        string? tieuDeThongBao,
+        string? noiDungThongBao)
+    {
+        var bc = await _db.BaoCaos.FindAsync(maBaoCao);
+        if (bc == null) return (false, "Không tìm thấy báo cáo kỹ thuật.");
+        if (bc.LoaiDoiTuong != "TECHNICAL") return (false, "Báo cáo này không phải báo cáo kỹ thuật.");
+
+        var action = (hanhDong ?? string.Empty).Trim().ToUpperInvariant();
+        if (action is not ("RESOLVE" or "DISMISS" or "NOTIFY_ONLY"))
+            return (false, "Hành động xử lý không hợp lệ.");
+
+        var noiDung = noiDungThongBao?.Trim();
+        if (string.IsNullOrWhiteSpace(noiDung))
+            return (false, "Vui lòng nhập nội dung thông báo gửi riêng cho người dùng.");
+        if (noiDung.Length > 1000)
+            return (false, "Nội dung thông báo không được vượt quá 1000 ký tự.");
+
+        var tieuDe = string.IsNullOrWhiteSpace(tieuDeThongBao)
+            ? $"Phản hồi báo cáo kỹ thuật #{bc.MaBaoCao}"
+            : tieuDeThongBao.Trim();
+        if (tieuDe.Length > 200)
+            return (false, "Tiêu đề thông báo không được vượt quá 200 ký tự.");
+
+        var now = DateTime.UtcNow;
+        if (action is "RESOLVE" or "DISMISS")
+        {
+            bc.TrangThai = action == "RESOLVE" ? "RESOLVED" : "DISMISSED";
+            bc.GhiChuXuLy = noiDung.Length <= 500 ? noiDung : noiDung[..500];
+            bc.NguoiXuLyId = adminId;
+            bc.NgayXuLy = now;
+            await _db.SaveChangesAsync();
+        }
+
+        var (okNotify, errNotify) = await _notifications.CreateAsync(
+            bc.MaNguoiBaoCao,
+            NotificationTypes.System,
+            tieuDe,
+            noiDung,
+            bc.MaBaoCao);
+
+        var auditAction = action switch
+        {
+            "RESOLVE" => "RESOLVE_TECHNICAL_REPORT",
+            "DISMISS" => "DISMISS_TECHNICAL_REPORT",
+            _ => "NOTIFY_TECHNICAL_REPORT"
+        };
+        await _audit.LogAsync(adminId, auditAction, "BaoCao", maBaoCao, okNotify ? "SUCCESS" : "PARTIAL",
+            $"[{tieuDe}] {(noiDung.Length <= 350 ? noiDung : noiDung[..350])}");
+
+        if (!okNotify)
+        {
+            return (false, errNotify ?? "Đã cập nhật báo cáo nhưng không gửi được thông báo riêng cho người dùng.");
+        }
+
+        return (true, action == "NOTIFY_ONLY"
+            ? "Đã gửi thông báo riêng tới người dùng thành công."
+            : "Đã cập nhật báo cáo kỹ thuật và gửi thông báo riêng tới người dùng thành công.");
+    }
+
     private async Task<List<BaoCaoItemViewModel>> NapTenDoiTuongVaMapVm(List<BaoCao> list)
     {
         var productIds = list.Where(x => x.LoaiDoiTuong == "PRODUCT").Select(x => x.MaDoiTuong).Distinct().ToList();
@@ -454,6 +659,7 @@ public class ReportService : IReportService
                 "PRODUCT" => products.TryGetValue(x.MaDoiTuong, out var tenSp) ? tenSp : $"Sản phẩm #{x.MaDoiTuong}",
                 "USER" => users.TryGetValue(x.MaDoiTuong, out var tenUser) ? tenUser : $"Người dùng #{x.MaDoiTuong}",
                 "SHOP" => shops.TryGetValue(x.MaDoiTuong, out var tenShop) ? tenShop : $"Cửa hàng #{x.MaDoiTuong}",
+                "TECHNICAL" => "Báo lỗi kỹ thuật / Hệ thống",
                 _ => $"#{x.MaDoiTuong}"
             };
 
@@ -465,6 +671,7 @@ public class ReportService : IReportService
                 TenDoiTuong = tenDoiTuong,
                 MaNguoiBaoCao = x.MaNguoiBaoCao,
                 TenNguoiBaoCao = x.NguoiBaoCao?.HoTen ?? $"User #{x.MaNguoiBaoCao}",
+                EmailNguoiBaoCao = x.NguoiBaoCao?.Email,
                 LyDo = x.LyDo,
                 MoTa = x.MoTa,
                 TrangThai = x.TrangThai,

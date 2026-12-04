@@ -1,0 +1,203 @@
+@model SecondHandMarketplace.Web.Models.ViewModels.Promotions.PromotionManagePageVm
+@{
+    var saveAction = "Save";
+    var toggleAction = "ToggleStatus";
+    var categories = ViewBag.Categories as IEnumerable<dynamic>;
+}
+
+<link rel="stylesheet" href="~/css/features/khuyen-mai-hoa-hong.css" asp-append-version="true" />
+
+<div class="rm-km-shell">
+    <div class="rm-km-hero">
+        <div>
+            <h1>
+                <i class="bi bi-ticket-perforated me-2 text-success"></i>
+                @(Model.LaAdmin ? "Khuyến mãi toàn sàn (Voucher Web)" : $"Khuyến mãi của Shop: {Model.TenShop}")
+            </h1>
+            <div class="text-muted small mt-1">
+                @(Model.LaAdmin
+                    ? "Voucher sàn do Re:Market chịu chi phí trợ giá; không trừ vào doanh thu tính hoa hồng của Shop."
+                    : "Voucher Shop do cửa hàng chịu chi phí giảm giá; hoa hồng sàn chỉ tính trên tiền hàng sau giảm của Shop.")
+            </div>
+        </div>
+        @if (!Model.LaAdmin)
+        {
+            <a asp-area="User" asp-controller="SellerWallet" asp-action="Index" class="btn btn-outline-success btn-sm rounded-pill px-3">
+                <i class="bi bi-wallet2 me-1"></i> Ví &amp; Đối soát Shop
+            </a>
+        }
+    </div>
+
+    <partial name="_ThongBao" />
+
+    <div class="rm-km-card">
+        <div class="rm-km-card-title">
+            <i class="bi bi-plus-circle me-1 text-success"></i> Tạo mã khuyến mãi mới
+        </div>
+        <form asp-action="@saveAction" method="post" class="row g-3">
+            @Html.AntiForgeryToken()
+            <div asp-validation-summary="ModelOnly" class="text-danger small"></div>
+
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Mã Code <span class="text-danger">*</span></label>
+                <input name="Form.MaCode" value="@Model.Form.MaCode" class="form-control text-uppercase" placeholder="VD: GIAM20K" required />
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small fw-semibold">Tên chương trình <span class="text-danger">*</span></label>
+                <input name="Form.TenChuongTrinh" value="@Model.Form.TenChuongTrinh" class="form-control" placeholder="VD: Ưu đãi cuối tuần" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Loại giảm giá</label>
+                <select name="Form.LoaiGiam" class="form-select" data-km-loai-giam>
+                    <option value="PERCENT" selected="@(Model.Form.LoaiGiam == "PERCENT")">Giảm theo % (PERCENT)</option>
+                    <option value="FIXED" selected="@(Model.Form.LoaiGiam == "FIXED")">Giảm cố định VND (FIXED)</option>
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Giá trị giảm <span class="text-danger">*</span></label>
+                <input type="number" step="0.01" min="1" name="Form.GiaTriGiam" value="@(Model.Form.GiaTriGiam > 0 ? Model.Form.GiaTriGiam : 10)" class="form-control" required />
+            </div>
+            <div class="col-md-3" data-km-giam-toi-da-wrap>
+                <label class="form-label small fw-semibold">Giảm tối đa (VND)</label>
+                <input type="number" step="1000" min="1000" name="Form.GiamToiDa" value="@Model.Form.GiamToiDa" class="form-control" placeholder="Không giới hạn" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Đơn tối thiểu (VND)</label>
+                <input type="number" step="1000" min="0" name="Form.DonToiThieu" value="@Model.Form.DonToiThieu" class="form-control" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Tổng lượt / Giới hạn mỗi người</label>
+                <div class="input-group">
+                    <input type="number" min="1" name="Form.TongLuotSuDung" value="@Model.Form.TongLuotSuDung" class="form-control" placeholder="∞" title="Tổng lượt toàn hệ thống" />
+                    <input type="number" min="1" max="100" name="Form.GioiHanMoiNguoi" value="@Model.Form.GioiHanMoiNguoi" class="form-control" title="Số lượt tối đa mỗi người mua" />
+                </div>
+            </div>
+
+            @if (Model.LaAdmin && categories is not null)
+            {
+                <div class="col-md-4">
+                    <label class="form-label small fw-semibold">Phạm vi danh mục (tùy chọn)</label>
+                    <select name="Form.MaDanhMuc" class="form-select">
+                        <option value="">Tất cả danh mục trên sàn</option>
+                        @foreach (var cat in categories)
+                        {
+                            <option value="@cat.MaDanhMuc" selected="@(Model.Form.MaDanhMuc == (int)cat.MaDanhMuc)">@cat.Ten</option>
+                        }
+                    </select>
+                </div>
+            }
+
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Bắt đầu (UTC)</label>
+                <input type="datetime-local" name="Form.NgayBatDau" value="@Model.Form.NgayBatDau.ToString("yyyy-MM-ddTHH:mm")" class="form-control" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Kết thúc (UTC)</label>
+                <input type="datetime-local" name="Form.NgayKetThuc" value="@Model.Form.NgayKetThuc.ToString("yyyy-MM-ddTHH:mm")" class="form-control" required />
+            </div>
+
+            <div class="col-12 d-flex justify-content-end">
+                <button type="submit" class="btn btn-success rounded-pill px-4">
+                    <i class="bi bi-check2-circle me-1"></i> Lưu chương trình khuyến mãi
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <div class="rm-km-card">
+        <div class="rm-km-card-title">
+            <i class="bi bi-list-ul me-1 text-success"></i> Danh sách mã khuyến mãi (@Model.DanhSach.Count)
+        </div>
+        @if (Model.DanhSach.Count == 0)
+        {
+            <p class="text-muted mb-0 small">Chưa có mã khuyến mãi nào.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Mã Code</th>
+                            <th>Chương trình</th>
+                            <th>Mức giảm</th>
+                            <th>Đơn tối thiểu</th>
+                            <th>Lượt dùng</th>
+                            <th>Đã trợ giá</th>
+                            <th>Hiệu lực (UTC)</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var km in Model.DanhSach)
+                        {
+                            var pillClass = km.TrangThai switch
+                            {
+                                "ACTIVE" => "rm-km-pill-active",
+                                "PAUSED" => "rm-km-pill-paused",
+                                _ => "rm-km-pill-expired"
+                            };
+                            <tr>
+                                <td><span class="rm-km-code-badge">@km.MaCode</span></td>
+                                <td>
+                                    <div class="fw-semibold text-dark">@km.TenChuongTrinh</div>
+                                    @if (!string.IsNullOrWhiteSpace(km.TenDanhMuc))
+                                    {
+                                        <span class="text-muted">Danh mục: @km.TenDanhMuc</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (km.LoaiGiam == "PERCENT")
+                                    {
+                                        <span>@km.GiaTriGiam.ToString("0.##")%</span>
+                                        if (km.GiamToiDa.HasValue)
+                                        {
+                                            <div class="text-muted">Tối đa @km.GiamToiDa.Value.ToString("N0") đ</div>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <span>@km.GiaTriGiam.ToString("N0") đ</span>
+                                    }
+                                </td>
+                                <td>@km.DonToiThieu.ToString("N0") đ</td>
+                                <td>
+                                    @km.DaSuDung / @(km.TongLuotSuDung?.ToString() ?? "∞")
+                                    <div class="text-muted">Max @km.GioiHanMoiNguoi / người</div>
+                                </td>
+                                <td class="fw-semibold text-success">@km.TongTienDaGiam.ToString("N0") đ</td>
+                                <td>
+                                    <div>@km.NgayBatDau.ToString("dd/MM/yyyy HH:mm")</div>
+                                    <div class="text-muted">→ @km.NgayKetThuc.ToString("dd/MM/yyyy HH:mm")</div>
+                                </td>
+                                <td><span class="rm-km-pill @pillClass">@km.TrangThai</span></td>
+                                <td class="text-end">
+                                    @if (km.TrangThai == "ACTIVE")
+                                    {
+                                        <form asp-action="@toggleAction" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="maKhuyenMai" value="@km.MaKhuyenMai" />
+                                            <input type="hidden" name="trangThaiMoi" value="PAUSED" />
+                                            <button type="submit" class="btn btn-outline-warning btn-sm rounded-pill">Tạm dừng</button>
+                                        </form>
+                                    }
+                                    else if (km.TrangThai == "PAUSED")
+                                    {
+                                        <form asp-action="@toggleAction" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="maKhuyenMai" value="@km.MaKhuyenMai" />
+                                            <input type="hidden" name="trangThaiMoi" value="ACTIVE" />
+                                            <button type="submit" class="btn btn-outline-success btn-sm rounded-pill">Kích hoạt</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

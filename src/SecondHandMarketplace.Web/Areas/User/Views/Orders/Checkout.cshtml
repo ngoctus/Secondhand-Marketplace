@@ -1,6 +1,8 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Orders.CheckoutViewModel
+@inject IConfiguration MapConfiguration
 @{
     ViewData["Title"] = L["Checkout_Title"];
+    var mapStyleUrl = MapConfiguration["Maps:StyleUrl"] ?? "https://osrmroute.com/api/basemaps/light";
 }
 
 <div class="container my-4" style="max-width: 1080px;">
@@ -19,18 +21,37 @@
 
     <partial name="_ThongBao" />
 
+    <!-- Thanh quy trình nhỏ màu xám -->
+    <div class="rm-checkout-stepper mb-4" id="checkoutStepper">
+        <div class="rm-step-item is-active" data-step="1">
+            <span class="rm-step-dot">1</span>
+            <span class="rm-step-label">@HienThi.Chon("Thông tin giao nhận", "Delivery Info")</span>
+        </div>
+        <div class="rm-step-line"></div>
+        <div class="rm-step-item" data-step="2">
+            <span class="rm-step-dot">2</span>
+            <span class="rm-step-label" id="step2Label">@HienThi.Chon("Cách thức thanh toán", "Payment Method")</span>
+        </div>
+        <div class="rm-step-line"></div>
+        <div class="rm-step-item" data-step="3">
+            <span class="rm-step-dot">3</span>
+            <span class="rm-step-label">@HienThi.Chon("Kiểm tra & Xác nhận", "Review & Confirm")</span>
+        </div>
+    </div>
+
     <form asp-area="User" asp-controller="Orders" asp-action="DatHang" method="post" id="checkoutForm">
         @Html.AntiForgeryToken()
         <input type="hidden" asp-for="MaSanPhamMuaNgay" />
         <input type="hidden" asp-for="SoLuongMuaNgay" />
         <input type="hidden" asp-for="TienHang" />
         <input type="hidden" asp-for="PhiVanChuyen" />
+        <input type="hidden" asp-for="DiemHenDeXuatRaw" id="DiemHenDeXuatRaw" />
 
         <div class="row g-4">
-            <!-- CỘT TRÁI: THÔNG TIN GIAO NHẬN & PHƯƠNG THỨC THANH TOÁN -->
-            <div class="col-lg-7">
-                <!-- 1. Hình thức nhận hàng & Địa chỉ -->
-                <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-4">
+            <!-- CỘT TRÁI: BƯỚC 1 (THÔNG TIN) & BƯỚC 2 (THANH TOÁN / 5 ĐỀ XUẤT) -->
+            <div class="col-lg-7" id="leftCheckoutCol">
+                <!-- BƯỚC 1: Hình thức nhận hàng & Địa chỉ -->
+                <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-4" id="step1InfoCard">
                     <h5 class="fw-bold text-dark mb-3 pb-2 border-bottom d-flex align-items-center gap-2">
                         <span class="badge bg-success rounded-circle px-2 py-1" style="font-size: 13px;">1</span>
                         <span>@L["Checkout_Step1"]</span>
@@ -127,7 +148,7 @@
                         </label>
                         <div class="input-group">
                             <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-person"></i></span>
-                            <input asp-for="TenNguoiNhan" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverNamePlaceholder"]" required maxlength="100" />
+                            <input asp-for="TenNguoiNhan" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverNamePlaceholder"]" autocomplete="name" required maxlength="100" />
                         </div>
                         <span asp-validation-for="TenNguoiNhan" class="text-danger small mt-1 d-block"></span>
                     </div>
@@ -138,7 +159,7 @@
                         </label>
                         <div class="input-group">
                             <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-telephone"></i></span>
-                            <input asp-for="SoDienThoaiNhan" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverPhonePlaceholder"]" required maxlength="15" />
+                            <input asp-for="SoDienThoaiNhan" type="tel" inputmode="tel" autocomplete="tel" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverPhonePlaceholder"]" required maxlength="15" />
                         </div>
                         <span asp-validation-for="SoDienThoaiNhan" class="text-danger small mt-1 d-block"></span>
                     </div>
@@ -158,11 +179,34 @@
                         </label>
                         <div class="input-group">
                             <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-geo-alt"></i></span>
-                            <input asp-for="DiaChiChiTiet" id="txtDiaChiChiTiet" class="form-control rounded-end-3 border-start-0" 
+                            <input asp-for="DiaChiChiTiet" id="txtDiaChiChiTiet" class="form-control rounded-end-3 border-start-0"
+                                   data-gmaps-address="true" autocomplete="off"
                                    placeholder="@(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? L["Checkout_MeetupPlaceholder"].Value : L["Checkout_AddressPlaceholder"].Value)" maxlength="300" />
                         </div>
                         <span asp-validation-for="DiaChiChiTiet" class="text-danger small mt-1 d-block"></span>
                         <div class="form-text text-muted" style="font-size: 11px;">@L["Checkout_AddressHint"]</div>
+                        <button type="button" class="btn-rm-outline btn-sm mt-2" data-profile-locate data-location-reverse-url="/api/maps/reverse" data-location-detail="txtDiaChiChiTiet" data-location-province="kv-MaTinhThanh" data-location-ward="kv-MaPhuongXa">
+                            <i class="bi bi-crosshair me-1" aria-hidden="true"></i>Lấy vị trí hiện tại
+                        </button>
+                        <small class="d-block text-muted mt-1" data-profile-location-status aria-live="polite"></small>
+                    </div>
+
+                    <div class="mb-3" id="carrierSelectionBox" style="display: @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? "none" : "block");">
+                        <label asp-for="DonViVanChuyen" class="form-label fw-semibold small text-dark">
+                            @HienThi.Chon("Hãng giao hàng mong muốn", "Preferred delivery carrier") <span class="text-danger">*</span>
+                        </label>
+                        <select asp-for="DonViVanChuyen" id="DonViVanChuyen" class="form-select rounded-3">
+                            <option value="GHN">Giao Hàng Nhanh (GHN)</option>
+                            <option value="GHTK">Giao Hàng Tiết Kiệm (GHTK)</option>
+                            <option value="Viettel Post">Viettel Post</option>
+                            <option value="J&amp;T Express">J&amp;T Express</option>
+                            <option value="SPX Express">SPX Express</option>
+                            <option value="Đơn vị khác">@HienThi.Chon("Đơn vị khác", "Other carrier")</option>
+                        </select>
+                        <span asp-validation-for="DonViVanChuyen" class="text-danger small mt-1 d-block"></span>
+                        <div class="form-text text-muted" style="font-size: 11px;">
+                            @HienThi.Chon("Đây là hãng bạn ưu tiên. Phí được chốt theo ước tính của Re:Market, chưa phải báo giá trực tiếp từ hãng. Nếu shop phải đổi hãng, phí đơn không tự đổi; mọi khoản chênh lệch cần được hai bên thống nhất riêng, không thu thêm qua hệ thống.", "This is your preferred carrier. The order uses Re:Market's estimate, not a live carrier quote. If the seller changes carrier, the order fee stays fixed; agree any price difference separately, outside the platform.")
+                        </div>
                     </div>
 
                     <input type="hidden" asp-for="DiaChiNhan" id="hiddenDiaChiNhan" />
@@ -172,82 +216,181 @@
                         <input asp-for="KhungGioNhan" class="form-control rounded-3" maxlength="200" placeholder="@L["Checkout_DeliveryTimePlaceholder"].Value" />
                         <span asp-validation-for="KhungGioNhan" class="text-danger small mt-1 d-block"></span>
                     </div>
-                </div>
 
-                <!-- 2. Phương thức thanh toán -->
-                <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-4">
-                    <h5 class="fw-bold text-dark mb-3 pb-2 border-bottom d-flex align-items-center gap-2">
-                        <span class="badge bg-success rounded-circle px-2 py-1" style="font-size: 13px;">2</span>
-                        <span>@L["Checkout_Step2"]</span>
-                    </h5>
-
-                    <div class="d-flex flex-column gap-3 mb-3" id="paymentOptions">
-                        <!-- COD -->
-                        <label class="payment-card border rounded-3 p-3 d-flex align-items-start gap-3 cursor-pointer transition-all @(Model.PhuongThucThanhToan == "COD" ? "payment-active" : "")" for="pt_cod">
-                            <input class="form-check-input mt-1" type="radio" asp-for="PhuongThucThanhToan" id="pt_cod" value="COD" />
-                            <div class="flex-grow-1">
-                                <div class="fw-bold text-dark d-flex align-items-center justify-content-between">
-                                    <span><i class="bi bi-cash-stack text-success me-2 fs-5"></i>@L["Checkout_CodTitle"]</span>
-                                    <span class="badge bg-light text-secondary border small">@L["Checkout_CodPopular"]</span>
-                                </div>
-                                <div class="text-secondary small mt-1">@L["Checkout_CodDesc"]</div>
+                    <!-- Khối cơ chế đảm bảo khi chọn Gặp mặt trực tiếp (hiện đầy đủ ngay ở Bước 1) -->
+                    <div id="meetupAssuranceBox" class="mt-3 p-3 rounded-3 border border-success-subtle bg-success-subtle bg-opacity-10" style="display: @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? "block" : "none");">
+                        <div class="fw-bold text-success mb-2 d-flex align-items-center gap-2">
+                            <i class="bi bi-shield-check fs-5"></i>
+                            <span>@HienThi.Chon("Cơ chế bảo vệ Gặp mặt trực tiếp", "In-Person Meetup Protection")</span>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-md-6">
+                                <label asp-for="ThoiGianHenGap" class="form-label small fw-semibold text-dark">@HienThi.Chon("Ngày & giờ hẹn dự kiến", "Preferred Meetup Date & Time")</label>
+                                <input asp-for="ThoiGianHenGap" type="datetime-local" class="form-control form-control-sm rounded-3" />
                             </div>
-                        </label>
-
-                        <!-- Chuyển khoản VietQR -->
-                        @if (Model.CoTheChuyenKhoan)
-                        {
-                            <label class="payment-card border rounded-3 p-3 d-flex align-items-start gap-3 cursor-pointer transition-all @(Model.PhuongThucThanhToan == "BANK_TRANSFER" ? "payment-active" : "")" for="pt_bank">
-                                <input class="form-check-input mt-1" type="radio" asp-for="PhuongThucThanhToan" id="pt_bank" value="BANK_TRANSFER" />
-                                <div class="flex-grow-1">
-                                    <div class="fw-bold text-dark d-flex align-items-center justify-content-between">
-                                        <span><i class="bi bi-qr-code-scan text-primary me-2 fs-5"></i>@L["Checkout_VietQrTitle"]</span>
-                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle small">@L["Checkout_VietQrShopBadge"]</span>
-                                    </div>
-                                    <div class="text-secondary small mt-1">@L["Checkout_VietQrDesc"]</div>
-                                </div>
-                            </label>
-                        }
-                        else
-                        {
-                            <label class="payment-card border rounded-3 p-3 d-flex align-items-start gap-3 opacity-50" for="pt_bank_unavailable">
-                                <input class="form-check-input mt-1" type="radio" id="pt_bank_unavailable" disabled />
-                                <div class="flex-grow-1">
-                                    <div class="fw-bold text-dark">@L["Checkout_VietQrTitle"]</div>
-                                    <div class="text-secondary small mt-1">@L["Checkout_VietQrUnavailable"]</div>
-                                </div>
-                            </label>
-                        }
-
-                        <!-- Online -->
-                        <label class="payment-card border rounded-3 p-3 d-flex align-items-start gap-3 opacity-50" for="pt_online">
-                            <input class="form-check-input mt-1" type="radio" id="pt_online" value="ONLINE" disabled />
-                            <div class="flex-grow-1">
-                                <div class="fw-bold text-dark d-flex align-items-center justify-content-between">
-                                    <span><i class="bi bi-credit-card text-warning me-2 fs-5"></i>@L["Checkout_OnlineTitle"]</span>
-                                    <span class="badge bg-light text-secondary border small">@L["Checkout_OnlineComingSoon"]</span>
-                                </div>
-                                <div class="text-secondary small mt-1">@L["Checkout_OnlineDesc"]</div>
+                            <div class="col-md-6">
+                                <label asp-for="GhiChuAnToanHen" class="form-label small fw-semibold text-dark">@HienThi.Chon("Ghi chú điểm nhận diện / an toàn", "Safety / Landmark Note")</label>
+                                <input asp-for="GhiChuAnToanHen" class="form-control form-control-sm rounded-3" maxlength="500"
+                                       placeholder="@HienThi.Chon("VD: Mặc áo xanh, đứng gần cổng bảo vệ...", "e.g., Near security gate...")" />
                             </div>
-                        </label>
+                        </div>
+                        <div class="mb-2 d-flex flex-wrap align-items-center gap-1">
+                            <span class="small text-muted me-1">@HienThi.Chon("Gợi ý điểm hẹn an toàn:", "Safe presets:")</span>
+                            @foreach (var s in SecondHandMarketplace.Web.Services.Meetup.MeetupRules.GetSafePlaceSuggestions())
+                            {
+                                <button type="button" class="btn btn-sm btn-light border py-0 px-2 small meetup-preset-btn" data-place="@s">@s</button>
+                            }
+                        </div>
+                        @{
+                            var cocDeXuat = SecondHandMarketplace.Web.Services.Meetup.MeetupRules.TinhTienCocDeXuat(Model.TienHang);
+                        }
+                        <ul class="small text-secondary mb-0 ps-3">
+                            <li>@HienThi.Chon("Phân loại thông minh theo khoảng cách: Direct Meet-up (0–15 km), Flexible Meet-up (15–50 km), hoặc gợi ý Giao hàng an toàn (> 50 km).", "Smart distance tiers: Direct Meet-up (0–15 km), Flexible Meet-up (15–50 km), or Secure Delivery (> 50 km).")</li>
+                            <li>@HienThi.Chon("Tự động gợi ý tối đa 5 địa điểm công cộng theo khung giờ rảnh của 2 bên (chỉ chốt khi cả 2 cùng đồng ý).", "Auto-suggests up to 5 public meetup spots matching both schedules (confirmed only when both agree).")</li>
+                            <li>@HienThi.Chon("Kiểm tra hàng tại chỗ (15 phút), lưu biên bản + ảnh bàn giao, mã PIN 6 số 2 chiều và thanh toán trung gian Escrow.", "15-min on-site inspection, handover record + photo, 2-way 6-digit PINs, and Escrow holding protection.")</li>
+                            <li>
+                                @if (cocDeXuat > 0)
+                                {
+                                    @Html.Raw(HienThi.Chon($"Đơn từ {HienThi.Tien(500_000m)} áp dụng cọc giữ chỗ <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) bảo vệ 2 bên.", $"Orders from {HienThi.Tien(500_000m)} apply a <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) holding deposit."))
+                                }
+                                else
+                                {
+                                    @HienThi.Chon($"Đơn dưới {HienThi.Tien(500_000m)}: Miễn cọc giữ chỗ.", $"Orders under {HienThi.Tien(500_000m)}: No deposit required.")
+                                }
+                            </li>
+                        </ul>
                     </div>
 
-                    <!-- Hướng dẫn thay cho QR giả: thông tin nhận tiền chỉ xuất hiện sau khi xác định từng đơn/shop. -->
-                    <div id="vietqrBox" style="display: @(Model.PhuongThucThanhToan == "BANK_TRANSFER" ? "block" : "none");">
-                        <div class="alert alert-info border rounded-3 mb-0 small">
-                            <strong>@L["Cart_NoteTitle"]</strong> @L["Checkout_VietQrNotice"]
+                    <!-- Nút chuyển sang Bước 2 -->
+                    <div class="mt-3 pt-3 border-top d-flex justify-content-end">
+                        <button type="button" class="btn btn-rm-primary rounded-pill px-4 fw-semibold text-white" id="btnToStep2">
+                            @HienThi.Chon("Tiếp tục", "Continue") <i class="bi bi-arrow-right ms-1"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- BƯỚC 2: Chọn cách thức thanh toán (GIAO_HANG) HOẶC Chọn 1 trong 5 điểm hẹn (GAP_TRUC_TIEP) -->
+                <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-4" id="step2ActionCard" style="display: none;">
+                    <div class="pb-2 mb-3 border-bottom">
+                        <h5 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                            <span class="badge bg-success rounded-circle px-2 py-1" style="font-size: 13px;">2</span>
+                            <span id="step2Heading">@HienThi.Chon("Chọn cách thức thanh toán", "Choose Payment Method")</span>
+                        </h5>
+                    </div>
+
+                    <!-- Nhánh GIAO_HANG: Chọn phương thức thanh toán -->
+                    <div id="step2DeliveryPayment">
+                        <div class="d-flex flex-column gap-2 mb-2" id="paymentOptions">
+                            <label class="payment-card border rounded-3 p-3 d-flex align-items-start gap-2 cursor-pointer transition-all @(Model.PhuongThucThanhToan == "COD" ? "payment-active" : "")" for="pt_cod">
+                                <input class="form-check-input mt-1" type="radio" asp-for="PhuongThucThanhToan" id="pt_cod" value="COD" />
+                                <div class="flex-grow-1 small">
+                                    <div class="fw-bold text-dark d-flex align-items-center justify-content-between">
+                                        <span><i class="bi bi-cash-stack text-success me-1"></i> @L["Checkout_CodTitle"]</span>
+                                        <span class="badge bg-light text-secondary border">@L["Checkout_CodPopular"]</span>
+                                    </div>
+                                    <div class="text-muted mt-1">@L["Checkout_CodDesc"]</div>
+                                </div>
+                            </label>
+                            <label class="payment-card border rounded-3 p-3 d-flex align-items-start gap-2 cursor-pointer transition-all @(Model.PhuongThucThanhToan == "BANK_TRANSFER" ? "payment-active" : "")" for="pt_bank">
+                                <input class="form-check-input mt-1" type="radio" asp-for="PhuongThucThanhToan" id="pt_bank" value="BANK_TRANSFER" />
+                                <div class="flex-grow-1 small">
+                                    <div class="fw-bold text-dark d-flex align-items-center justify-content-between">
+                                        <span><i class="bi bi-credit-card-2-front text-primary me-1"></i> @HienThi.Chon("Thanh toán Online (VNPay)", "Online Payment (VNPay)")</span>
+                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">VNPay Escrow</span>
+                                    </div>
+                                    <div class="text-muted mt-1">@HienThi.Chon("Thẻ ATM nội địa, QR ngân hàng, ví. Tiền được sàn tạm giữ bảo vệ người mua.", "ATM, Bank QR, Wallet. Funds held safely in Escrow.")</div>
+                                </div>
+                            </label>
                         </div>
+                        <div id="vietqrBox" style="display: @(Model.PhuongThucThanhToan == "BANK_TRANSFER" ? "block" : "none");">
+                            <div class="alert alert-info border rounded-3 py-2 px-3 mb-0 small">
+                                <strong>@L["Cart_NoteTitle"]</strong> @HienThi.Chon("Sau khi xác nhận ở bước 3, bạn sẽ chuyển sang VNPay và có 15 phút để hoàn tất thanh toán.", "After confirming at step 3, you will be redirected to VNPay with 15 minutes to pay.")
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Nhánh GAP_TRUC_TIEP: Tick chọn các điểm hẹn có thể đến (trong 5 đề xuất) và/hoặc thêm nơi tự đề xuất -->
+                    <div id="step2MeetupSpots" style="display: none;">
+                        <p class="small text-muted mb-3">
+                            @HienThi.Chon(
+                                "Tick chọn một hoặc nhiều điểm hẹn trong 5 gợi ý dưới đây mà bạn có thể đến, và/hoặc thêm địa điểm đề xuất của riêng bạn để Người bán chọn 1 điểm chốt lịch:",
+                                "Check one or more of the 5 suggested public spots you can travel to, and/or add your own proposed spot for the seller to confirm one:")
+                        </p>
+                        @{
+                            var presetSpots = new[]
+                            {
+                                new { Name = HienThi.Chon("Sảnh trung tâm thương mại / Siêu thị lớn gần khu vực", "Shopping mall / Supermarket main lobby"), Note = HienThi.Chon("Có bảo vệ, camera an ninh & chỗ ngồi thử hàng", "Guarded, CCTV & spacious testing area"), Slot = "09:00-20:00" },
+                                new { Name = HienThi.Chon("Quán cà phê đông người (Highlands / Phúc Long / The Coffee House)", "Busy coffee shop (Highlands / Phuc Long / TCH)"), Note = HienThi.Chon("Có wifi & ổ điện tiện kiểm tra thiết bị điện tử", "Wifi & power outlets for testing electronics"), Slot = "08:30-21:00" },
+                                new { Name = HienThi.Chon("Cổng trường ĐH / Khu vực có bảo vệ & camera", "University main gate / Guarded area with CCTV"), Note = HienThi.Chon("Dễ tìm, đông người qua lại, an ninh cao", "Easy to find, crowded & secure"), Slot = "08:00-18:00" },
+                                new { Name = HienThi.Chon("Sảnh chung cư có lễ tân & camera an ninh", "Apartment lobby with reception & security cameras"), Note = HienThi.Chon("Có lễ tân trực và khu vực đỗ xe thuận tiện", "Reception desk & convenient parking"), Slot = "09:00-19:00" },
+                                new { Name = HienThi.Chon("Cửa hàng tiện lợi 24/7 (Circle K / GS25 / WinMart+)", "24/7 Convenience store (Circle K / GS25 / WinMart+)"), Note = HienThi.Chon("Ánh sáng tốt, mở cửa cả ngày, giao dịch nhanh", "Well-lit, open all day, quick handover"), Slot = "07:00-22:00" }
+                            };
+                        }
+                        <div class="d-flex flex-column gap-2 mb-3" id="meetup5Suggestions">
+                            @for (int idx = 0; idx < presetSpots.Length; idx++)
+                            {
+                                var sp = presetSpots[idx];
+                                <label class="p-3 rounded-3 border bg-light cursor-pointer d-flex align-items-start gap-2 meetup-suggestion-opt @(idx == 0 ? "border-success bg-success-subtle bg-opacity-25" : "")">
+                                    <input type="checkbox" name="MeetupSuggestionChoice" class="form-check-input mt-1" value="@sp.Name" @(idx == 0 ? "checked" : "") />
+                                    <div class="flex-grow-1">
+                                        <div class="fw-semibold small text-dark">@(idx + 1). @sp.Name</div>
+                                        <div class="text-muted" style="font-size: 11.5px;">@sp.Note · @HienThi.Chon("Khung giờ gợi ý:", "Suggested:") @sp.Slot</div>
+                                    </div>
+                                </label>
+                            }
+                            <label class="p-3 rounded-3 border bg-white cursor-pointer d-flex align-items-start gap-2 meetup-suggestion-opt">
+                                <input type="checkbox" name="MeetupSuggestionChoice" class="form-check-input mt-1" value="__CUSTOM__" id="meetupChoiceCustom" />
+                                <div class="flex-grow-1">
+                                    <div class="fw-semibold small text-dark"><i class="bi bi-plus-circle me-1 text-success"></i>@HienThi.Chon("Thêm nơi đề xuất của tôi", "Add my own proposed spot")</div>
+                                    <div class="text-muted" style="font-size: 11.5px;">@HienThi.Chon("Nhập thêm tên quán, cổng trường hoặc điểm công cộng bạn muốn gặp", "Type an additional public spot, landmark, or cafe you prefer")</div>
+                                </div>
+                            </label>
+                        </div>
+
+                        <div id="customMeetupInputBox" class="mb-3" style="display: none;">
+                            <label class="form-label small fw-semibold text-dark">@HienThi.Chon("Điểm hẹn đề xuất thêm của bạn *", "Your additional proposed meetup spot *")</label>
+                            <input type="text" id="customMeetupSpotText" class="form-control form-control-sm rounded-3" maxlength="300"
+                                   placeholder="@HienThi.Chon("VD: Highlands Coffee Ngã tư Thủ Đức...", "e.g., Highlands Coffee...")" />
+                        </div>
+                    </div>
+
+                    <div class="mt-3 pt-3 border-top d-flex justify-content-end">
+                        <button type="button" class="btn btn-rm-primary rounded-pill px-4 fw-semibold text-white" id="btnToStep3">
+                            @HienThi.Chon("Tiếp tục: Kiểm tra đơn", "Continue: Review Order") <i class="bi bi-arrow-right ms-1"></i>
+                        </button>
                     </div>
                 </div>
             </div>
 
-            <!-- CỘT PHẢI: TÓM TẮT ĐƠN HÀNG & NÚT ĐẶT HÀNG -->
-            <div class="col-lg-5">
+            <!-- CỘT PHẢI (Ở Bước 3 sẽ căn giữa làm bảng duy nhất): MÓN ĐỒ ĐẶT MUA -->
+            <div class="col-lg-5" id="rightCheckoutCol">
                 <div class="card border-0 shadow-sm rounded-4 bg-white p-4 rm-sticky-summary">
                     <h5 class="fw-bold text-dark mb-3 pb-2 border-bottom d-flex align-items-center justify-content-between">
                         <span>@L["Checkout_OrderItems"]</span>
                         <span class="badge bg-light text-muted border fw-normal" style="font-size: 11px;">@L["Checkout_UniqueItem"]</span>
                     </h5>
+
+                    <!-- Khung thông tin người mua thu gọn ngay trên sản phẩm (hiện ở Bước 2 & 3; bấm vào xổ full + nút Sửa thông tin) -->
+                    <div id="summaryBuyerBox" class="border rounded-3 p-2 bg-light mb-3 small cursor-pointer" style="display: none;" role="button" tabindex="0">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <div class="min-w-0">
+                                <div class="fw-bold text-dark text-truncate" id="summaryBuyerCompactName"></div>
+                                <div class="text-muted text-truncate" style="font-size: 11.5px;" id="summaryBuyerCompactAddr"></div>
+                            </div>
+                            <i class="bi bi-chevron-down text-muted flex-shrink-0" id="summaryBuyerChevron"></i>
+                        </div>
+                        <div id="summaryBuyerFullDetails" class="mt-2 pt-2 border-top text-secondary" style="display: none; font-size: 12px;">
+                            <div><strong>@HienThi.Chon("SĐT:", "Phone:")</strong> <span id="summaryBuyerFullPhone"></span></div>
+                            <div><strong>@HienThi.Chon("Hình thức:", "Method:")</strong> <span id="summaryBuyerFullMethod"></span></div>
+                            <div><strong>@HienThi.Chon("Địa chỉ:", "Address:")</strong> <span id="summaryBuyerFullAddr"></span></div>
+                            <div id="summaryBuyerFullNoteRow" style="display: none;"><strong>@HienThi.Chon("Ghi chú:", "Note:")</strong> <span id="summaryBuyerFullNote"></span></div>
+                            <div class="mt-2 text-end">
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-3" id="btnEditInfoInsideSummary">
+                                    <i class="bi bi-pencil me-1"></i>@HienThi.Chon("Sửa thông tin", "Edit Info")
+                                </button>
+                            </div>
+                        </div>
+                    </div>
 
                     <!-- Danh sách sản phẩm -->
                     <div class="product-summary-list pe-1 mb-3" style="max-height: 320px; overflow-y: auto;">
@@ -268,7 +411,7 @@
                                     <div class="badge bg-white text-secondary border mt-1" style="font-size: 10px;">@HienThi.Chon($"Số lượng: {Model.SanPhamMuaNgay.SoLuong}", $"Qty: {Model.SanPhamMuaNgay.SoLuong}")</div>
                                 </div>
                                 <div class="fw-bold text-success text-nowrap small">
-                                    @Model.SanPhamMuaNgay.ThanhTien.ToString("N0") ₫
+                                    @HienThi.Tien(Model.SanPhamMuaNgay.ThanhTien)
                                 </div>
                             </div>
                         }
@@ -294,7 +437,7 @@
                                                 <div class="badge bg-white text-secondary border mt-1" style="font-size: 10px;">@HienThi.Chon($"Số lượng: {it.SoLuong}", $"Qty: {it.SoLuong}")</div>
                                             </div>
                                             <div class="fw-bold text-success text-nowrap small">
-                                                @it.ThanhTien.ToString("N0") ₫
+                                                @HienThi.Tien(it.ThanhTien)
                                             </div>
                                         </div>
                                     }
@@ -307,36 +450,66 @@
                     <div class="border-top pt-3 mb-4">
                         <div class="d-flex justify-content-between mb-2 small">
                             <span class="text-muted">@L["Checkout_GoodsAmount"]</span>
-                            <span class="fw-semibold text-dark">@Model.TienHang.ToString("N0") ₫</span>
+                            <span class="fw-semibold text-dark">@HienThi.Tien(Model.TienHang)</span>
                         </div>
                         <div class="d-flex justify-content-between mb-2 small">
                             <span class="text-muted">@L["Checkout_ShippingFee"]</span>
                             <span class="fw-semibold text-success" id="phiVanChuyenTxt">
-                                @(Model.PhiVanChuyen == 0 ? L["Checkout_FreeShipping"].Value : Model.PhiVanChuyen.ToString("N0") + " ₫")
+                                @(Model.PhiVanChuyen == 0 ? L["Checkout_FreeShipping"].Value : HienThi.Tien(Model.PhiVanChuyen))
                             </span>
                         </div>
+                        <div class="d-flex justify-content-between mb-2 small" id="selectedCarrierSummary">
+                            <span class="text-muted">@HienThi.Chon("Hãng ưu tiên", "Preferred carrier")</span>
+                            <span class="fw-semibold text-dark" id="selectedCarrierTxt">@Model.DonViVanChuyen</span>
+                        </div>
+                        <div id="shippingBreakdown" class="mb-2">
+                            @foreach (var fee in Model.PhiVanChuyenTheoShop)
+                            {
+                                <div class="d-flex justify-content-between text-muted" style="font-size: 11px;">
+                                    <span>@fee.TenShop</span>
+                                    <span>@HienThi.Tien(fee.PhiVanChuyen)</span>
+                                </div>
+                            }
+                        </div>
+                        <p class="small text-muted mb-2" style="font-size: 11px;">
+                            @HienThi.Chon("Phí ước tính riêng cho từng shop theo hãng và địa bàn; chưa phải giá live của hãng. Phí đã chốt không tự đổi nếu shop gửi bằng hãng khác; hai bên cần thống nhất riêng mọi khoản chênh lệch.", "Estimated per shop by carrier and delivery area; not a live carrier quote. The agreed fee stays fixed if the seller ships with another carrier; agree any difference separately.")
+                        </p>
                         <div class="d-flex justify-content-between align-items-baseline pt-2 border-top">
                             <span class="fw-bold text-dark fs-6">@L["Checkout_TotalPayment"]</span>
                             <span class="h4 fw-bold text-success mb-0" id="tongThanhToanTxt">
-                                @Model.TongThanhToan.ToString("N0") ₫
+                                @HienThi.Tien(Model.TongThanhToan)
                             </span>
                         </div>
                     </div>
 
-                    <!-- Nút đặt hàng -->
-                    <p class="small text-muted mt-3 mb-2">
-                        @HienThi.Chon("Khi đặt hàng, bạn xác nhận đã đọc ", "By placing an order, you confirm that you have read the ")
-                        <a asp-area="" asp-controller="Home" asp-action="Terms">@L["Footer_Terms"]</a>,
-                        <a asp-area="" asp-controller="Home" asp-action="BuyingPolicy">@HienThi.Chon("Chính sách mua hàng", "Buying policy")</a>
-                        @HienThi.Chon("và ", "and ")
-                        <a asp-area="" asp-controller="Home" asp-action="Privacy">@L["Footer_Privacy"]</a>.
-                    </p>
-                    <button type="submit" class="btn btn-rm-primary w-100 py-3 fw-bold rounded-pill text-white shadow-sm" id="btnSubmitOrder">
-                        <i class="bi bi-bag-check-fill me-2 fs-5"></i>@L["Checkout_ConfirmBtn"]
-                    </button>
+                    <!-- Khối Phương thức thanh toán / Điểm hẹn đã chọn (hiện ngay trong bảng Món đồ đặt mua ở Bước 3, có nút Sửa) -->
+                    <div id="summaryStep2Box" class="border rounded-3 p-3 bg-light mb-3 small" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold text-dark" id="summaryStep2Title">@HienThi.Chon("Phương thức thanh toán", "Payment Method")</span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2" id="btnEditStep2InsideSummary">
+                                <i class="bi bi-pencil me-1"></i>@HienThi.Chon("Sửa", "Edit")
+                            </button>
+                        </div>
+                        <div id="summaryStep2Value" class="fw-semibold text-dark"></div>
+                        <div id="summaryStep2Sub" class="text-muted mt-1" style="font-size: 11.5px;"></div>
+                    </div>
 
-                    <div class="text-center text-muted small mt-3" style="font-size: 11.5px;">
-                        <i class="bi bi-info-circle-fill text-success me-1"></i> @L["Checkout_BottomNotice"]
+                    <!-- Nút đặt hàng cuối cùng (CHỈ hiện ở Bước 3) -->
+                    <div id="finalSubmitBox" style="display: none;">
+                        <p class="small text-muted mt-3 mb-2">
+                            @HienThi.Chon("Khi đặt hàng, bạn xác nhận đã đọc ", "By placing an order, you confirm that you have read the ")
+                            <a asp-area="" asp-controller="Home" asp-action="Terms">@L["Footer_Terms"]</a>,
+                            <a asp-area="" asp-controller="Home" asp-action="BuyingPolicy">@HienThi.Chon("Chính sách mua hàng", "Buying policy")</a>
+                            @HienThi.Chon("và ", "and ")
+                            <a asp-area="" asp-controller="Home" asp-action="Privacy">@L["Footer_Privacy"]</a>.
+                        </p>
+                        <button type="submit" class="btn btn-rm-primary w-100 py-3 fw-bold rounded-pill text-white shadow-sm" id="btnSubmitOrder">
+                            <i class="bi bi-bag-check-fill me-2 fs-5"></i>@L["Checkout_ConfirmBtn"]
+                        </button>
+
+                        <div class="text-center text-muted small mt-3" style="font-size: 11.5px;">
+                            <i class="bi bi-info-circle-fill text-success me-1"></i> @L["Checkout_BottomNotice"]
+                        </div>
                     </div>
                 </div>
             </div>
@@ -345,6 +518,67 @@
 </div>
 
 <style>
+.rm-checkout-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 10px 18px;
+    gap: 10px;
+}
+.rm-step-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.rm-step-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #cbd5e1;
+    color: #334155;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+}
+.rm-step-item.is-active {
+    color: #1f5c3d;
+    font-weight: 700;
+}
+.rm-step-item.is-active .rm-step-dot {
+    background: #1f5c3d;
+    color: #ffffff;
+}
+.rm-step-item.is-done {
+    color: #334155;
+}
+.rm-step-item.is-done .rm-step-dot {
+    background: #64748b;
+    color: #ffffff;
+}
+.rm-step-line {
+    flex: 1;
+    height: 2px;
+    background: #cbd5e1;
+    min-width: 16px;
+}
+@@media (max-width: 640px) {
+    .rm-checkout-stepper {
+        padding: 8px 10px;
+        gap: 6px;
+    }
+    .rm-step-label {
+        font-size: 11.5px;
+    }
+}
 .cursor-pointer { cursor: pointer; }
 .transition-all { transition: all 0.2s ease-in-out; }
 
@@ -380,7 +614,11 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" />
+    <script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
     <script src="~/js/khu-vuc.js" asp-append-version="true"></script>
+    <script src="~/js/profile-address-location.js" asp-append-version="true"></script>
+    <script src="~/js/smart-meetup-map.js" asp-append-version="true"></script>
     <script>
     document.addEventListener('DOMContentLoaded', function () {
         const paymentRadios = document.querySelectorAll('input[name="PhuongThucThanhToan"]');
@@ -399,10 +637,8 @@
                 }
             });
 
-            if (selectedVal === 'BANK_TRANSFER') {
-                vietqrBox.style.display = 'block';
-            } else {
-                vietqrBox.style.display = 'none';
+            if (vietqrBox) {
+                vietqrBox.style.display = (selectedVal === 'BANK_TRANSFER') ? 'block' : 'none';
             }
         }
 
@@ -412,11 +648,52 @@
 
         updatePaymentUI();
 
-        // Xử lý đổi hình thức nhận hàng (Task D3)
+        // Xử lý quy trình 3 bước trên thanh stepper màu xám
         const deliveryRadios = document.querySelectorAll('input[name="HinhThucNhan"]');
-        const deliveryCards = document.querySelectorAll('.delivery-option-card');
         const lblDiaChiChiTiet = document.getElementById('lblDiaChiChiTiet');
         const txtDiaChiChiTiet = document.getElementById('txtDiaChiChiTiet');
+        const hiddenDiaChiNhan = document.getElementById('hiddenDiaChiNhan');
+        const leftCheckoutCol = document.getElementById('leftCheckoutCol');
+        const rightCheckoutCol = document.getElementById('rightCheckoutCol');
+        const step1InfoCard = document.getElementById('step1InfoCard');
+        const step2ActionCard = document.getElementById('step2ActionCard');
+        const step2DeliveryPayment = document.getElementById('step2DeliveryPayment');
+        const step2MeetupSpots = document.getElementById('step2MeetupSpots');
+        const step2Heading = document.getElementById('step2Heading');
+        const step2Label = document.getElementById('step2Label');
+        const finalSubmitBox = document.getElementById('finalSubmitBox');
+
+        const btnToStep2 = document.getElementById('btnToStep2');
+        const btnToStep3 = document.getElementById('btnToStep3');
+        const btnEditInfoInsideSummary = document.getElementById('btnEditInfoInsideSummary');
+        const btnEditStep2InsideSummary = document.getElementById('btnEditStep2InsideSummary');
+        const btnSubmitOrder = document.getElementById('btnSubmitOrder');
+        const checkoutForm = document.getElementById('checkoutForm');
+        const stepperItems = document.querySelectorAll('#checkoutStepper .rm-step-item');
+
+        const summaryStep2Box = document.getElementById('summaryStep2Box');
+        const summaryStep2Title = document.getElementById('summaryStep2Title');
+        const summaryStep2Value = document.getElementById('summaryStep2Value');
+        const summaryStep2Sub = document.getElementById('summaryStep2Sub');
+
+        const summaryBuyerBox = document.getElementById('summaryBuyerBox');
+        const summaryBuyerCompactName = document.getElementById('summaryBuyerCompactName');
+        const summaryBuyerCompactAddr = document.getElementById('summaryBuyerCompactAddr');
+        const summaryBuyerFullDetails = document.getElementById('summaryBuyerFullDetails');
+        const summaryBuyerChevron = document.getElementById('summaryBuyerChevron');
+        const summaryBuyerFullPhone = document.getElementById('summaryBuyerFullPhone');
+        const summaryBuyerFullMethod = document.getElementById('summaryBuyerFullMethod');
+        const summaryBuyerFullAddr = document.getElementById('summaryBuyerFullAddr');
+        const summaryBuyerFullNoteRow = document.getElementById('summaryBuyerFullNoteRow');
+        const summaryBuyerFullNote = document.getElementById('summaryBuyerFullNote');
+
+        const meetupSuggestionChecks = document.querySelectorAll('input[name="MeetupSuggestionChoice"]');
+        const meetupChoiceCustom = document.getElementById('meetupChoiceCustom');
+        const customMeetupInputBox = document.getElementById('customMeetupInputBox');
+        const customMeetupSpotText = document.getElementById('customMeetupSpotText');
+        const hiddenDiemHenDeXuatRaw = document.getElementById('DiemHenDeXuatRaw');
+
+        let currentStep = 1;
 
         const meetupLocationText = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(L["Checkout_MeetupLocation"].Value));
         const deliveryAddressText = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(L["Checkout_DeliveryAddress"].Value));
@@ -424,6 +701,243 @@
         const addressPlaceholderText = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(L["Checkout_AddressPlaceholder"].Value));
         const freeShippingZeroText = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(L["Checkout_FreeShippingZero"].Value));
         const freeShippingText = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(L["Checkout_FreeShipping"].Value));
+        const deliverySubmitLabel = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(L["Checkout_ConfirmBtn"].Value));
+        const meetupSubmitLabel = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Xác nhận đặt lịch gặp mặt trực tiếp", "Confirm In-Person Meetup Request")));
+        const step2DeliveryTitle = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Cách thức thanh toán", "Payment Method")));
+        const step2MeetupTitle = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Chọn điểm hẹn có thể đến", "Pick Meetup Spots")));
+        const step2DeliveryHeading = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Chọn cách thức thanh toán", "Choose Payment Method")));
+        const step2MeetupHeading = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Chọn các điểm hẹn bạn có thể đến", "Choose Meetup Spots You Can Attend")));
+        const methodDeliveryName = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Giao hàng tận nơi", "Home Delivery")));
+        const methodMeetupName = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Gặp mặt trực tiếp", "In-Person Meetup")));
+
+        function getSelectedDeliveryMethod() {
+            let val = 'GIAO_HANG';
+            deliveryRadios.forEach(r => { if (r.checked) val = r.value; });
+            return val;
+        }
+
+        function getSelectedPaymentMethod() {
+            let val = 'COD';
+            paymentRadios.forEach(r => { if (r.checked) val = r.value; });
+            return val;
+        }
+
+        function getSelectedMeetupSpots() {
+            const spots = [];
+            meetupSuggestionChecks.forEach(c => {
+                if (!c.checked) return;
+                if (c.value === '__CUSTOM__') {
+                    const customVal = customMeetupSpotText ? customMeetupSpotText.value.trim() : '';
+                    if (customVal) spots.push(customVal);
+                } else if (c.value) {
+                    spots.push(c.value);
+                }
+            });
+            return spots;
+        }
+
+        function buildBuyerInfoSnapshot() {
+            const method = getSelectedDeliveryMethod();
+            const nameEl = document.getElementById('TenNguoiNhan');
+            const phoneEl = document.getElementById('SoDienThoaiNhan');
+            const tinhEl = document.querySelector('select[name="MaTinhThanh"]');
+            const xaEl = document.querySelector('select[name="MaPhuongXa"]');
+            const noteEl = document.getElementById('KhungGioNhan');
+
+            const name = nameEl ? nameEl.value.trim() : '';
+            const phone = phoneEl ? phoneEl.value.trim() : '';
+            const tinhText = (tinhEl && tinhEl.value && tinhEl.selectedIndex >= 0) ? tinhEl.options[tinhEl.selectedIndex].text : '';
+            const xaText = (xaEl && xaEl.value && xaEl.selectedIndex >= 0) ? xaEl.options[xaEl.selectedIndex].text : '';
+            const detailText = txtDiaChiChiTiet ? txtDiaChiChiTiet.value.trim() : '';
+            const fullAddr = [detailText, xaText, tinhText].filter(Boolean).join(', ') || @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Chưa nhập địa chỉ cụ thể", "Not specified")));
+            const note = noteEl ? noteEl.value.trim() : '';
+
+            return { method, name, phone, fullAddr, note, detailText };
+        }
+
+        function populateBuyerSummaryAndReview() {
+            const snap = buildBuyerInfoSnapshot();
+            const methodLabel = (snap.method === 'GAP_TRUC_TIEP') ? methodMeetupName : methodDeliveryName;
+
+            if (summaryBuyerCompactName) summaryBuyerCompactName.textContent = snap.name || '—';
+            if (summaryBuyerCompactAddr) summaryBuyerCompactAddr.textContent = snap.fullAddr;
+            if (summaryBuyerFullPhone) summaryBuyerFullPhone.textContent = snap.phone || '—';
+            if (summaryBuyerFullMethod) summaryBuyerFullMethod.textContent = methodLabel;
+            if (summaryBuyerFullAddr) summaryBuyerFullAddr.textContent = snap.fullAddr;
+            if (summaryBuyerFullNoteRow && summaryBuyerFullNote) {
+                if (snap.note) {
+                    summaryBuyerFullNote.textContent = snap.note;
+                    summaryBuyerFullNoteRow.style.display = 'block';
+                } else {
+                    summaryBuyerFullNoteRow.style.display = 'none';
+                }
+            }
+
+            if (snap.method === 'GAP_TRUC_TIEP') {
+                const spots = getSelectedMeetupSpots();
+                const timeInput = document.getElementById('ThoiGianHenGap');
+                const noteInput = document.getElementById('GhiChuAnToanHen');
+                if (summaryStep2Title) summaryStep2Title.innerHTML = '<i class="bi bi-geo-alt text-success me-1"></i>' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Các điểm hẹn bạn đề xuất cho Người bán chọn", "Proposed Meetup Spots for Seller")));
+                if (summaryStep2Value) summaryStep2Value.textContent = spots.length > 0 ? spots.join(' · ') : '—';
+                const parts = [];
+                if (timeInput && timeInput.value) parts.push(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Thời gian:", "Time:"))) + ' ' + timeInput.value.replace('T', ' '));
+                if (noteInput && noteInput.value.trim()) parts.push(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Ghi chú:", "Note:"))) + ' ' + noteInput.value.trim());
+                if (summaryStep2Sub) summaryStep2Sub.textContent = parts.join(' · ');
+            } else {
+                const pay = getSelectedPaymentMethod();
+                if (summaryStep2Title) summaryStep2Title.innerHTML = '<i class="bi bi-credit-card text-primary me-1"></i>' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Phương thức thanh toán", "Payment Method")));
+                if (summaryStep2Value) summaryStep2Value.textContent = (pay === 'BANK_TRANSFER')
+                    ? @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Thanh toán Online (VNPay Escrow)", "Online Payment (VNPay Escrow)")))
+                    : @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Thanh toán khi nhận hàng (COD)", "Cash on Delivery (COD)")));
+                if (summaryStep2Sub) summaryStep2Sub.textContent = (pay === 'BANK_TRANSFER')
+                    ? @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Bạn sẽ được chuyển sang cổng VNPay trong 15 phút.", "You will be redirected to VNPay with 15 minutes to complete payment.")))
+                    : @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Thanh toán tiền mặt khi nhận hàng.", "Pay in cash upon delivery.")));
+            }
+        }
+
+        function goToStep(step) {
+            currentStep = step;
+            const method = getSelectedDeliveryMethod();
+
+            if (step2Label) step2Label.textContent = (method === 'GAP_TRUC_TIEP') ? step2MeetupTitle : step2DeliveryTitle;
+            if (step2Heading) step2Heading.textContent = (method === 'GAP_TRUC_TIEP') ? step2MeetupHeading : step2DeliveryHeading;
+            if (btnSubmitOrder) {
+                btnSubmitOrder.innerHTML = (method === 'GAP_TRUC_TIEP')
+                    ? '<i class="bi bi-calendar-check-fill me-2 fs-5"></i>' + meetupSubmitLabel
+                    : '<i class="bi bi-bag-check-fill me-2 fs-5"></i>' + deliverySubmitLabel;
+            }
+
+            stepperItems.forEach(el => {
+                const s = parseInt(el.dataset.step || '1', 10);
+                el.classList.remove('is-active', 'is-done');
+                if (s < currentStep) el.classList.add('is-done');
+                else if (s === currentStep) el.classList.add('is-active');
+            });
+
+            if (leftCheckoutCol) leftCheckoutCol.style.display = (currentStep === 3) ? 'none' : 'block';
+            if (rightCheckoutCol) {
+                rightCheckoutCol.className = (currentStep === 3) ? 'col-lg-8 mx-auto' : 'col-lg-5';
+            }
+
+            if (step1InfoCard) step1InfoCard.style.display = (currentStep === 1) ? 'block' : 'none';
+            if (step2ActionCard) step2ActionCard.style.display = (currentStep === 2) ? 'block' : 'none';
+
+            if (step2DeliveryPayment) step2DeliveryPayment.style.display = (method === 'GIAO_HANG') ? 'block' : 'none';
+            if (step2MeetupSpots) step2MeetupSpots.style.display = (method === 'GAP_TRUC_TIEP') ? 'block' : 'none';
+
+            // Ở bước 2 và 3: hiện thông tin người mua thu gọn ngay trên sản phẩm
+            if (summaryBuyerBox) summaryBuyerBox.style.display = (currentStep >= 2) ? 'block' : 'none';
+            // Ở bước 3: chỉ còn 1 bảng Món đồ đặt mua ở giữa, hiện khối thanh toán/điểm hẹn đã chọn + nút đặt hàng
+            if (summaryStep2Box) summaryStep2Box.style.display = (currentStep === 3) ? 'block' : 'none';
+            if (finalSubmitBox) finalSubmitBox.style.display = (currentStep === 3) ? 'block' : 'none';
+
+            if (currentStep >= 2) populateBuyerSummaryAndReview();
+        }
+
+        function validateStep1() {
+            const method = getSelectedDeliveryMethod();
+            const nameEl = document.getElementById('TenNguoiNhan');
+            const phoneEl = document.getElementById('SoDienThoaiNhan');
+            const tinhEl = document.querySelector('select[name="MaTinhThanh"]');
+            const xaEl = document.querySelector('select[name="MaPhuongXa"]');
+
+            if (nameEl && !nameEl.value.trim()) { nameEl.focus(); nameEl.reportValidity(); return false; }
+            if (phoneEl && !phoneEl.value.trim()) { phoneEl.focus(); phoneEl.reportValidity(); return false; }
+            if (method === 'GIAO_HANG') {
+                if (tinhEl && !tinhEl.value) { tinhEl.focus(); tinhEl.reportValidity(); return false; }
+                if (xaEl && !xaEl.value) { xaEl.focus(); xaEl.reportValidity(); return false; }
+            }
+            const detailText = txtDiaChiChiTiet ? txtDiaChiChiTiet.value.trim() : '';
+            if (method === 'GAP_TRUC_TIEP' && customMeetupSpotText && detailText && !customMeetupSpotText.value.trim()) {
+                customMeetupSpotText.value = detailText;
+            }
+            return true;
+        }
+
+        function validateStep2() {
+            if (getSelectedDeliveryMethod() === 'GAP_TRUC_TIEP') {
+                if (meetupChoiceCustom && meetupChoiceCustom.checked) {
+                    const customVal = customMeetupSpotText ? customMeetupSpotText.value.trim() : '';
+                    if (customVal.length < 4) {
+                        if (customMeetupSpotText) {
+                            customMeetupSpotText.focus();
+                            customMeetupSpotText.setCustomValidity(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Vui lòng nhập điểm hẹn đề xuất (tối thiểu 4 ký tự).", "Please enter your meetup spot (at least 4 chars)."))));
+                            customMeetupSpotText.reportValidity();
+                            customMeetupSpotText.setCustomValidity('');
+                        }
+                        return false;
+                    }
+                }
+                const spots = getSelectedMeetupSpots();
+                if (spots.length === 0) {
+                    alert(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Vui lòng chọn ít nhất 1 điểm hẹn bạn có thể đến hoặc thêm đề xuất của bạn.", "Please select at least 1 meetup spot or add your own."))));
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        if (summaryBuyerBox) {
+            const toggleBuyerFull = () => {
+                if (!summaryBuyerFullDetails) return;
+                const isOpen = summaryBuyerFullDetails.style.display === 'block';
+                summaryBuyerFullDetails.style.display = isOpen ? 'none' : 'block';
+                if (summaryBuyerChevron) {
+                    summaryBuyerChevron.className = isOpen ? 'bi bi-chevron-down text-muted flex-shrink-0' : 'bi bi-chevron-up text-muted flex-shrink-0';
+                }
+            };
+            summaryBuyerBox.addEventListener('click', toggleBuyerFull);
+            summaryBuyerBox.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleBuyerFull(); }
+            });
+        }
+
+        if (btnToStep2) btnToStep2.addEventListener('click', () => {
+            if (validateStep1()) { goToStep(2); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+        });
+        if (btnToStep3) btnToStep3.addEventListener('click', () => {
+            if (validateStep2()) { goToStep(3); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+        });
+        if (btnEditInfoInsideSummary) btnEditInfoInsideSummary.addEventListener('click', (e) => {
+            e.stopPropagation();
+            goToStep(1);
+            document.getElementById('TenNguoiNhan')?.focus();
+        });
+        if (btnEditStep2InsideSummary) btnEditStep2InsideSummary.addEventListener('click', () => {
+            goToStep(2);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        meetupSuggestionChecks.forEach(c => {
+            c.addEventListener('change', () => {
+                const lbl = c.closest('.meetup-suggestion-opt');
+                if (lbl) {
+                    if (c.checked) lbl.classList.add('border-success', 'bg-success-subtle', 'bg-opacity-25');
+                    else lbl.classList.remove('border-success', 'bg-success-subtle', 'bg-opacity-25');
+                }
+                if (customMeetupInputBox && meetupChoiceCustom) {
+                    customMeetupInputBox.style.display = meetupChoiceCustom.checked ? 'block' : 'none';
+                }
+            });
+        });
+
+        if (checkoutForm) {
+            checkoutForm.addEventListener('submit', function (e) {
+                if (currentStep !== 3) {
+                    e.preventDefault();
+                    if (currentStep === 1 && validateStep1()) goToStep(2);
+                    else if (currentStep === 2 && validateStep2()) goToStep(3);
+                    return;
+                }
+                if (getSelectedDeliveryMethod() === 'GAP_TRUC_TIEP') {
+                    const spots = getSelectedMeetupSpots();
+                    const primarySpot = spots[0] || '';
+                    if (txtDiaChiChiTiet) txtDiaChiChiTiet.value = primarySpot;
+                    if (hiddenDiaChiNhan) hiddenDiaChiNhan.value = primarySpot;
+                    if (hiddenDiemHenDeXuatRaw) hiddenDiemHenDeXuatRaw.value = spots.join('|||');
+                }
+            });
+        }
 
         function updateDeliveryUI() {
             let selectedVal = 'GIAO_HANG';
@@ -438,30 +952,124 @@
             });
 
             const tienHang = @Model.TienHang.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            const originalPhiVc = @Model.PhiVanChuyen.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            let currentPhiVc = @Model.PhiVanChuyen.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            const rmCurrency = {
+                symbol: '@SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.Symbol',
+                rate: @SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.RateFromVnd.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                decimals: @SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.DecimalPlaces,
+                symbolAfter: @(SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.SymbolAfterAmount ? "true" : "false")
+            };
+            function formatMoney(vnd) {
+                const converted = (Number(vnd) || 0) * rmCurrency.rate;
+                if (rmCurrency.decimals > 0) {
+                    const num = converted.toLocaleString('en-US', { minimumFractionDigits: rmCurrency.decimals, maximumFractionDigits: rmCurrency.decimals });
+                    return rmCurrency.symbolAfter ? `${num} ${rmCurrency.symbol}` : `${rmCurrency.symbol}${num}`;
+                }
+                return Math.round(converted).toLocaleString('vi-VN') + ' ₫';
+            }
             const phiVcTxt = document.getElementById('phiVanChuyenTxt');
             const totalTxt = document.getElementById('tongThanhToanTxt');
             const inputPhiVc = document.getElementById('PhiVanChuyen');
+            const meetupBox = document.getElementById('meetupAssuranceBox');
+            const carrierSelect = document.getElementById('DonViVanChuyen');
+            const carrierBox = document.getElementById('carrierSelectionBox');
+            const carrierSummary = document.getElementById('selectedCarrierSummary');
+            const carrierText = document.getElementById('selectedCarrierTxt');
+            const shippingBreakdown = document.getElementById('shippingBreakdown');
+
+            function renderShippingBreakdown(lines) {
+                if (!shippingBreakdown) return;
+                shippingBreakdown.replaceChildren();
+                (Array.isArray(lines) ? lines : []).forEach(line => {
+                    const row = document.createElement('div');
+                    row.className = 'd-flex justify-content-between text-muted';
+                    row.style.fontSize = '11px';
+                    const shop = document.createElement('span');
+                    shop.textContent = line.tenShop || 'Shop';
+                    const fee = document.createElement('span');
+                    fee.textContent = formatMoney(line.phiVanChuyen);
+                    row.append(shop, fee);
+                    shippingBreakdown.appendChild(row);
+                });
+                if (selectedVal === 'GAP_TRUC_TIEP') shippingBreakdown.style.display = 'none';
+                else shippingBreakdown.style.display = lines && lines.length ? 'block' : 'none';
+            }
+
+            function renderTotals(phi) {
+                currentPhiVc = Number(phi) || 0;
+                if (selectedVal === 'GAP_TRUC_TIEP') {
+                    if (phiVcTxt) phiVcTxt.textContent = freeShippingZeroText;
+                    if (totalTxt) totalTxt.textContent = formatMoney(tienHang);
+                    if (inputPhiVc) inputPhiVc.value = '0';
+                } else {
+                    if (phiVcTxt) phiVcTxt.textContent = (currentPhiVc === 0 ? freeShippingText : formatMoney(currentPhiVc));
+                    if (totalTxt) totalTxt.textContent = formatMoney(tienHang + currentPhiVc);
+                    if (inputPhiVc) inputPhiVc.value = String(currentPhiVc);
+                }
+            }
 
             if (selectedVal === 'GAP_TRUC_TIEP') {
+                if (meetupBox) meetupBox.style.display = 'block';
+                if (carrierBox) carrierBox.style.display = 'none';
+                if (carrierSummary) carrierSummary.style.display = 'none';
+                if (shippingBreakdown) shippingBreakdown.style.display = 'none';
                 if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = meetupLocationText;
                 if (txtDiaChiChiTiet) txtDiaChiChiTiet.placeholder = meetupPlaceholderText;
-                if (phiVcTxt) phiVcTxt.textContent = freeShippingZeroText;
-                if (totalTxt) totalTxt.textContent = tienHang.toLocaleString('vi-VN') + ' ₫';
-                if (inputPhiVc) inputPhiVc.value = '0';
+                renderTotals(0);
             } else {
+                if (meetupBox) meetupBox.style.display = 'none';
+                if (carrierBox) carrierBox.style.display = 'block';
+                if (carrierSummary) carrierSummary.style.display = 'flex';
+                if (shippingBreakdown && shippingBreakdown.childElementCount > 0) shippingBreakdown.style.display = 'block';
+                if (carrierText && carrierSelect) carrierText.textContent = carrierSelect.options[carrierSelect.selectedIndex]?.text || carrierSelect.value;
                 if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = deliveryAddressText;
                 if (txtDiaChiChiTiet) txtDiaChiChiTiet.placeholder = addressPlaceholderText;
-                if (phiVcTxt) phiVcTxt.textContent = (originalPhiVc === 0 ? freeShippingText : originalPhiVc.toLocaleString('vi-VN') + ' ₫');
-                if (totalTxt) totalTxt.textContent = (tienHang + originalPhiVc).toLocaleString('vi-VN') + ' ₫';
-                if (inputPhiVc) inputPhiVc.value = originalPhiVc;
+                const tinhSelect = document.querySelector('select[name="MaTinhThanh"]');
+                const xaSelect = document.querySelector('select[name="MaPhuongXa"]');
+                const maTinh = tinhSelect ? tinhSelect.value : '';
+                const maXa = xaSelect ? xaSelect.value : '';
+                const carrier = carrierSelect ? carrierSelect.value : 'GHN';
+                fetch(`/User/Orders/TinhPhiVanChuyen?maSanPham=@(Model.MaSanPhamMuaNgay?.ToString() ?? "")&soLuong=@Model.SoLuongMuaNgay&maTinhThanh=${encodeURIComponent(maTinh)}&maPhuongXa=${encodeURIComponent(maXa)}&hinhThucNhan=${encodeURIComponent(selectedVal)}&donViVanChuyen=${encodeURIComponent(carrier)}`)
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => {
+                        if (d && typeof d.phiVanChuyen === 'number') {
+                            renderTotals(d.phiVanChuyen);
+                            renderShippingBreakdown(d.phiVanChuyenTheoShop);
+                        } else renderTotals(currentPhiVc);
+                    })
+                    .catch(() => renderTotals(currentPhiVc));
             }
         }
 
+        const tinhSelectEl = document.querySelector('select[name="MaTinhThanh"]');
+        const xaSelectEl = document.querySelector('select[name="MaPhuongXa"]');
+        if (tinhSelectEl) {
+            tinhSelectEl.addEventListener('change', function () {
+                updateDeliveryUI();
+            });
+        }
+        if (xaSelectEl) {
+            xaSelectEl.addEventListener('change', function () {
+                updateDeliveryUI();
+            });
+        }
+        const carrierSelectEl = document.getElementById('DonViVanChuyen');
+        if (carrierSelectEl) carrierSelectEl.addEventListener('change', updateDeliveryUI);
+
         deliveryRadios.forEach(radio => {
-            radio.addEventListener('change', updateDeliveryUI);
+            radio.addEventListener('change', function () {
+                updateDeliveryUI();
+                goToStep(1);
+            });
         });
         updateDeliveryUI();
+        goToStep(1);
+
+        document.querySelectorAll('.meetup-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (txtDiaChiChiTiet) txtDiaChiChiTiet.value = btn.dataset.place || '';
+            });
+        });
 
         // Chọn địa chỉ đã lưu: tự điền tên, SĐT, Tỉnh/Thành, Phường/Xã và địa chỉ chi tiết
         const addrRadios = document.querySelectorAll('input[name="MaDiaChiDaChon"]');
@@ -477,6 +1085,7 @@
                 if (radio.dataset.addrCustom === 'true') {
                     if (inpDetail) inpDetail.value = '';
                     if (typeof window.rmChonKhuVuc === 'function') window.rmChonKhuVuc('', '');
+                    updateDeliveryUI();
                     return;
                 }
 
@@ -486,6 +1095,7 @@
                 if (typeof window.rmChonKhuVuc === 'function') {
                     window.rmChonKhuVuc(radio.dataset.addrTinh || '', radio.dataset.addrXa || '');
                 }
+                updateDeliveryUI();
             });
         });
     });

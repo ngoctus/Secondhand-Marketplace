@@ -3,52 +3,106 @@
 @{
     ViewData["Title"] = L["AdminNotify_Title"].Value;
     var broadcastConfirmJs = JsonSerializer.Serialize(L["AdminNotify_ConfirmBroadcast"].Value);
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
 }
-<div class="container py-4" style="max-width:760px">
-    <div class="mb-4">
-        <h2 class="h4 fw-bold mb-1"><i class="bi bi-megaphone me-2 text-primary"></i>@L["AdminNotify_Title"]</h2>
-        <p class="text-muted small mb-0">@L["AdminNotify_Subtitle"]</p>
+
+<div class="page-head">
+    <div>
+        <h2>@L["AdminNotify_Title"]</h2>
+        <p class="muted">@L["AdminNotify_Subtitle"]</p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <a asp-area="Admin" asp-controller="AuditLogs" asp-action="Index"
+           asp-route-action="NOTIFICATION" asp-route-returnUrl="@currentUrl"
+           class="btn-rm-outline btn-sm text-decoration-none">
+            <i class="bi bi-journal-text" aria-hidden="true"></i>
+            <span>@HienThi.Chon("Lịch sử gửi thông báo", "Notification history")</span>
+        </a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+            <div class="admin-detail-card-head">
+                <h3><i class="bi bi-megaphone me-1" aria-hidden="true"></i>@HienThi.Chon("Soạn thông báo hệ thống", "Compose System Notification")</h3>
+                <span class="rm-pill rm-pill-sage">SYSTEM</span>
+            </div>
+
+            <form asp-action="Send" method="post">
+                <div asp-validation-summary="ModelOnly" class="admin-inline-note is-danger mb-3"></div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small d-block mb-2">@L["AdminNotify_TargetLabel"]</label>
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <label class="admin-reject-option mb-0" for="targetUser">
+                                <input class="form-check-input mt-1" type="radio" asp-for="Target" value="USER" id="targetUser" />
+                                <span>
+                                    <span class="fw-semibold d-block small">@L["AdminNotify_TargetUser"]</span>
+                                    <span class="small admin-muted d-block">@HienThi.Chon("Gửi riêng tới một email người dùng cụ thể.", "Send directly to a specific user email.")</span>
+                                </span>
+                            </label>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="admin-reject-option is-resolve mb-0" for="targetAll">
+                                <input class="form-check-input mt-1" type="radio" asp-for="Target" value="ALL" id="targetAll" />
+                                <span>
+                                    <span class="fw-semibold d-block small">@L["AdminNotify_TargetAll"]</span>
+                                    <span class="small admin-muted d-block">@HienThi.Chon("Phát tới toàn bộ tài khoản đang hoạt động.", "Broadcast to all active accounts.")</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                    <span asp-validation-for="Target" class="text-danger small d-block mt-1"></span>
+                </div>
+
+                <div class="mb-3" id="recipientGroup">
+                    <label asp-for="RecipientEmail" class="form-label fw-semibold small">@L["AdminNotify_RecipientEmail"]</label>
+                    <input asp-for="RecipientEmail" class="form-control" maxlength="256" placeholder="@L["AdminNotify_RecipientPlaceholder"]" />
+                    <span asp-validation-for="RecipientEmail" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="TieuDe" class="form-label fw-semibold small">@L["AdminNotify_SubjectLabel"]</label>
+                    <input asp-for="TieuDe" class="form-control" maxlength="200" placeholder="@L["AdminNotify_SubjectPlaceholder"]" />
+                    <span asp-validation-for="TieuDe" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="NoiDung" class="form-label fw-semibold small">@L["AdminNotify_BodyLabel"]</label>
+                    <textarea asp-for="NoiDung" class="form-control" rows="5" maxlength="1000" placeholder="@L["AdminNotify_BodyPlaceholder"]"></textarea>
+                    <span asp-validation-for="NoiDung" class="text-danger small"></span>
+                </div>
+
+                <div class="d-flex justify-content-end pt-2 border-top">
+                    <button type="submit" class="btn-rm-primary" id="sendButton">
+                        <i class="bi bi-send" aria-hidden="true"></i>
+                        <span>@L["AdminNotify_SendBtn"]</span>
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-4 bg-white p-4">
-        <form asp-action="Send" method="post">
-            <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
-
-            <div class="mb-3">
-                <label class="form-label fw-semibold d-block">@L["AdminNotify_TargetLabel"]</label>
-                <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="radio" asp-for="Target" value="USER" id="targetUser" />
-                    <label class="form-check-label" for="targetUser">@L["AdminNotify_TargetUser"]</label>
+    <div class="col-lg-4">
+        <div class="admin-detail-sticky">
+            <div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+                <div class="admin-detail-card-head">
+                    <h3><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@HienThi.Chon("Lưu ý khi phát thông báo", "Delivery Guidelines")</h3>
                 </div>
-                <div class="form-check form-check-inline">
-                    <input class="form-check-input" type="radio" asp-for="Target" value="ALL" id="targetAll" />
-                    <label class="form-check-label" for="targetAll">@L["AdminNotify_TargetAll"]</label>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="admin-detail-subcard">
+                        <div class="fw-semibold mb-1">@HienThi.Chon("Gửi cá nhân (USER)", "Direct user notice")</div>
+                        <div class="admin-muted">@HienThi.Chon("Kiểm tra chính xác email tài khoản nhận trước khi gửi. Thao tác được ghi log SEND_NOTIFICATION.", "Verify the exact recipient email before sending. Logged as SEND_NOTIFICATION.")</div>
+                    </div>
+                    <div class="admin-detail-subcard">
+                        <div class="fw-semibold mb-1">@HienThi.Chon("Phát toàn hệ thống (ALL)", "System-wide broadcast")</div>
+                        <div class="admin-muted">@HienThi.Chon("Thông báo toàn sàn không thể thu hồi sau khi phát và luôn có hộp thoại xác nhận trước khi gửi.", "Broadcast notices cannot be recalled once sent and require confirmation.")</div>
+                    </div>
                 </div>
-                <span asp-validation-for="Target" class="text-danger small d-block"></span>
             </div>
-
-            <div class="mb-3" id="recipientGroup">
-                <label asp-for="RecipientEmail" class="form-label fw-semibold">@L["AdminNotify_RecipientEmail"]</label>
-                <input asp-for="RecipientEmail" class="form-control" maxlength="256" placeholder="@L["AdminNotify_RecipientPlaceholder"]" />
-                <span asp-validation-for="RecipientEmail" class="text-danger small"></span>
-            </div>
-
-            <div class="mb-3">
-                <label asp-for="TieuDe" class="form-label fw-semibold">@L["AdminNotify_SubjectLabel"]</label>
-                <input asp-for="TieuDe" class="form-control" maxlength="200" placeholder="@L["AdminNotify_SubjectPlaceholder"]" />
-                <span asp-validation-for="TieuDe" class="text-danger small"></span>
-            </div>
-
-            <div class="mb-4">
-                <label asp-for="NoiDung" class="form-label fw-semibold">@L["AdminNotify_BodyLabel"]</label>
-                <textarea asp-for="NoiDung" class="form-control" rows="5" maxlength="1000" placeholder="@L["AdminNotify_BodyPlaceholder"]"></textarea>
-                <span asp-validation-for="NoiDung" class="text-danger small"></span>
-            </div>
-
-            <button type="submit" class="btn btn-primary px-4 fw-semibold" id="sendButton">
-                <i class="bi bi-send me-1"></i>@L["AdminNotify_SendBtn"]
-            </button>
-        </form>
+        </div>
     </div>
 </div>
 

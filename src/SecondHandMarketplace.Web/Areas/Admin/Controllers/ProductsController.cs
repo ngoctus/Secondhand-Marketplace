@@ -10,25 +10,31 @@ namespace SecondHandMarketplace.Web.Areas.Admin.Controllers;
 public sealed class ProductsController(IProductReviewService reviews) : AdminBaseController
 {
     [HttpGet]
-    public async Task<IActionResult> Index(string? tab, int page = 1, CancellationToken cancellationToken = default) =>
-        View(await reviews.GetListAsync(tab, page, cancellationToken));
+    public async Task<IActionResult> Index([FromQuery] ProductReviewFilter filter, CancellationToken cancellationToken = default)
+    {
+        filter.PageSize = filter.PageSize is 6 or 10 or 20 ? filter.PageSize : 10;
+        return View(await reviews.GetListAsync(filter, cancellationToken));
+    }
 
     [HttpGet]
-    public async Task<IActionResult> Details(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Details(int id, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         if (id <= 0) return NotFound();
         var detail = await reviews.GetDetailAsync(id, cancellationToken);
-        return detail is null ? NotFound() : View(detail);
+        if (detail is null) return NotFound();
+
+        ViewBag.ReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+        return View(detail);
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Approve(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Approve(int id, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         if (id <= 0) return NotFound();
         if (User.LayNguoiDungId() is not int adminId) return Forbid();
 
         var result = await reviews.ApproveAsync(adminId, id, cancellationToken);
-        return Report(result, id, "Đã duyệt sản phẩm.", ProductReviewTabs.Pending);
+        return Report(result, id, "Đã duyệt sản phẩm.", ProductReviewTabs.Pending, returnUrl);
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -52,18 +58,21 @@ public sealed class ProductsController(IProductReviewService reviews) : AdminBas
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Reject(int id, ReviewReasonVm input, CancellationToken cancellationToken)
+    public async Task<IActionResult> Reject(int id, ReviewReasonVm input, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         if (id <= 0) return NotFound();
         if (User.LayNguoiDungId() is not int adminId) return Forbid();
-        if (!ModelState.IsValid) return InvalidInput(id);
+        if (!ModelState.IsValid) return InvalidInput(id, returnUrl);
 
-        var result = await reviews.RejectAsync(adminId, id, input.Reason, cancellationToken);
-        return Report(result, id, "Đã từ chối sản phẩm.", ProductReviewTabs.Pending);
+        var result = await reviews.RejectAsync(adminId, id, input.Reason, input.RecordViolation, cancellationToken);
+        var msg = input.RecordViolation
+            ? "Đã từ chối sản phẩm và ghi nhận 1 vi phạm cho người bán."
+            : "Đã từ chối sản phẩm (không đánh gậy — yêu cầu người bán chỉnh sửa lại).";
+        return Report(result, id, msg, ProductReviewTabs.Pending, returnUrl);
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Reanalyze(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Reanalyze(int id, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         if (id <= 0) return NotFound();
         if (User.LayNguoiDungId() is not int adminId) return Forbid();
@@ -82,32 +91,36 @@ public sealed class ProductsController(IProductReviewService reviews) : AdminBas
             TempData["ThanhCong"] = result.Message ?? "Đã phân tích lại sản phẩm.";
         }
 
-        return RedirectToAction(nameof(Details), new { id });
+        return RedirectToAction(nameof(Details), new { id, returnUrl = SafeReturnUrl(returnUrl) });
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Remove(int id, ReviewReasonVm input, CancellationToken cancellationToken)
+    public async Task<IActionResult> Remove(int id, ReviewReasonVm input, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         if (id <= 0) return NotFound();
         if (User.LayNguoiDungId() is not int adminId) return Forbid();
-        if (!ModelState.IsValid) return InvalidInput(id);
+        if (!ModelState.IsValid) return InvalidInput(id, returnUrl);
 
         var result = await reviews.RemoveProductAsync(adminId, id, input.Reason, cancellationToken);
-        return Report(result, id, "Đã gỡ sản phẩm vi phạm.", ProductReviewTabs.Active);
+        return Report(result, id, "Đã gỡ sản phẩm vi phạm.", ProductReviewTabs.Active, returnUrl);
     }
 
-    private IActionResult InvalidInput(int id)
+    private string? SafeReturnUrl(string? returnUrl) =>
+        !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
+
+    private IActionResult InvalidInput(int id, string? returnUrl = null)
     {
         TempData["Loi"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
-        return RedirectToAction(nameof(Details), new { id });
+        return RedirectToAction(nameof(Details), new { id, returnUrl = SafeReturnUrl(returnUrl) });
     }
 
-    private IActionResult Report(ProductDecisionResult result, int id, string successMessage, string tab)
+    private IActionResult Report(ProductDecisionResult result, int id, string successMessage, string tab, string? returnUrl = null)
     {
+        var safeReturnUrl = SafeReturnUrl(returnUrl);
         if (!result.Success)
         {
             TempData["Loi"] = result.Error;
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Details), new { id, returnUrl = safeReturnUrl });
         }
 
         var message = successMessage;
@@ -115,6 +128,8 @@ public sealed class ProductsController(IProductReviewService reviews) : AdminBas
             message += $" Người bán đạt {f.ViolationCount}/{ModerationPolicy.ViolationLockThreshold} vi phạm nên tài khoản đã bị khóa tự động.";
         if (!string.IsNullOrEmpty(result.Warning)) message += " " + result.Warning;
         TempData["ThanhCong"] = message;
-        return RedirectToAction(nameof(Index), new { tab });
+        return safeReturnUrl is not null
+            ? LocalRedirect(safeReturnUrl)
+            : RedirectToAction(nameof(Index), new { tab });
     }
 }

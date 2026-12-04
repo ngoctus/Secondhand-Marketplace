@@ -9,9 +9,9 @@ namespace SecondHandMarketplace.Web.Areas.Admin.Controllers;
 public sealed class AuditLogsController(AppDbContext db) : AdminBaseController
 {
     [HttpGet]
-    public async Task<IActionResult> Index(string? userId, string? action, DateTime? from, DateTime? to, int page = 1, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Index(string? userId, string? action, DateTime? from, DateTime? to, int page = 1, int pageSize = 10, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
-        const int pageSize = 25;
+        pageSize = pageSize is 6 or 10 or 20 ? pageSize : 10;
         page = Math.Max(1, page);
         var query = from log in db.NhatKyHeThongs.AsNoTracking()
                     join user in db.NguoiDungs.AsNoTracking() on log.MaNguoiDung equals (int?)user.MaNguoiDung into users
@@ -28,6 +28,8 @@ public sealed class AuditLogsController(AppDbContext db) : AdminBaseController
                 UserName = x.UserName, Action = x.log.HanhDong, ObjectType = x.log.LoaiDoiTuong,
                 ObjectId = x.log.DoiTuongId, Result = x.log.KetQua, Reason = x.log.LyDo,
                 Detail = x.log.ChiTiet, Time = x.log.ThoiGian }).ToListAsync(cancellationToken);
+        ViewBag.PageSize = pageSize;
+        ViewBag.ReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
         return View(new AuditLogsVm { Items = items, UserId = userId, Action = action, From = from, To = to,
             Page = page, TotalItems = total, TotalPages = (int)Math.Ceiling(total / (double)pageSize) });
     }

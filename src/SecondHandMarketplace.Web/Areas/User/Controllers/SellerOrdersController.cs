@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SecondHandMarketplace.Web.Common;
 using SecondHandMarketplace.Web.Models.ViewModels.Orders;
+using SecondHandMarketplace.Web.Services.Meetup;
 using SecondHandMarketplace.Web.Services.OrderManagement;
 using SecondHandMarketplace.Web.Services.Orders;
 
@@ -29,21 +30,34 @@ public sealed class SellerOrdersController(IOrderManagementService orders) : Use
     }
 
     [HttpGet]
-    public async Task<IActionResult> Details(int id, CancellationToken ct)
+    public async Task<IActionResult> Details(int id, CancellationToken ct, [FromServices] SecondHandMarketplace.Web.Services.Meetup.IMeetupAssuranceService? meetupService = null)
     {
         var userId = User.LayNguoiDungId();
         if (userId is null) return Challenge();
         var vm = await orders.GetSellerOrderAsync(userId.Value, id, ct);
-        return vm is null ? NotFound() : View(vm);
+        if (vm is null) return NotFound();
+        if (vm.HinhThucNhan == "GAP_TRUC_TIEP" && meetupService is not null)
+        {
+            ViewBag.MeetupAssurance = await meetupService.GetForUserAsync(id, userId.Value, ct);
+        }
+        return View(vm);
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateStatus(int id, string status, string? reason, CancellationToken ct)
+    public async Task<IActionResult> UpdateStatus(
+        int id,
+        string status,
+        string? reason,
+        string? shippingCarrier = null,
+        string? trackingCode = null,
+        string? shippingNote = null,
+        CancellationToken ct = default)
     {
         var userId = User.LayNguoiDungId();
         if (userId is null) return Challenge();
 
-        var (ok, error) = await orders.SellerUpdateStatusAsync(userId.Value, id, status, reason, ct);
+        var (ok, error) = await orders.SellerUpdateStatusAsync(
+            userId.Value, id, status, reason, ct, shippingCarrier, trackingCode, shippingNote);
         if (ok) this.ThongBaoThanhCong("Đã cập nhật đơn hàng, người mua sẽ nhận được thông báo.");
         else this.ThongBaoLoi(error ?? "Không cập nhật được đơn hàng.");
         return RedirectToAction(nameof(Details), new { id });

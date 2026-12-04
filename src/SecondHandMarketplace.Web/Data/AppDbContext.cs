@@ -7,7 +7,7 @@ namespace SecondHandMarketplace.Web.Data;
 /// DbContext khớp với database/02_create_tables.sql (tên bảng và cột tiếng Việt).
 /// Thêm bảng mới: tạo entity trong Models/Entities, thêm DbSet và khối cấu hình bên dưới.
 /// </summary>
-public class AppDbContext : DbContext
+public partial class AppDbContext : DbContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
@@ -50,6 +50,7 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
         modelBuilder.Entity<PasswordResetOtp>(e =>
         {
@@ -231,6 +232,9 @@ public class AppDbContext : DbContext
             e.Property(x => x.PhiVanChuyen).HasPrecision(18, 2);
             e.Property(x => x.TongTien).HasPrecision(18, 2);
             e.Property(x => x.HinhThucNhan).IsUnicode(false).HasMaxLength(20).HasDefaultValue("GIAO_HANG");
+            e.Property(x => x.DonViVanChuyen).HasMaxLength(60);
+            e.Property(x => x.MaVanDon).IsUnicode(false).HasMaxLength(80);
+            e.Property(x => x.GhiChuVanChuyen).HasMaxLength(300);
 
             e.HasOne(x => x.NguoiDung)
                 .WithMany()
@@ -503,5 +507,28 @@ public class AppDbContext : DbContext
                 .HasForeignKey(x => x.MaNguoiDung)
                 .OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<YeuCauGiaiNgan>(e =>
+        {
+            e.ToTable("YeuCauGiaiNgan");
+            e.HasKey(x => x.MaGiaiNgan);
+            e.Property(x => x.SoTienHang).HasPrecision(18, 2);
+            e.Property(x => x.PhiSan).HasPrecision(18, 2);
+            e.Property(x => x.SoTienGiaiNgan).HasPrecision(18, 2);
+            e.Property(x => x.NganHangNhan).HasMaxLength(100);
+            e.Property(x => x.SoTaiKhoanNhan).IsUnicode(false).HasMaxLength(50);
+            e.Property(x => x.TenChuTaiKhoan).HasMaxLength(100);
+            e.Property(x => x.TrangThai).IsUnicode(false).HasMaxLength(20).HasDefaultValue("PENDING");
+            e.Property(x => x.MaGiaoDichChi).IsUnicode(false).HasMaxLength(100);
+            e.Property(x => x.GhiChu).HasMaxLength(500);
+            e.HasIndex(x => x.MaDonHang).IsUnique();
+            e.HasOne(x => x.DonHang).WithMany().HasForeignKey(x => x.MaDonHang).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.CuaHang).WithMany().HasForeignKey(x => x.MaCuaHang).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.NguoiDuyet).WithMany().HasForeignKey(x => x.NguoiDuyetId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
+
+    partial void ConfigureGapTrucTiep(ModelBuilder modelBuilder);
 }

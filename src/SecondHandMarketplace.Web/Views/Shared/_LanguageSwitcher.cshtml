@@ -7,15 +7,15 @@
         : $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
 }
 @* B-05: bo toan bo style="..." trong partial, class nam trong site.css muc 14. *@
-<div class="rm-lang-switcher" role="group" aria-label="@(isEn ? "Language switcher" : "Chuyển ngôn ngữ")">
+<div class="rm-lang-switcher" role="group" aria-label="@(isEn ? "Language & Currency switcher" : "Chuyển ngôn ngữ & tiền tệ")">
     <form asp-area="" asp-controller="Language" asp-action="SetLanguage" method="post">
         <input type="hidden" name="culture" value="vi-VN" />
         <input type="hidden" name="returnUrl" value="@returnUrl" />
-        <button type="submit" class="rm-lang-btn @(isEn ? "" : "is-active")" aria-pressed="@(!isEn)" title="@(isEn ? "Vietnamese" : "Tiếng Việt")">VI</button>
+        <button type="submit" class="rm-lang-btn @(isEn ? "" : "is-active")" aria-pressed="@(!isEn)" title="@(isEn ? "Vietnamese (VND)" : "Tiếng Việt (VND)")">VI</button>
     </form>
     <form asp-area="" asp-controller="Language" asp-action="SetLanguage" method="post">
         <input type="hidden" name="culture" value="en-US" />
         <input type="hidden" name="returnUrl" value="@returnUrl" />
-        <button type="submit" class="rm-lang-btn @(isEn ? "is-active" : "")" aria-pressed="@isEn" title="English">EN</button>
+        <button type="submit" class="rm-lang-btn @(isEn ? "is-active" : "")" aria-pressed="@isEn" title="English (USD $)">EN</button>
     </form>
 </div>

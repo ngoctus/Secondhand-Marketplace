@@ -1,23 +1,85 @@
 @model AdminDashboardVm
+@using System.Globalization
+@using System.Text.Json
 @{
     ViewData["Title"] = L["E_AdminDashTitle"];
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var inv = CultureInfo.InvariantCulture;
     var tt = new[] { "PENDING", "CONFIRMED", "SHIPPING", "DELIVERED", "COMPLETED", "CANCELLED" };
+
     var completionRate = Model.TongDonHang > 0 ? Math.Round(Model.DonHoanTat * 100.0 / Model.TongDonHang, 1) : 0;
     var activeRate = Model.TongSanPham > 0 ? Math.Round(Model.SanPhamDangBan * 100.0 / Model.TongSanPham, 1) : 0;
     var totalAlerts = Model.SanPhamChoDuyet + (Model.BaoCaoChuaXuLy ?? 0) + Model.TranhChapDangMo + Model.KhieuNaiChoXuLy;
 
-    var statusLabelsJson = System.Text.Json.JsonSerializer.Serialize(tt.Select(s => HienThi.TrangThaiDon(s).ToString()).ToArray());
-    var statusCountsJson = System.Text.Json.JsonSerializer.Serialize(tt.Select(s => Model.DonTheoTrangThai.GetValueOrDefault(s)).ToArray());
-    var catLabelsJson = System.Text.Json.JsonSerializer.Serialize(Model.TopDanhMuc.Select(c => HienThi.TenDanhMuc(c.Name).ToString()).ToArray());
-    var catCountsJson = System.Text.Json.JsonSerializer.Serialize(Model.TopDanhMuc.Select(c => c.Count).ToArray());
+    // Order status split (Completed / In-Progress / Cancelled)
+    var cancelledCount = Model.DonTheoTrangThai.GetValueOrDefault("CANCELLED");
+    var inProgressCount = Math.Max(0, Model.TongDonHang - Model.DonHoanTat - cancelledCount);
+    double compPct = Model.TongDonHang > 0 ? Math.Round(Model.DonHoanTat * 100.0 / Model.TongDonHang, 1) : 0;
+    double progPct = Model.TongDonHang > 0 ? Math.Round(inProgressCount * 100.0 / Model.TongDonHang, 1) : 0;
+    double cancPct = Model.TongDonHang > 0 ? Math.Max(0, Math.Round(100.0 - compPct - progPct, 1)) : 0;
+
+    // 10-day Mini Stripes (Revenue & Profit)
+    var last10 = Model.HoatDong28Ngay.TakeLast(10).ToList();
+    var maxRev10 = Math.Max(1m, last10.Count > 0 ? last10.Max(x => x.Revenue) : 1m);
+    var last14 = Model.HoatDong28Ngay.TakeLast(14).ToList();
+    var maxProfit14 = Math.Max(1m, last14.Count > 0 ? last14.Max(x => x.Profit) : 1m);
+    var maxOrders14 = Math.Max(1, last14.Count > 0 ? last14.Max(x => x.Orders) : 1);
+    var maxOrders28 = Math.Max(1, Model.HoatDong28Ngay.Count > 0 ? Model.HoatDong28Ngay.Max(x => x.Orders) : 1);
+
+    // 14-day Trend SVG Polylines
+    var profitPts = new List<string>();
+    var orderPts = new List<string>();
+    for (var i = 0; i < last14.Count; i++)
+    {
+        var x = last14.Count > 1 ? 14.0 + i * (292.0 / (last14.Count - 1)) : 160.0;
+        var yP = 112.0 - (double)(last14[i].Profit / maxProfit14) * 84.0;
+        var yO = 114.0 - ((double)last14[i].Orders / maxOrders14) * 76.0;
+        profitPts.Add($"{x.ToString("0.0", inv)},{yP.ToString("0.0", inv)}");
+        orderPts.Add($"{x.ToString("0.0", inv)},{yO.ToString("0.0", inv)}");
+    }
+    var areaPath = profitPts.Count > 1
+        ? $"M14,116 L{string.Join(" L", profitPts)} L306,116 Z"
+        : "M14,116 L306,116 Z";
+
+    // Funnel 5 stepped columns
+    var fCounts = new[] { Model.TongSanPham, Model.SanPhamDangBan, Model.TongDonHang, Model.DonHoanTat, Model.DonThanhToanOnline };
+    var fMax = Math.Max(1, fCounts.Max());
+    double BarTop(int count) => 188.0 - Math.Max(22.0, ((double)count / fMax) * 134.0);
+    var fY = fCounts.Select(BarTop).ToArray();
+    var fPct = new[]
+    {
+        "100%",
+        $"{activeRate.ToString("0.#", inv)}%",
+        Model.TongSanPham > 0 ? $"{Math.Round(Model.TongDonHang * 100.0 / Model.TongSanPham, 1).ToString("0.#", inv)}%" : "0%",
+        $"{completionRate.ToString("0.#", inv)}%",
+        Model.TongDonHang > 0 ? $"{Math.Round(Model.DonThanhToanOnline * 100.0 / Model.TongDonHang, 1).ToString("0.#", inv)}%" : "0%"
+    };
+
+    // Payment & Delivery Mix
+    var channelTotal = Model.DoanhThuOnline + Model.DoanhThuCod + Model.DoanhThuGapMat;
+    double onlineShare = channelTotal > 0 ? Math.Round((double)(Model.DoanhThuOnline * 100m / channelTotal), 1) : 0;
+    double codShare = channelTotal > 0 ? Math.Round((double)(Model.DoanhThuCod * 100m / channelTotal), 1) : 0;
+    double meetupShare = channelTotal > 0 ? Math.Max(0, Math.Round(100.0 - onlineShare - codShare, 1)) : 0;
+
+    // Categories Muted Earthy-Botanical Palette (distinct per category, same calm matte tone)
+    var catTotal = Math.Max(1, Model.TopDanhMuc.Sum(c => c.Count));
+    var tonePalette = new[] { "#5E6B52", "#9A7454", "#6C7A82", "#B5935A", "#8B7278", "#7D9186" };
 }
 
-<div class="page-head d-flex flex-wrap justify-content-between align-items-center gap-3">
+<div class="page-head">
     <div>
-        <h2 class="mb-1">@L["E_AdminDashTitle"]</h2>
-        <p class="muted mb-0">@L["E_AdminDashSubtitle"]</p>
+        <h2>@L["E_AdminDashTitle"]</h2>
+        <p class="muted">@L["E_AdminDashSubtitle"]</p>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
+        <a class="btn-rm-outline btn-sm text-decoration-none" asp-area="Admin" asp-controller="Commissions" asp-action="Index">
+            <i class="bi bi-percent" aria-hidden="true"></i>
+            <span>@(HienThi.LaTiengAnh ? "Commissions & Escrow" : "Hoa hồng & Sổ cái")</span>
+        </a>
+        <a class="btn-rm-outline btn-sm text-decoration-none" asp-area="Admin" asp-controller="Promotions" asp-action="Index">
+            <i class="bi bi-ticket-perforated" aria-hidden="true"></i>
+            <span>@(HienThi.LaTiengAnh ? "Platform Vouchers" : "Voucher Sàn")</span>
+        </a>
         <a class="btn-rm-outline btn-sm text-decoration-none" asp-action="ExportCsv" title="@L["E_DashboardExportHint"]">
             <i class="bi bi-download" aria-hidden="true"></i>
             <span>@L["E_ExportCsv"]</span>
@@ -29,163 +91,381 @@
     </div>
 </div>
 
-<!-- Dải "Cần xử lý ngay" giúp Admin thấy việc gấp ngay khi mở Dashboard -->
-<section class="admin-urgent-strip" aria-label="@(HienThi.LaTiengAnh ? "Action needed" : "Cần xử lý ngay")">
-    <div class="admin-urgent-head">
-        <span class="admin-urgent-badge @(totalAlerts > 0 ? "has-alerts" : "")">
-            <i class="bi @(totalAlerts > 0 ? "bi-bell-fill" : "bi-check-circle-fill")" aria-hidden="true"></i>
-            @(HienThi.LaTiengAnh ? "Action Queue" : "Cần xử lý ngay"): <strong>@totalAlerts</strong>
-        </span>
-        <span class="text-muted small">@(HienThi.LaTiengAnh ? "Click any item to jump directly to its moderation queue" : "Nhấn vào từng mục để xử lý ngay")</span>
-    </div>
-    <div class="admin-urgent-grid">
-        <a class="admin-urgent-item @(Model.SanPhamChoDuyet > 0 ? "is-warn" : "")" asp-controller="Products" asp-action="Index" asp-route-tab="PENDING_REVIEW">
-            <div class="admin-urgent-icon"><i class="bi bi-check2-circle"></i></div>
-            <div>
-                <div class="admin-urgent-val">@Model.SanPhamChoDuyet</div>
-                <div class="admin-urgent-lbl">@L["E_DashPendingProducts"]</div>
+<!-- HÀNG 1: 4 Thẻ chỉ số cốt lõi kèm Mini-Stripe & Segmented Bar -->
+<section class="admin-dash-top-strip" data-rm-stagger aria-label="@(HienThi.LaTiengAnh ? "Key Metrics" : "Chỉ số tổng quan")">
+    <a class="admin-dash-mini-card" asp-controller="Orders" asp-action="Index" asp-route-status="COMPLETED" asp-route-returnUrl="@currentUrl">
+        <div>
+            <div class="admin-dash-mini-head">
+                <span>@L["E_DashRevenueCompleted"]</span>
+                <span class="rm-pill rm-pill-dark admin-tabular">@Model.DonHoanTatThang @(HienThi.LaTiengAnh ? "mo" : "đơn tháng")</span>
             </div>
-        </a>
-        <a class="admin-urgent-item @((Model.BaoCaoChuaXuLy ?? 0) > 0 ? "is-danger" : "")" asp-controller="Reports" asp-action="Index">
-            <div class="admin-urgent-icon"><i class="bi bi-flag"></i></div>
-            <div>
-                <div class="admin-urgent-val">@(Model.BaoCaoChuaXuLy?.ToString() ?? "0")</div>
-                <div class="admin-urgent-lbl">@L["E_DashPendingReports"]</div>
+            <div class="admin-dash-mini-val admin-tabular" data-rm-count="preserve" data-rm-value="@Model.DoanhThu.ToString(inv)">@HienThi.Tien(Model.DoanhThu)</div>
+            <div class="admin-dash-mini-sub admin-tabular">@L["E_DashMonthlyRevenue", Model.ThangHienTai]: <strong>@HienThi.Tien(Model.DoanhThuThang)</strong></div>
+        </div>
+        <div class="admin-mini-stripes admin-anim-stripes" aria-hidden="true">
+            @foreach (var pt in last10)
+            {
+                var ratio = maxRev10 > 0 ? (double)(pt.Revenue / maxRev10) : 0;
+                var hPct = Math.Clamp(Math.Round(ratio * 100), 16, 100);
+                var cls = ratio >= 0.78 ? "is-top" : (ratio >= 0.42 ? "is-hi" : (ratio > 0 ? "is-mid" : ""));
+                <span class="@cls" style="height: @(hPct.ToString(inv))%;" title="@pt.DateLabel: @HienThi.Tien(pt.Revenue)"></span>
+            }
+        </div>
+    </a>
+
+    <a class="admin-dash-mini-card" href="#bang-ban-chay">
+        <div>
+            <div class="admin-dash-mini-head">
+                <span>@L["E_DashPlatformProfit", Model.TyLeLoiNhuan]</span>
+                <span class="rm-pill rm-pill-sage admin-tabular">@Model.TyLeLoiNhuan%</span>
             </div>
-        </a>
-        <a class="admin-urgent-item @(Model.TranhChapDangMo > 0 ? "is-danger" : "")" asp-controller="Disputes" asp-action="Index">
-            <div class="admin-urgent-icon"><i class="bi bi-exclamation-octagon"></i></div>
-            <div>
-                <div class="admin-urgent-val">@Model.TranhChapDangMo</div>
-                <div class="admin-urgent-lbl">@L["Admin_Disputes"]</div>
+            <div class="admin-dash-mini-val admin-tabular" style="color: var(--rm-sage-700);" data-rm-count="preserve" data-rm-value="@Model.TongLoiNhuan.ToString(inv)">@HienThi.Tien(Model.TongLoiNhuan)</div>
+            <div class="admin-dash-mini-sub admin-tabular">@L["E_DashMonthlyProfit", Model.ThangHienTai]: <strong>@HienThi.Tien(Model.LoiNhuanThang)</strong></div>
+        </div>
+        <div class="admin-mini-stripes admin-anim-stripes" aria-hidden="true">
+            @foreach (var pt in last10)
+            {
+                var ratio = maxRev10 > 0 ? (double)(pt.Revenue / maxRev10) : 0;
+                var hPct = Math.Clamp(Math.Round(ratio * 100), 16, 100);
+                var cls = ratio >= 0.78 ? "is-top" : (ratio >= 0.42 ? "is-hi" : (ratio > 0 ? "is-mid" : ""));
+                <span class="@cls" style="height: @(hPct.ToString(inv))%;" title="@pt.DateLabel: @HienThi.Tien(pt.Profit)"></span>
+            }
+        </div>
+    </a>
+
+    <a class="admin-dash-mini-card" asp-controller="Orders" asp-action="Index" asp-route-returnUrl="@currentUrl">
+        <div>
+            <div class="admin-dash-mini-head">
+                <span>@(HienThi.LaTiengAnh ? "Order Completion Rate" : "Tỷ lệ hoàn tất đơn")</span>
+                <span class="rm-pill rm-pill-neutral admin-tabular">@Model.DonHoanTat / @Model.TongDonHang</span>
             </div>
-        </a>
-        <a class="admin-urgent-item @(Model.KhieuNaiChoXuLy > 0 ? "is-warn" : "")" asp-controller="AccountAppeals" asp-action="Index">
-            <div class="admin-urgent-icon"><i class="bi bi-person-lock"></i></div>
-            <div>
-                <div class="admin-urgent-val">@Model.KhieuNaiChoXuLy</div>
-                <div class="admin-urgent-lbl">@L["Admin_AccountAppeals"]</div>
+            <div class="admin-dash-mini-val admin-tabular">@completionRate.ToString("0.0", inv)%</div>
+            <div class="admin-dash-mini-sub admin-tabular">
+                @(HienThi.LaTiengAnh ? "In progress" : "Đang xử lý"): <strong>@inProgressCount</strong> · @(HienThi.LaTiengAnh ? "Cancelled" : "Hủy"): <strong>@cancelledCount</strong>
             </div>
-        </a>
-        <a class="admin-urgent-item" asp-controller="Auctions" asp-action="Index">
-            <div class="admin-urgent-icon"><i class="bi bi-hammer"></i></div>
-            <div>
-                <div class="admin-urgent-val">@Model.PhienDangMo</div>
-                <div class="admin-urgent-lbl">@(HienThi.LaTiengAnh ? "Active Auctions" : "Đấu giá đang mở")</div>
+        </div>
+        <div class="admin-seg-bar admin-anim-segbar mt-3" aria-label="@(HienThi.LaTiengAnh ? "Order status share" : "Tỷ trọng trạng thái đơn")">
+            <span style="width: @(compPct.ToString("0.0", inv))%; background-color: var(--rm-tone-900);" title="@(HienThi.LaTiengAnh ? "Completed" : "Hoàn tất"): @compPct%"></span>
+            <span style="width: @(progPct.ToString("0.0", inv))%; background-color: var(--rm-tone-450);" title="@(HienThi.LaTiengAnh ? "In progress" : "Đang xử lý"): @progPct%"></span>
+            <span style="width: @(cancPct.ToString("0.0", inv))%; background-color: var(--rm-tone-200);" title="@(HienThi.LaTiengAnh ? "Cancelled" : "Đã hủy"): @cancPct%"></span>
+        </div>
+    </a>
+
+    <div class="admin-dash-mini-card">
+        <div>
+            <div class="admin-dash-mini-head">
+                <span>@(HienThi.LaTiengAnh ? "Action Queue" : "Cần xử lý ngay")</span>
+                <span class="rm-pill @(totalAlerts > 0 ? "rm-pill-danger" : "rm-pill-sage") admin-tabular">@totalAlerts @(HienThi.LaTiengAnh ? "open" : "mục")</span>
             </div>
-        </a>
+            <div class="admin-dash-mini-val admin-tabular">@Model.SanPhamChoDuyet SP · @(Model.BaoCaoChuaXuLy ?? 0) BC</div>
+            <div class="admin-dash-mini-sub">@(HienThi.LaTiengAnh ? "Jump straight to moderation queues" : "Nhấn chip để mở hàng chờ")</div>
+        </div>
+        <div class="admin-urgent-mini-chips">
+            <a class="admin-urgent-chip" asp-controller="Products" asp-action="Index" asp-route-tab="PENDING_REVIEW" asp-route-returnUrl="@currentUrl">
+                <span>@Model.SanPhamChoDuyet</span> @(HienThi.LaTiengAnh ? "Listings" : "Duyệt SP")
+            </a>
+            <a class="admin-urgent-chip" asp-controller="Reports" asp-action="Index" asp-route-returnUrl="@currentUrl">
+                <span>@(Model.BaoCaoChuaXuLy ?? 0)</span> @(HienThi.LaTiengAnh ? "Reports" : "Báo cáo")
+            </a>
+            <a class="admin-urgent-chip" asp-controller="Disputes" asp-action="Index" asp-route-returnUrl="@currentUrl">
+                <span>@Model.TranhChapDangMo</span> @(HienThi.LaTiengAnh ? "Disputes" : "Tranh chấp")
+            </a>
+            <a class="admin-urgent-chip" asp-controller="AccountAppeals" asp-action="Index" asp-route-returnUrl="@currentUrl">
+                <span>@Model.KhieuNaiChoXuLy</span> @(HienThi.LaTiengAnh ? "Appeals" : "Khiếu nại")
+            </a>
+            <a class="admin-urgent-chip" asp-controller="Auctions" asp-action="Index" asp-route-returnUrl="@currentUrl">
+                <span>@Model.PhienDangMo</span> @(HienThi.LaTiengAnh ? "Auctions" : "Đấu giá")
+            </a>
+        </div>
     </div>
 </section>
 
-<!-- Lưới KPI 4 cột rõ ràng, không bị cắt chữ -->
-<section class="admin-kpi-grid" aria-label="@(HienThi.LaTiengAnh ? "Key metrics" : "Chỉ số chính")">
-    <a class="admin-kpi-card is-primary" asp-controller="Orders" asp-action="Index" asp-route-status="COMPLETED">
-        <div class="admin-kpi-top">
-            <span class="admin-kpi-label">@L["E_DashRevenueCompleted"]</span>
-            <span class="admin-kpi-icon"><i class="bi bi-cash-stack"></i></span>
-        </div>
-        <div class="admin-kpi-value">@HienThi.Tien(Model.DoanhThu)</div>
-        <div class="admin-kpi-sub">@L["E_DashTotalProfit", HienThi.Tien(Model.TongLoiNhuan)]</div>
-    </a>
-
-    <a class="admin-kpi-card is-primary" asp-controller="Orders" asp-action="Index" asp-route-status="COMPLETED">
-        <div class="admin-kpi-top">
-            <span class="admin-kpi-label">@L["E_DashMonthlyRevenue", Model.ThangHienTai]</span>
-            <span class="admin-kpi-icon"><i class="bi bi-calendar-check"></i></span>
-        </div>
-        <div class="admin-kpi-value">@HienThi.Tien(Model.DoanhThuThang)</div>
-        <div class="admin-kpi-sub">@L["E_DashOrdersThisMonth", Model.DonHoanTatThang]</div>
-    </a>
-
-    <a class="admin-kpi-card is-primary" href="#bang-ban-chay">
-        <div class="admin-kpi-top">
-            <span class="admin-kpi-label">@L["E_DashMonthlyProfit", Model.ThangHienTai]</span>
-            <span class="admin-kpi-icon"><i class="bi bi-graph-up-arrow"></i></span>
-        </div>
-        <div class="admin-kpi-value">@HienThi.Tien(Model.LoiNhuanThang)</div>
-        <div class="admin-kpi-sub">@L["E_DashPlatformFee", Model.TyLeLoiNhuan]</div>
-    </a>
-
-    <a class="admin-kpi-card" asp-controller="Orders" asp-action="Index">
-        <div class="admin-kpi-top">
-            <span class="admin-kpi-label">@L["E_DashTotalOrders"]</span>
-            <span class="admin-kpi-icon"><i class="bi bi-box-seam"></i></span>
-        </div>
-        <div class="admin-kpi-value">@Model.TongDonHang</div>
-        <div class="admin-kpi-sub">@L["E_DashCompletedCount", Model.DonHoanTat] (@completionRate%)</div>
-    </a>
-
-    <a class="admin-kpi-card" asp-controller="Users" asp-action="Index">
-        <div class="admin-kpi-top">
-            <span class="admin-kpi-label">@L["E_AdminUsers"]</span>
-            <span class="admin-kpi-icon"><i class="bi bi-people"></i></span>
-        </div>
-        <div class="admin-kpi-value">@Model.TongNguoiDung</div>
-        <div class="admin-kpi-sub">@(Model.NguoiDungBiKhoa > 0 ? $"{Model.NguoiDungBiKhoa} " + (HienThi.LaTiengAnh ? "locked" : "đang khóa") : L["E_DashManageRecords"].Value)</div>
-    </a>
-
-    <a class="admin-kpi-card" asp-controller="Sellers" asp-action="Index">
-        <div class="admin-kpi-top">
-            <span class="admin-kpi-label">@L["E_AdminShops"]</span>
-            <span class="admin-kpi-icon"><i class="bi bi-shop"></i></span>
-        </div>
-        <div class="admin-kpi-value">@Model.TongCuaHang</div>
-        <div class="admin-kpi-sub">@L["E_DashManageRecords"]</div>
-    </a>
-
-    <a class="admin-kpi-card" asp-controller="Products" asp-action="Index" asp-route-tab="ACTIVE">
-        <div class="admin-kpi-top">
-            <span class="admin-kpi-label">@L["E_AdminProducts"]</span>
-            <span class="admin-kpi-icon"><i class="bi bi-tag"></i></span>
-        </div>
-        <div class="admin-kpi-value">@Model.TongSanPham</div>
-        <div class="admin-kpi-sub">@Model.SanPhamDangBan @(HienThi.LaTiengAnh ? "active" : "đang bán") · @Model.SanPhamDaBan @(HienThi.LaTiengAnh ? "sold" : "đã bán")</div>
-    </a>
-
-    <a class="admin-kpi-card" href="#bang-ban-chay">
-        <div class="admin-kpi-top">
-            <span class="admin-kpi-label">@L["E_DashTopProduct"]</span>
-            <span class="admin-kpi-icon"><i class="bi bi-trophy"></i></span>
-        </div>
-        <div class="admin-kpi-value admin-kpi-text">@(Model.SanPhamBanChayNhat?.Name ?? (string)L["E_DashNoTopProduct"])</div>
-        <div class="admin-kpi-sub">@(Model.SanPhamBanChayNhat != null ? L["E_DashTopProductSales", Model.SanPhamBanChayNhat.QuantitySold, HienThi.Tien(Model.SanPhamBanChayNhat.Revenue)] : L["E_DashNoData"])</div>
-    </a>
-</section>
-
-<!-- Hàng sơ đồ 1: Biểu đồ doanh thu & Biểu đồ tròn trạng thái đơn -->
-<div class="row g-3 mt-1">
-    <div class="col-lg-8"><partial name="_BieuDo" /></div>
-    <div class="col-lg-4">
-        <div class="panel h-100 d-flex flex-column">
-            <div class="panel-head">
-                <h3>@L["E_DashOrdersByStatus"]</h3>
-                <a asp-controller="Orders" asp-action="Index">@L["E_DashViewAll"]</a>
+<!-- HÀNG 2 (8:4): Phễu chuyển đổi bậc thang / Biểu đồ Doanh thu (Trái) & Cơ cấu Kênh (Phải) -->
+<section class="admin-dash-main-grid admin-reveal-section" data-rm-reveal="up">
+    <div class="admin-detail-card mb-0">
+        <div class="admin-detail-card-head">
+            <div>
+                <h3 class="mb-0"><i class="bi bi-funnel me-1" aria-hidden="true"></i>@(HienThi.LaTiengAnh ? "Platform Funnel & Revenue Trend" : "Phễu chuyển đổi & Doanh thu sàn")</h3>
+                <div class="small admin-muted mt-1" id="dashMainSubtitle">@(HienThi.LaTiengAnh ? "Conversion pipeline from total listings to paid online orders" : "Theo dõi tỷ lệ chuyển đổi từ tin đăng tới đơn hoàn tất & thanh toán online")</div>
             </div>
-            <div class="admin-donut-wrap">
-                <canvas id="orderStatusDonut"></canvas>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="seg" id="dashChartModeSeg">
+                    <button type="button" class="on" data-panel="funnel" aria-pressed="true">@(HienThi.LaTiengAnh ? "Funnel" : "Phễu sàn")</button>
+                    <button type="button" data-panel="revenue" aria-pressed="false">@(HienThi.LaTiengAnh ? "Revenue Chart" : "Biểu đồ doanh thu")</button>
+                </div>
+                <div class="seg d-none" id="dashPeriodSeg">
+                    <button type="button" class="on" data-mode="day" aria-pressed="true">@L["E_ChartDays"]</button>
+                    <button type="button" data-mode="month" aria-pressed="false">@L["E_ChartMonths"]</button>
+                </div>
             </div>
-            <div class="admin-status-list mt-3">
-                @foreach (var s in tt)
-                {
-                    var n = Model.DonTheoTrangThai.GetValueOrDefault(s);
-                    var pct = Model.TongDonHang > 0 ? Math.Round(n * 100.0 / Model.TongDonHang, 0) : 0;
-                    <a class="admin-status-row" asp-controller="Orders" asp-action="Index" asp-route-status="@s">
-                        <span class="@HienThi.LopTrangThai(s)">@HienThi.TrangThaiDon(s)</span>
-                        <span class="admin-status-nums"><b>@n</b> <small class="text-muted">(@pct%)</small></span>
+        </div>
+
+        <!-- Panel 1: Stepped Funnel Waterfall SVG (Unified Tonal Espresso -> Sage -> Stone Ramp) -->
+        <div id="dashFunnelPanel" class="admin-anim-funnel">
+            <svg class="admin-funnel-svg" viewBox="0 0 640 218" role="img" aria-label="@(HienThi.LaTiengAnh ? "Marketplace conversion funnel" : "Phễu chuyển đổi vận hành sàn")">
+                <defs>
+                    <linearGradient id="rmStep0" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#29231D" />
+                        <stop offset="100%" stop-color="#4A453E" stop-opacity="0.92" />
+                    </linearGradient>
+                    <linearGradient id="rmStep1" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#464B3E" />
+                        <stop offset="100%" stop-color="#68705A" stop-opacity="0.9" />
+                    </linearGradient>
+                    <linearGradient id="rmStep2" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#68705A" />
+                        <stop offset="100%" stop-color="#8B9180" stop-opacity="0.9" />
+                    </linearGradient>
+                    <linearGradient id="rmStep3" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#8B9180" />
+                        <stop offset="100%" stop-color="#B2B6A8" stop-opacity="0.95" />
+                    </linearGradient>
+                    <linearGradient id="rmStep4" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#B2B6A8" />
+                        <stop offset="100%" stop-color="#D2CFC3" stop-opacity="0.98" />
+                    </linearGradient>
+                </defs>
+
+                <g font-size="11.5" fill="#787067" font-weight="600">
+                    <text x="20" y="16">@(HienThi.LaTiengAnh ? "Listings" : "Tổng tin đăng")</text>
+                    <text x="148" y="16">@(HienThi.LaTiengAnh ? "Active" : "Đang bán")</text>
+                    <text x="276" y="16">@(HienThi.LaTiengAnh ? "Orders" : "Tổng đơn")</text>
+                    <text x="404" y="16">@(HienThi.LaTiengAnh ? "Completed" : "Hoàn tất")</text>
+                    <text x="532" y="16">@(HienThi.LaTiengAnh ? "Paid Online" : "TT Online")</text>
+                </g>
+                <g font-size="18" fill="#29231D" font-weight="700">
+                    <text x="20" y="38">@fCounts[0]</text>
+                    <text x="148" y="38">@fCounts[1]</text>
+                    <text x="276" y="38">@fCounts[2]</text>
+                    <text x="404" y="38">@fCounts[3]</text>
+                    <text x="532" y="38">@fCounts[4]</text>
+                </g>
+
+                @{
+                    var y0 = fY[0].ToString("0.0", inv);
+                    var y1 = fY[1].ToString("0.0", inv);
+                    var y2 = fY[2].ToString("0.0", inv);
+                    var y3 = fY[3].ToString("0.0", inv);
+                    var y4 = fY[4].ToString("0.0", inv);
+                }
+                <g class="admin-funnel-cols">
+                    <a href="@Url.Action("Index", "Products", new { returnUrl = currentUrl })">
+                        <rect x="20" y="@y0" width="112" height="@((188.0 - fY[0]).ToString("0.0", inv))" rx="4" fill="url(#rmStep0)" />
                     </a>
+                    <polygon points="132,@y0 148,@y1 148,188 132,188" fill="#EAE6DA" />
+                    <a href="@Url.Action("Index", "Products", new { tab = "ACTIVE", returnUrl = currentUrl })">
+                        <rect x="148" y="@y1" width="112" height="@((188.0 - fY[1]).ToString("0.0", inv))" rx="4" fill="url(#rmStep1)" />
+                    </a>
+                    <polygon points="260,@y1 276,@y2 276,188 260,188" fill="#EAE6DA" />
+                    <a href="@Url.Action("Index", "Orders", new { returnUrl = currentUrl })">
+                        <rect x="276" y="@y2" width="112" height="@((188.0 - fY[2]).ToString("0.0", inv))" rx="4" fill="url(#rmStep2)" />
+                    </a>
+                    <polygon points="388,@y2 404,@y3 404,188 388,188" fill="#EAE6DA" />
+                    <a href="@Url.Action("Index", "Orders", new { status = "COMPLETED", returnUrl = currentUrl })">
+                        <rect x="404" y="@y3" width="112" height="@((188.0 - fY[3]).ToString("0.0", inv))" rx="4" fill="url(#rmStep3)" />
+                    </a>
+                    <polygon points="516,@y3 532,@y4 532,188 516,188" fill="#EAE6DA" />
+                    <a href="@Url.Action("Index", "Payments", new { returnUrl = currentUrl })">
+                        <rect x="532" y="@y4" width="96" height="@((188.0 - fY[4]).ToString("0.0", inv))" rx="4" fill="url(#rmStep4)" />
+                    </a>
+                </g>
+
+                <g font-size="11" font-weight="700" text-anchor="middle">
+                    <text x="76" y="176" fill="#F8F5EE">@fPct[0]</text>
+                    <text x="204" y="176" fill="#F8F5EE">@fPct[1]</text>
+                    <text x="332" y="176" fill="#F8F5EE">@fPct[2]</text>
+                    <text x="460" y="176" fill="#29231D">@fPct[3]</text>
+                    <text x="580" y="176" fill="#29231D">@fPct[4]</text>
+                </g>
+            </svg>
+        </div>
+
+        <!-- Panel 2: Live Chart.js Revenue & Order Combo Chart (Unified Tonal Palette) -->
+        <div id="dashRevenueChartPanel" class="d-none" data-url="@Url.Action("Chart")" data-culture="@(HienThi.LaTiengAnh ? "en-US" : "vi-VN")">
+            <div class="chart-box" style="height: 224px;">
+                <canvas id="adminDashChartCanvas"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Segmented Volume & Payment / Delivery Channel Split -->
+    <div class="admin-channel-card">
+        <div>
+            <div class="admin-detail-card-head">
+                <h3 class="mb-0"><i class="bi bi-wallet2 me-1" aria-hidden="true"></i>@(HienThi.LaTiengAnh ? "Channel Mix" : "Cơ cấu Doanh thu & Kênh")</h3>
+                <span class="rm-pill rm-pill-neutral">@Model.ThangHienTai</span>
+            </div>
+            <div class="admin-channel-hero admin-tabular">@HienThi.Tien(Model.DoanhThu)</div>
+
+            <div class="admin-seg-bar is-lg admin-anim-segbar my-3" aria-label="@(HienThi.LaTiengAnh ? "Revenue by payment channel" : "Cơ cấu doanh thu theo kênh")">
+                <span style="width: @(onlineShare.ToString("0.0", inv))%; background-color: var(--rm-tone-900);" title="Online VNPay/PayOS: @onlineShare%"></span>
+                <span style="width: @(codShare.ToString("0.0", inv))%; background-color: var(--rm-tone-600);" title="COD: @codShare%"></span>
+                <span style="width: @(meetupShare.ToString("0.0", inv))%; background-color: var(--rm-tone-300);" title="@(HienThi.LaTiengAnh ? "In-person meetup" : "Gặp trực tiếp"): @meetupShare%"></span>
+            </div>
+
+            <div class="admin-channel-list">
+                <div class="admin-channel-row">
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span class="admin-tone-dot" style="background-color: var(--rm-tone-900);"></span>
+                        <span>@(HienThi.LaTiengAnh ? "Online (VNPay / PayOS)" : "Cổng Online (VNPay / PayOS)") <small class="admin-muted admin-tabular">(@onlineShare.ToString("0.#", inv)%)</small></span>
+                    </span>
+                    <strong class="admin-tabular">@HienThi.Tien(Model.DoanhThuOnline)</strong>
+                </div>
+                <div class="admin-channel-row">
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span class="admin-tone-dot" style="background-color: var(--rm-tone-600);"></span>
+                        <span>@(HienThi.LaTiengAnh ? "Delivery COD" : "Giao hàng thu hộ COD") <small class="admin-muted admin-tabular">(@codShare.ToString("0.#", inv)%)</small></span>
+                    </span>
+                    <strong class="admin-tabular">@HienThi.Tien(Model.DoanhThuCod)</strong>
+                </div>
+                <div class="admin-channel-row">
+                    <span class="d-inline-flex align-items-center gap-2">
+                        <span class="admin-tone-dot" style="background-color: var(--rm-tone-300);"></span>
+                        <span>@(HienThi.LaTiengAnh ? "In-Person Meetup" : "Gặp mặt trực tiếp") <small class="admin-muted admin-tabular">(@meetupShare.ToString("0.#", inv)%)</small></span>
+                    </span>
+                    <strong class="admin-tabular">@HienThi.Tien(Model.DoanhThuGapMat)</strong>
+                </div>
+            </div>
+        </div>
+
+        <div class="pt-3 mt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+            <a asp-controller="Payments" asp-action="Refunds" asp-route-returnUrl="@currentUrl" class="text-decoration-none @(Model.HoanTienChoXuLy > 0 ? "text-danger fw-semibold" : "admin-muted")">
+                <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>
+                @(HienThi.LaTiengAnh ? $"Pending refunds: {Model.HoanTienChoXuLy}" : $"Chờ chi hoàn: {Model.HoanTienChoXuLy} yêu cầu")
+            </a>
+            <a asp-controller="Payments" asp-action="Index" asp-route-returnUrl="@currentUrl" class="admin-text-link fw-semibold">
+                @(HienThi.LaTiengAnh ? "Bank Gateway" : "Cổng ngân hàng") &rarr;
+            </a>
+        </div>
+    </div>
+</section>
+
+<!-- HÀNG 3: Chuỗi Lợi nhuận 14 ngày | Mật độ Hoạt động | Top Danh mục -->
+<section class="admin-dash-mid-grid admin-reveal-section" data-rm-reveal="up">
+    <!-- Card 1: 14-day Profit + Orders Dual Trend SVG -->
+    <div class="admin-detail-card mb-0 d-flex flex-column justify-content-between">
+        <div>
+            <div class="admin-detail-card-head">
+                <h3 class="mb-0"><i class="bi bi-graph-up me-1" aria-hidden="true"></i>@(HienThi.LaTiengAnh ? "5% Profit Trend (14d)" : "Chuỗi Lợi nhuận 5% (14 ngày)")</h3>
+                <span class="rm-pill rm-pill-neutral admin-tabular">@HienThi.Tien(last14.Sum(x => x.Profit))</span>
+            </div>
+            <svg class="admin-trend-svg admin-anim-line" viewBox="0 0 320 134" aria-hidden="true">
+                <path d="@areaPath" fill="rgba(104, 112, 90, 0.16)" />
+                @if (profitPts.Count > 1)
+                {
+                    <polyline fill="none" stroke="#29231D" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="@string.Join(" ", profitPts)" />
+                    <polyline fill="none" stroke="#8B9180" stroke-width="1.6" stroke-dasharray="4 3" points="@string.Join(" ", orderPts)" />
+                }
+                @if (last14.Count > 0)
+                {
+                    <g font-size="10" fill="#787067" text-anchor="middle">
+                        <text x="20" y="130">@last14.First().DateLabel</text>
+                        <text x="160" y="130">@last14[last14.Count / 2].DateLabel</text>
+                        <text x="300" y="130">@last14.Last().DateLabel</text>
+                    </g>
+                }
+            </svg>
+        </div>
+        <div class="pt-2 mt-2 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small admin-muted">
+            <div class="d-flex gap-3">
+                <span><i class="bi bi-dash-lg" style="color: var(--rm-tone-900);"></i> @(HienThi.LaTiengAnh ? "Profit 5%" : "Lợi nhuận 5%")</span>
+                <span><i class="bi bi-dash-lg" style="color: var(--rm-tone-450);"></i> @(HienThi.LaTiengAnh ? "Order volume" : "Nhịp đơn hàng")</span>
+            </div>
+            <span class="admin-tabular fw-medium text-dark">@(HienThi.LaTiengAnh ? "Peak:" : "Cao nhất:") @HienThi.Tien(maxProfit14)</span>
+        </div>
+    </div>
+
+    <!-- Card 2: Interactive Activity Density Matrix (Filter by Day/Month/Year + Double-click cell -> Orders) -->
+    @{
+        var nowVnMatrix = HienThi.SangGioVn(DateTime.UtcNow).Date;
+        var initialDay = Model.HoatDong28Ngay.LastOrDefault(x => x.Orders > 0) ?? Model.HoatDong28Ngay.LastOrDefault();
+        var initialIso = initialDay?.IsoDate ?? nowVnMatrix.ToString("yyyy-MM-dd");
+        var initialRange = Model.HoatDong28Ngay.Count > 0
+            ? $"{Model.HoatDong28Ngay.First().FullDateLabel} – {Model.HoatDong28Ngay.Last().FullDateLabel}"
+            : nowVnMatrix.ToString("dd/MM/yyyy");
+        var yearsList = Enumerable.Range(Math.Min(2024, nowVnMatrix.Year - 1), Math.Max(3, nowVnMatrix.Year - Math.Min(2024, nowVnMatrix.Year - 1) + 1)).Reverse().ToList();
+    }
+    <div class="admin-detail-card mb-0 d-flex flex-column justify-content-between"
+         id="adminActivityCard"
+         data-matrix-url="@Url.Action("ActivityMatrix")"
+         data-orders-index-url="@Url.Action("Index", "Orders")"
+         data-return-url="@currentUrl">
+        <div>
+            <div class="admin-detail-card-head">
+                <h3 class="mb-0"><i class="bi bi-grid-3x3-gap me-1" aria-hidden="true"></i>@(HienThi.LaTiengAnh ? "Activity Density" : "Mật độ Hoạt động")</h3>
+                <span class="rm-pill rm-pill-neutral admin-tabular" id="matrixTotalPill">@Model.HoatDong28Ngay.Sum(x => x.Orders) @(HienThi.LaTiengAnh ? "orders" : "đơn")</span>
+            </div>
+
+            <!-- Chọn Tháng / Năm / Ngày cụ thể -->
+            <div class="admin-matrix-controls">
+                <select id="matrixMonthSelect" class="form-select form-select-sm admin-matrix-month" aria-label="@(HienThi.LaTiengAnh ? "Select month" : "Chọn tháng")">
+                    <option value="">@(HienThi.LaTiengAnh ? "Last 28 days" : "28 ngày gần nhất")</option>
+                    @for (var m = 1; m <= 12; m++)
+                    {
+                        <option value="@m">@(HienThi.LaTiengAnh ? $"Month {m:00}" : $"Tháng {m:00}")</option>
+                    }
+                </select>
+                <select id="matrixYearSelect" class="form-select form-select-sm admin-matrix-year" aria-label="@(HienThi.LaTiengAnh ? "Select year" : "Chọn năm")">
+                    @foreach (var y in yearsList)
+                    {
+                        <option value="@y" selected="@(y == nowVnMatrix.Year)">@y</option>
+                    }
+                </select>
+                <input id="matrixDateInput" type="date" class="form-control form-control-sm admin-matrix-date" value="@initialIso"
+                       title="@(HienThi.LaTiengAnh ? "Jump to exact date" : "Chọn ngày cụ thể")"
+                       aria-label="@(HienThi.LaTiengAnh ? "Select exact date" : "Chọn ngày tháng năm")" />
+            </div>
+
+            <div class="admin-matrix-meta">
+                <span id="matrixRangeLabel" class="admin-tabular">@initialRange</span>
+                <span class="admin-matrix-legend" title="@(HienThi.LaTiengAnh ? "Order volume intensity" : "Mức độ đơn hàng")">
+                    <span>0</span>
+                    <i style="background-color: var(--rm-tone-100);"></i>
+                    <i style="background-color: var(--rm-tone-200);"></i>
+                    <i style="background-color: var(--rm-tone-300);"></i>
+                    <i style="background-color: var(--rm-tone-450);"></i>
+                    <i style="background-color: var(--rm-tone-600);"></i>
+                    <i style="background-color: var(--rm-tone-900);"></i>
+                    <span>@(HienThi.LaTiengAnh ? "max" : "nhiều")</span>
+                </span>
+            </div>
+
+            <div class="admin-dot-matrix admin-anim-matrix" id="matrixGridContainer">
+                @for (var idx = 0; idx < Model.HoatDong28Ngay.Count; idx++)
+                {
+                    var d = Model.HoatDong28Ngay[idx];
+                    var ratio = maxOrders28 > 0 ? (double)d.Orders / maxOrders28 : 0;
+                    var lv = d.Orders == 0 ? ""
+                        : (ratio >= 0.8 ? "d5" : (ratio >= 0.55 ? "d4" : (ratio >= 0.35 ? "d3" : (ratio >= 0.15 ? "d2" : "d1"))));
+                    var isSel = string.Equals(d.IsoDate, initialIso, StringComparison.Ordinal);
+                    <button type="button"
+                            class="admin-matrix-cell @lv @(isSel ? "is-selected" : "")"
+                            style="--rm-dot-i: @idx;"
+                            data-iso="@d.IsoDate"
+                            data-full="@d.FullDateLabel"
+                            data-orders="@d.Orders"
+                            data-rev="@HienThi.Tien(d.Revenue)"
+                            title="@d.FullDateLabel: @d.Orders @(HienThi.LaTiengAnh ? "orders" : "đơn") (@HienThi.Tien(d.Revenue)) — @(HienThi.LaTiengAnh ? "Double-click to open orders" : "Nhấn đúp để xem đơn")">
+                        @d.DayNumber
+                    </button>
                 }
             </div>
         </div>
-    </div>
-</div>
 
-<!-- Hàng sơ đồ 2: Top Danh mục & Sơ đồ luồng vận hành sàn -->
-<div class="row g-3 mt-1">
-    <div class="col-lg-6">
-        <div class="panel h-100">
-            <div class="panel-head">
-                <h3>@(HienThi.LaTiengAnh ? "Products by Category" : "Phân bổ sản phẩm theo danh mục")</h3>
-                <a asp-controller="Categories" asp-action="Index">@L["Admin_Categories"]</a>
+        <div class="pt-2 mt-2 border-top d-flex flex-wrap justify-content-between align-items-center gap-2 small">
+            <span id="matrixSelectedReadout" class="admin-tabular fw-medium text-dark">
+                @(initialDay != null ? $"{initialDay.FullDateLabel}: {initialDay.Orders} {(HienThi.LaTiengAnh ? "orders" : "đơn")} · {HienThi.Tien(initialDay.Revenue)}" : "")
+            </span>
+            <span class="admin-muted">@(HienThi.LaTiengAnh ? "Double-click tile" : "Nhấn đúp ô để mở đơn")</span>
+        </div>
+    </div>
+
+    <!-- Card 3: Soft Muted Category Share -->
+    <div class="admin-detail-card mb-0 d-flex flex-column justify-content-between">
+        <div>
+            <div class="admin-detail-card-head">
+                <h3 class="mb-0"><i class="bi bi-tags me-1" aria-hidden="true"></i>@(HienThi.LaTiengAnh ? "Top Categories" : "Top Danh mục")</h3>
+                <a asp-controller="Categories" asp-action="Index" asp-route-returnUrl="@currentUrl" class="admin-text-link small">@L["Admin_Categories"]</a>
             </div>
             @if (Model.TopDanhMuc.Count == 0)
             {
@@ -193,181 +473,192 @@
             }
             else
             {
-                <div class="admin-cat-chart-box">
-                    <canvas id="categoryBarChart"></canvas>
+                <div class="admin-seg-bar admin-anim-segbar mb-3">
+                    @for (var i = 0; i < Model.TopDanhMuc.Count; i++)
+                    {
+                        var cat = Model.TopDanhMuc[i];
+                        var share = Math.Round(cat.Count * 100.0 / catTotal, 1);
+                        <span style="width: @(share.ToString("0.0", inv))%; background-color: @tonePalette[i % tonePalette.Length];"
+                              title="@HienThi.TenDanhMuc(cat.Name): @cat.Count (@share%)"></span>
+                    }
+                </div>
+                <div class="admin-cat-tone-list">
+                    @for (var i = 0; i < Model.TopDanhMuc.Count; i++)
+                    {
+                        var cat = Model.TopDanhMuc[i];
+                        var share = Math.Round(cat.Count * 100.0 / catTotal, 0);
+                        <div class="admin-cat-tone-row">
+                            <span class="d-inline-flex align-items-center gap-2 text-truncate">
+                                <span class="admin-tone-dot" style="background-color: @tonePalette[i % tonePalette.Length];"></span>
+                                <span class="text-truncate">@HienThi.TenDanhMuc(cat.Name)</span>
+                            </span>
+                            <strong class="admin-tabular text-nowrap">@cat.Count <small class="admin-muted fw-normal">(@share%)</small></strong>
+                        </div>
+                    }
                 </div>
             }
         </div>
-    </div>
-    <div class="col-lg-6">
-        <div class="panel h-100">
-            <div class="panel-head">
-                <h3>@(HienThi.LaTiengAnh ? "Marketplace Operations Flow" : "Sơ đồ luồng vận hành sàn")</h3>
-                <span class="badge bg-success-subtle text-success border">@(HienThi.LaTiengAnh ? "Live Snapshot" : "Trạng thái thực tế")</span>
-            </div>
-            <div class="admin-flow-diagram">
-                <div class="admin-flow-row">
-                    <a class="admin-flow-node" asp-controller="Products" asp-action="Index">
-                        <span class="admin-flow-step">1</span>
-                        <div class="admin-flow-title">@(HienThi.LaTiengAnh ? "Listings" : "Tin đăng")</div>
-                        <div class="admin-flow-num">@Model.TongSanPham</div>
-                    </a>
-                    <i class="bi bi-arrow-right admin-flow-arrow" aria-hidden="true"></i>
-                    <a class="admin-flow-node @(Model.SanPhamChoDuyet > 0 ? "is-warn" : "")" asp-controller="Products" asp-action="Index" asp-route-tab="PENDING_REVIEW">
-                        <span class="admin-flow-step">2</span>
-                        <div class="admin-flow-title">@(HienThi.LaTiengAnh ? "Pending" : "Chờ duyệt")</div>
-                        <div class="admin-flow-num">@Model.SanPhamChoDuyet</div>
-                    </a>
-                    <i class="bi bi-arrow-right admin-flow-arrow" aria-hidden="true"></i>
-                    <a class="admin-flow-node is-good" asp-controller="Products" asp-action="Index" asp-route-tab="ACTIVE">
-                        <span class="admin-flow-step">3</span>
-                        <div class="admin-flow-title">@(HienThi.LaTiengAnh ? "Active" : "Đang bán")</div>
-                        <div class="admin-flow-num">@Model.SanPhamDangBan</div>
-                    </a>
-                    <i class="bi bi-arrow-right admin-flow-arrow" aria-hidden="true"></i>
-                    <a class="admin-flow-node is-good" asp-controller="Orders" asp-action="Index" asp-route-status="COMPLETED">
-                        <span class="admin-flow-step">4</span>
-                        <div class="admin-flow-title">@(HienThi.LaTiengAnh ? "Completed" : "Hoàn tất")</div>
-                        <div class="admin-flow-num">@Model.DonHoanTat</div>
-                    </a>
-                </div>
-
-                <div class="admin-health-bars mt-4">
-                    <div class="admin-health-item">
-                        <div class="d-flex justify-content-between small mb-1">
-                            <span>@(HienThi.LaTiengAnh ? "Active Listing Rate" : "Tỷ lệ sản phẩm đang hiển thị")</span>
-                            <b>@activeRate%</b>
-                        </div>
-                        <div class="progress" style="height: 8px;">
-                            <div class="progress-bar" style="width: @activeRate.ToString(System.Globalization.CultureInfo.InvariantCulture)%; background-color: var(--color-primary);"></div>
-                        </div>
-                    </div>
-                    <div class="admin-health-item">
-                        <div class="d-flex justify-content-between small mb-1">
-                            <span>@(HienThi.LaTiengAnh ? "Order Completion Rate" : "Tỷ lệ đơn hàng hoàn tất")</span>
-                            <b>@completionRate%</b>
-                        </div>
-                        <div class="progress" style="height: 8px;">
-                            <div class="progress-bar" style="width: @completionRate.ToString(System.Globalization.CultureInfo.InvariantCulture)%; background-color: var(--color-success);"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+        <div class="pt-2 mt-2 border-top d-flex flex-wrap justify-content-between gap-2 small">
+            <a asp-controller="Users" asp-action="Index" asp-route-returnUrl="@currentUrl" class="admin-text-link admin-tabular">@Model.TongNguoiDung User</a>
+            <a asp-controller="Sellers" asp-action="Index" asp-route-returnUrl="@currentUrl" class="admin-text-link admin-tabular">@Model.TongCuaHang Shop</a>
+            <a asp-controller="Products" asp-action="Index" asp-route-returnUrl="@currentUrl" class="admin-text-link admin-tabular">@Model.TongSanPham @(HienThi.LaTiengAnh ? "Items" : "Tin SP")</a>
         </div>
     </div>
-</div>
+</section>
 
-<div class="panel mt-3" id="bang-ban-chay">
-    <div class="panel-head">
-        <h3>@L["E_DashTopProductsProfit"]</h3>
-        <a asp-controller="Products" asp-action="Index" asp-route-tab="ACTIVE">@L["E_AdminProducts"]</a>
+<!-- HÀNG 4 (5:7): Sản phẩm bán chạy & Lợi nhuận | Đơn hàng & Doanh thu mới nhất -->
+<section class="admin-dash-bottom-grid">
+    <div class="admin-ledger-panel admin-reveal-section" id="bang-ban-chay" data-rm-reveal="up">
+        <div class="admin-ledger-topbar">
+            <div class="fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-award" aria-hidden="true"></i>
+                <span>@L["E_DashTopProductsProfit"]</span>
+            </div>
+            <a class="btn-rm-outline btn-sm text-decoration-none" asp-controller="Products" asp-action="Index" asp-route-tab="ACTIVE" asp-route-returnUrl="@currentUrl">
+                <span>@L["E_AdminProducts"]</span>
+                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        @if (Model.SanPhamBanChay.Count == 0)
+        {
+            <div class="p-4 text-center admin-muted">@L["E_DashNoCompletedProducts"]</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 admin-table-stagger">
+                    <thead>
+                        <tr>
+                            <th class="text-nowrap" style="width: 58px;">@L["E_DashRank"]</th>
+                            <th>@L["E_AdminProducts"]</th>
+                            <th class="text-end text-nowrap">@L["E_DashRevenue"]</th>
+                            <th class="text-end text-nowrap">@L["E_DashProfit", Model.TyLeLoiNhuan]</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @for (var i = 0; i < Model.SanPhamBanChay.Count; i++)
+                    {
+                        var p = Model.SanPhamBanChay[i];
+                        var loiNhuanSp = Math.Round(p.Revenue * (Model.TyLeLoiNhuan / 100m), 0);
+                        var productUrl = Url.Action("Details", "Products", new { id = p.ProductId, returnUrl = currentUrl });
+                        <tr class="admin-clickable-row" data-href="@productUrl">
+                            <td class="text-nowrap">
+                                <span class="rm-pill @(i == 0 ? "rm-pill-dark" : "rm-pill-neutral") admin-tabular">#@(i + 1)</span>
+                            </td>
+                            <td>
+                                <a asp-controller="Products" asp-action="Details" asp-route-id="@p.ProductId" asp-route-returnUrl="@currentUrl" class="admin-text-link admin-row-title">@p.Name</a>
+                                <div class="small admin-muted admin-tabular">@p.ShopName · @p.QuantitySold @(HienThi.LaTiengAnh ? "sold" : "đã bán")</div>
+                            </td>
+                            <td class="text-end admin-tabular text-nowrap"><strong>@HienThi.Tien(p.Revenue)</strong></td>
+                            <td class="text-end admin-tabular text-nowrap fw-semibold" style="color: var(--rm-sage-700);">@HienThi.Tien(loiNhuanSp)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
     </div>
-    @if (Model.SanPhamBanChay.Count == 0)
-    {
-        <div class="empty">@L["E_DashNoCompletedProducts"]</div>
-    }
-    else
-    {
+
+    <div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up">
+        <div class="admin-ledger-topbar">
+            <div class="fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-receipt" aria-hidden="true"></i>
+                <span>@L["E_DashLatestOrders"]</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <button type="button" class="btn-rm-primary btn-sm" data-bs-toggle="modal" data-bs-target="#modalThemDoanhThu">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>@L["E_DashAddOrder"]</span>
+                </button>
+                <a class="btn-rm-outline btn-sm text-decoration-none" asp-controller="Orders" asp-action="Index" asp-route-returnUrl="@currentUrl">
+                    <span>@L["E_DashViewAll"]</span>
+                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </a>
+            </div>
+        </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle">
+            <table class="table table-hover align-middle mb-0 admin-table-stagger">
                 <thead>
                     <tr>
-                        <th>@L["E_DashRank"]</th>
+                        <th class="text-nowrap">@L["E_AuctionSessionCode"]</th>
                         <th>@L["E_AdminProducts"]</th>
-                        <th>@L["E_DashShop"]</th>
-                        <th class="text-center">@L["E_DashQuantitySold"]</th>
-                        <th class="text-end">@L["E_DashRevenue"]</th>
-                        <th class="text-end">@L["E_DashPlatformProfit", Model.TyLeLoiNhuan]</th>
+                        <th class="text-end text-nowrap">@L["E_DashRevenue"]</th>
+                        <th class="text-nowrap">@L["E_AuctionStatus"]</th>
+                        <th class="text-end text-nowrap">@L["E_DashAction"]</th>
                     </tr>
                 </thead>
                 <tbody>
-                @for (var i = 0; i < Model.SanPhamBanChay.Count; i++)
+                @foreach (var o in Model.DonMoiNhat)
                 {
-                    var p = Model.SanPhamBanChay[i];
-                    var loiNhuanSp = Math.Round(p.Revenue * (Model.TyLeLoiNhuan / 100m), 0);
-                    var productUrl = Url.Action("Details", "Products", new { id = p.ProductId });
-                    <tr class="admin-clickable-row" data-href="@productUrl">
-                        <td><span class="badge @(i == 0 ? "bg-success" : "bg-secondary")">#@(i + 1)</span></td>
+                    var loiNhuanDon = o.Status == "COMPLETED" ? Math.Round(o.Total * (Model.TyLeLoiNhuan / 100m), 0) : 0m;
+                    var orderUrl = Url.Action("Details", "Orders", new { id = o.Id, returnUrl = currentUrl });
+                    var cancelOrderConfirmJs = JsonSerializer.Serialize(L["E_DashCancelOrder", o.MaDon ?? ""].Value);
+                    <tr class="admin-clickable-row" data-href="@orderUrl">
+                        <td class="text-nowrap">
+                            <a asp-controller="Orders" asp-action="Details" asp-route-id="@o.Id" asp-route-returnUrl="@currentUrl"
+                               class="admin-order-code admin-text-link admin-tabular text-nowrap">@o.MaDon</a>
+                        </td>
                         <td>
-                            <a asp-controller="Products" asp-action="Details" asp-route-id="@p.ProductId" class="text-decoration-none text-dark admin-row-title"><strong>@p.Name</strong></a>
-                            @if (i == 0)
+                            <div class="admin-row-title">@o.FirstItem</div>
+                            <div class="small admin-muted">@o.BuyerName · @o.ShopName</div>
+                        </td>
+                        <td class="text-end admin-tabular text-nowrap">
+                            <strong>@HienThi.Tien(o.Total)</strong>
+                            @if (o.Status == "COMPLETED")
                             {
-                                <span class="badge bg-warning text-dark ms-1">@L["E_DashBestSeller"]</span>
+                                <div class="small fw-semibold" style="color: var(--rm-sage-700);">+@HienThi.Tien(loiNhuanDon)</div>
                             }
                         </td>
-                        <td>@p.ShopName</td>
-                        <td class="text-center"><b>@p.QuantitySold</b></td>
-                        <td class="text-end"><b>@HienThi.Tien(p.Revenue)</b></td>
-                        <td class="text-end text-success"><b>@HienThi.Tien(loiNhuanSp)</b></td>
+                        <td class="text-nowrap"><span class="@HienThi.LopTrangThai(o.Status)">@HienThi.TrangThaiDon(o.Status)</span></td>
+                        <td class="text-end text-nowrap">
+                            <div class="admin-action-group">
+                                <button type="button" class="btn-rm-outline btn-sm text-nowrap"
+                                        data-order-id="@o.Id"
+                                        data-order-code="@(o.MaDon ?? "")"
+                                        data-order-product="@(o.FirstItem ?? "")"
+                                        data-order-amount="@o.Total.ToString(inv)"
+                                        data-order-status="@o.Status"
+                                        onclick="openEditOrderModal(this)">
+                                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                                    <span>@L["E_DashEdit"]</span>
+                                </button>
+
+                                <div class="dropdown">
+                                    <button type="button" class="admin-kebab-btn" data-bs-toggle="dropdown"
+                                            data-bs-popper-config='{"strategy":"fixed"}' data-bs-auto-close="true"
+                                            aria-label="@HienThi.Chon("Thêm thao tác", "More actions")">
+                                        <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                                    </button>
+                                    <ul class="dropdown-menu dropdown-menu-end admin-kebab-menu">
+                                        <li>
+                                            <a class="dropdown-item" asp-controller="Orders" asp-action="Details"
+                                               asp-route-id="@o.Id" asp-route-returnUrl="@currentUrl">
+                                                <i class="bi bi-receipt" aria-hidden="true"></i>
+                                                <span>@HienThi.Chon("Chi tiết đơn hàng", "Order details")</span>
+                                            </a>
+                                        </li>
+                                        <li><hr class="dropdown-divider my-1" /></li>
+                                        <li>
+                                            <form asp-action="DeleteOrder" method="post" class="m-0" onsubmit="return confirm(@cancelOrderConfirmJs);">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="id" value="@o.Id" />
+                                                <button type="submit" class="dropdown-item is-danger">
+                                                    <i class="bi bi-trash3" aria-hidden="true"></i>
+                                                    <span>@L["E_DashDelete"]</span>
+                                                </button>
+                                            </form>
+                                        </li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </td>
                     </tr>
                 }
                 </tbody>
             </table>
         </div>
-    }
-</div>
-
-<div class="panel mt-3">
-    <div class="panel-head d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <h3 class="mb-0">@L["E_DashLatestOrders"]</h3>
-        <div class="d-flex gap-2 align-items-center">
-            <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#modalThemDoanhThu">
-                + @L["E_DashAddOrder"]
-            </button>
-            <a asp-controller="Orders" asp-action="Index">@L["E_DashViewAll"]</a>
-        </div>
     </div>
-    <div class="table-responsive">
-        <table class="table table-hover align-middle">
-            <thead>
-                <tr>
-                    <th>@L["E_AuctionSessionCode"]</th>
-                    <th>@L["E_AdminProducts"]</th>
-                    <th>@L["E_DashBuyer"]</th>
-                    <th>@L["E_DashShop"]</th>
-                    <th>@L["E_DashRevenue"]</th>
-                    <th>@L["E_DashProfit", Model.TyLeLoiNhuan]</th>
-                    <th>@L["E_AuctionStatus"]</th>
-                    <th class="text-end">@L["E_DashAction"]</th>
-                </tr>
-            </thead>
-            <tbody>
-            @foreach (var o in Model.DonMoiNhat)
-            {
-                var loiNhuanDon = o.Status == "COMPLETED" ? Math.Round(o.Total * (Model.TyLeLoiNhuan / 100m), 0) : 0m;
-                var orderUrl = Url.Action("Details", "Orders", new { id = o.Id });
-                <tr class="admin-clickable-row" data-href="@orderUrl">
-                    <td><a asp-controller="Orders" asp-action="Details" asp-route-id="@o.Id" class="text-decoration-none admin-row-title"><b>@o.MaDon</b></a></td>
-                    <td>@o.FirstItem</td>
-                    <td>@o.BuyerName</td>
-                    <td>@o.ShopName</td>
-                    <td><b>@HienThi.Tien(o.Total)</b></td>
-                    <td class="text-success">@(o.Status == "COMPLETED" ? HienThi.Tien(loiNhuanDon) : "—")</td>
-                    <td><span class="@HienThi.LopTrangThai(o.Status)">@HienThi.TrangThaiDon(o.Status)</span></td>
-                    <td class="text-end">
-                        <div class="d-inline-flex gap-1">
-                            <button type="button" class="btn btn-sm btn-outline-primary"
-                                    data-order-id="@o.Id"
-                                    data-order-code="@(o.MaDon ?? "")"
-                                    data-order-product="@(o.FirstItem ?? "")"
-                                    data-order-amount="@o.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)"
-                                    data-order-status="@o.Status"
-                                    onclick="openEditOrderModal(this)">
-                                @L["E_DashEdit"]
-                            </button>
-                            <form asp-action="DeleteOrder" method="post" class="d-inline" onsubmit="return confirm('@L["E_DashCancelOrder", o.MaDon ?? ""].Value');">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="id" value="@o.Id" />
-                                <button type="submit" class="btn btn-sm btn-outline-danger">@L["E_DashDelete"]</button>
-                            </form>
-                        </div>
-                    </td>
-                </tr>
-            }
-            </tbody>
-        </table>
-    </div>
-</div>
+</section>
 
 <!-- Modal Thêm Doanh Thu / Đơn Hàng -->
 <div class="modal fade" id="modalThemDoanhThu" tabindex="-1" aria-hidden="true">
@@ -423,8 +714,8 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["E_DashCancel"]</button>
-                <button type="submit" class="btn btn-success">@L["E_DashSave"]</button>
+                <button type="button" class="btn-rm-outline btn-sm" data-bs-dismiss="modal">@L["E_DashCancel"]</button>
+                <button type="submit" class="btn-rm-primary btn-sm">@L["E_DashSave"]</button>
             </div>
         </form>
     </div>
@@ -460,8 +751,8 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">@L["E_DashCancel"]</button>
-                <button type="submit" class="btn btn-primary">@L["E_DashUpdate"]</button>
+                <button type="button" class="btn-rm-outline btn-sm" data-bs-dismiss="modal">@L["E_DashCancel"]</button>
+                <button type="submit" class="btn-rm-primary btn-sm">@L["E_DashUpdate"]</button>
             </div>
         </form>
     </div>
@@ -480,60 +771,240 @@
             new bootstrap.Modal(document.getElementById('modalSuaDoanhThu')).show();
         }
 
-        window.addEventListener('load', () => {
-            if (typeof Chart === 'undefined') return;
+        (function () {
+            const modeSeg = document.getElementById('dashChartModeSeg');
+            const periodSeg = document.getElementById('dashPeriodSeg');
+            const funnelPanel = document.getElementById('dashFunnelPanel');
+            const revPanel = document.getElementById('dashRevenueChartPanel');
+            const subtitle = document.getElementById('dashMainSubtitle');
+            let chartInstance = null;
+            let currentPeriod = 'day';
 
-            const donutEl = document.getElementById('orderStatusDonut');
-            if (donutEl) {
-                new Chart(donutEl, {
-                    type: 'doughnut',
-                    data: {
-                        labels: @Html.Raw(statusLabelsJson),
-                        datasets: [{
-                            data: @Html.Raw(statusCountsJson),
-                            backgroundColor: ['#D4A359', '#6C8EAD', '#7BA098', '#8EB897', '#3F6B4F', '#C46A60'],
-                            borderWidth: 2,
-                            borderColor: '#FFFFFF'
-                        }]
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        cutout: '64%',
-                        plugins: {
-                            legend: { display: false }
+            async function ensureRevenueChart(mode) {
+                currentPeriod = mode || currentPeriod;
+                if (!revPanel) return;
+                if (typeof Chart === 'undefined') return;
+                const canvas = document.getElementById('adminDashChartCanvas');
+                if (!canvas) return;
+
+                if (!chartInstance) {
+                    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    chartInstance = new Chart(canvas, {
+                        data: {
+                            labels: [],
+                            datasets: [
+                                {
+                                    type: 'bar',
+                                    label: @Html.Raw(JsonSerializer.Serialize(L["E_ChartRevenue"].Value)),
+                                    data: [],
+                                    backgroundColor: 'rgba(41, 35, 29, 0.84)',
+                                    hoverBackgroundColor: '#68705A',
+                                    borderRadius: 5,
+                                    yAxisID: 'y'
+                                },
+                                {
+                                    type: 'line',
+                                    label: @Html.Raw(JsonSerializer.Serialize(L["E_ChartOrders"].Value)),
+                                    data: [],
+                                    borderColor: '#68705A',
+                                    backgroundColor: '#68705A',
+                                    borderWidth: 2.2,
+                                    pointRadius: 2.5,
+                                    tension: 0.32,
+                                    yAxisID: 'y1'
+                                }
+                            ]
+                        },
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            animation: reducedMotion ? false : { duration: 480, easing: 'easeOutQuart' },
+                            interaction: { mode: 'index', intersect: false },
+                            plugins: { legend: { position: 'bottom' } },
+                            scales: {
+                                y: { beginAtZero: true, ticks: { callback: v => Number(v).toLocaleString(revPanel.dataset.culture) } },
+                                y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { precision: 0 } }
+                            }
                         }
+                    });
+                }
+
+                const res = await fetch(revPanel.dataset.url + '?mode=' + currentPeriod, { headers: { Accept: 'application/json' } });
+                if (!res.ok) return;
+                const d = await res.json();
+                chartInstance.data.labels = d.labels;
+                chartInstance.data.datasets[0].data = d.revenue;
+                chartInstance.data.datasets[1].data = d.orders;
+                chartInstance.update();
+            }
+
+            if (modeSeg) {
+                modeSeg.addEventListener('click', (e) => {
+                    const btn = e.target.closest('button[data-panel]');
+                    if (!btn) return;
+                    modeSeg.querySelectorAll('button').forEach(b => {
+                        const on = b === btn;
+                        b.classList.toggle('on', on);
+                        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+                    });
+                    const showRevenue = btn.dataset.panel === 'revenue';
+                    funnelPanel.classList.toggle('d-none', showRevenue);
+                    revPanel.classList.toggle('d-none', !showRevenue);
+                    periodSeg.classList.toggle('d-none', !showRevenue);
+                    if (subtitle) {
+                        subtitle.textContent = showRevenue
+                            ? @Html.Raw(JsonSerializer.Serialize(HienThi.LaTiengAnh ? "Completed revenue vs newly created orders" : "Doanh thu hoàn tất và số lượt đơn phát sinh theo thời gian"))
+                            : @Html.Raw(JsonSerializer.Serialize(HienThi.LaTiengAnh ? "Conversion pipeline from total listings to paid online orders" : "Theo dõi tỷ lệ chuyển đổi từ tin đăng tới đơn hoàn tất & thanh toán online"));
                     }
+                    if (showRevenue) ensureRevenueChart(currentPeriod);
                 });
             }
 
-            const catEl = document.getElementById('categoryBarChart');
-            if (catEl) {
-                new Chart(catEl, {
-                    type: 'bar',
-                    data: {
-                        labels: @Html.Raw(catLabelsJson),
-                        datasets: [{
-                            label: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.LaTiengAnh ? "Products" : "Số sản phẩm")),
-                            data: @Html.Raw(catCountsJson),
-                            backgroundColor: 'rgba(104, 112, 90, 0.82)',
-                            hoverBackgroundColor: '#535B47',
-                            borderRadius: 6,
-                            barThickness: 18
-                        }]
-                    },
-                    options: {
-                        indexAxis: 'y',
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: { legend: { display: false } },
-                        scales: {
-                            x: { beginAtZero: true, ticks: { precision: 0 } },
-                            y: { grid: { display: false } }
-                        }
-                    }
+            if (periodSeg) {
+                periodSeg.addEventListener('click', (e) => {
+                    const btn = e.target.closest('button[data-mode]');
+                    if (!btn) return;
+                    periodSeg.querySelectorAll('button').forEach(b => {
+                        const on = b === btn;
+                        b.classList.toggle('on', on);
+                        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+                    });
+                    ensureRevenueChart(btn.dataset.mode);
                 });
             }
-        });
+
+            // Activity Matrix: Filter by Day / Month / Year, single-click selects, double-click opens Orders for that day
+            const actCard = document.getElementById('adminActivityCard');
+            if (actCard) {
+                const matrixUrl = actCard.dataset.matrixUrl;
+                const ordersIndexUrl = actCard.dataset.ordersIndexUrl;
+                const returnUrl = actCard.dataset.returnUrl || '';
+                const monthSel = document.getElementById('matrixMonthSelect');
+                const yearSel = document.getElementById('matrixYearSelect');
+                const dateInput = document.getElementById('matrixDateInput');
+                const gridEl = document.getElementById('matrixGridContainer');
+                const totalPill = document.getElementById('matrixTotalPill');
+                const rangeLabel = document.getElementById('matrixRangeLabel');
+                const readoutEl = document.getElementById('matrixSelectedReadout');
+
+                const lblOrderSuffix = @Html.Raw(JsonSerializer.Serialize(HienThi.LaTiengAnh ? "orders" : "đơn"));
+                const lblDblHint = @Html.Raw(JsonSerializer.Serialize(HienThi.LaTiengAnh ? "Double-click to open orders" : "Nhấn đúp để xem đơn"));
+
+                function intensityClass(orders, maxOrders) {
+                    if (!orders || orders <= 0) return '';
+                    const r = orders / Math.max(1, maxOrders);
+                    if (r >= 0.8) return 'd5';
+                    if (r >= 0.55) return 'd4';
+                    if (r >= 0.35) return 'd3';
+                    if (r >= 0.15) return 'd2';
+                    return 'd1';
+                }
+
+                function selectDayCell(isoDate) {
+                    if (!isoDate || !gridEl) return;
+                    let matchedCell = null;
+                    gridEl.querySelectorAll('.admin-matrix-cell').forEach(c => {
+                        const hit = c.dataset.iso === isoDate;
+                        c.classList.toggle('is-selected', hit);
+                        if (hit) matchedCell = c;
+                    });
+                    if (dateInput && dateInput.value !== isoDate) dateInput.value = isoDate;
+                    if (readoutEl) {
+                        if (matchedCell) {
+                            const ord = matchedCell.dataset.orders || '0';
+                            const rev = matchedCell.dataset.rev || '';
+                            readoutEl.textContent = matchedCell.dataset.full + ': ' + ord + ' ' + lblOrderSuffix + (rev ? ' · ' + rev : '');
+                        } else {
+                            readoutEl.textContent = isoDate.split('-').reverse().join('/');
+                        }
+                    }
+                }
+
+                function openDayOrders(isoDate) {
+                    if (!isoDate || !ordersIndexUrl) return;
+                    const qs = new URLSearchParams({ from: isoDate, to: isoDate });
+                    if (returnUrl) qs.set('returnUrl', returnUrl);
+                    window.location.href = ordersIndexUrl + '?' + qs.toString();
+                }
+
+                async function reloadMatrix(selectedIsoOverride) {
+                    if (!matrixUrl) return;
+                    const m = monthSel ? monthSel.value : '';
+                    const y = yearSel ? yearSel.value : '';
+                    const qs = new URLSearchParams();
+                    if (y) qs.set('year', y);
+                    if (m) qs.set('month', m);
+
+                    const res = await fetch(matrixUrl + '?' + qs.toString(), { headers: { Accept: 'application/json' } });
+                    if (!res.ok) return;
+                    const vm = await res.json();
+
+                    if (totalPill) totalPill.textContent = vm.totalOrders + ' ' + lblOrderSuffix;
+                    if (rangeLabel) rangeLabel.textContent = vm.rangeLabel;
+                    if (gridEl) {
+                        gridEl.innerHTML = '';
+                        let fallbackDay = null;
+                        vm.days.forEach((d, idx) => {
+                            if (d.orders > 0) fallbackDay = d;
+                            const btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = 'admin-matrix-cell ' + intensityClass(d.orders, vm.maxOrders);
+                            btn.style.setProperty('--rm-dot-i', String(idx));
+                            btn.dataset.iso = d.isoDate;
+                            btn.dataset.full = d.fullDateLabel;
+                            btn.dataset.orders = String(d.orders);
+                            btn.dataset.rev = d.revenueFormatted || '';
+                            btn.title = d.fullDateLabel + ': ' + d.orders + ' ' + lblOrderSuffix + (d.revenueFormatted ? ' (' + d.revenueFormatted + ')' : '') + ' — ' + lblDblHint;
+                            btn.textContent = String(d.dayNumber);
+                            gridEl.appendChild(btn);
+                        });
+                        const pick = (selectedIsoOverride && vm.days.find(d => d.isoDate === selectedIsoOverride))
+                            || fallbackDay
+                            || vm.days[vm.days.length - 1];
+                        if (pick) selectDayCell(pick.isoDate);
+                    }
+                }
+
+                if (gridEl) {
+                    gridEl.addEventListener('click', (e) => {
+                        const cell = e.target.closest('.admin-matrix-cell[data-iso]');
+                        if (!cell) return;
+                        selectDayCell(cell.dataset.iso);
+                    });
+
+                    gridEl.addEventListener('dblclick', (e) => {
+                        const cell = e.target.closest('.admin-matrix-cell[data-iso]');
+                        if (!cell) return;
+                        openDayOrders(cell.dataset.iso);
+                    });
+                }
+
+                if (monthSel) monthSel.addEventListener('change', () => reloadMatrix());
+                if (yearSel) yearSel.addEventListener('change', () => {
+                    if (monthSel && !monthSel.value) monthSel.value = '12';
+                    reloadMatrix();
+                });
+
+                if (dateInput) {
+                    dateInput.addEventListener('change', () => {
+                        const val = dateInput.value;
+                        if (!val) return;
+                        const existingCell = gridEl ? gridEl.querySelector('.admin-matrix-cell[data-iso="' + val + '"]') : null;
+                        if (existingCell) {
+                            selectDayCell(val);
+                        } else {
+                            const parts = val.split('-');
+                            if (parts.length === 3 && yearSel && monthSel) {
+                                yearSel.value = String(parseInt(parts[0], 10));
+                                monthSel.value = String(parseInt(parts[1], 10));
+                                reloadMatrix(val);
+                            } else {
+                                selectDayCell(val);
+                            }
+                        }
+                    });
+                }
+            }
+        })();
     </script>
 }

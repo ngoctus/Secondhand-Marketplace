@@ -1,0 +1,139 @@
+@using SecondHandMarketplace.Web.Common
+@model SecondHandMarketplace.Web.Services.BankAccounts.OrderRefundCardVm
+@{
+    var r = Model.Refund;
+    var bankInfo = VietQrBanks.TimTheoBin(r.NganHangNhan);
+    var statusBadge = r.TrangThai switch
+    {
+        "PENDING" => ("bg-warning text-dark", HienThi.Chon("Chờ sàn xử lý hoàn tiền", "Pending Refund")),
+        "PROCESSING" => ("bg-info text-dark", HienThi.Chon("Đang chi hoàn tiền", "Processing Refund")),
+        "COMPLETED" => ("bg-success", HienThi.Chon("Đã hoàn tiền thành công", "Refund Completed")),
+        "FAILED" => ("bg-danger", HienThi.Chon("Cần bổ sung / xử lý lại", "Needs Attention")),
+        _ => ("bg-secondary", r.TrangThai)
+    };
+    var hasBankInfo = !string.IsNullOrWhiteSpace(r.SoTaiKhoanNhan);
+}
+
+<div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-4 border-start border-4 @(r.TrangThai == "COMPLETED" ? "border-success" : "border-warning")">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <div>
+            <h6 class="fw-bold text-dark mb-1">
+                <i class="bi bi-arrow-counterclockwise text-primary me-1"></i>
+                @HienThi.Chon($"Yêu cầu hoàn tiền #{r.MaHoanTien}", $"Refund Request #{r.MaHoanTien}")
+            </h6>
+            <div class="small text-muted">@r.LyDoHoan</div>
+        </div>
+        <span class="badge @statusBadge.Item1 rounded-pill px-3 py-2">@statusBadge.Item2</span>
+    </div>
+
+    <div class="row g-3 small mb-3">
+        <div class="col-md-4">
+            <span class="text-muted d-block">@HienThi.Chon("Số tiền hoàn", "Refund Amount")</span>
+            <strong class="fs-6 text-danger">@r.SoTienHoan.ToString("N0")₫</strong>
+        </div>
+        <div class="col-md-4">
+            <span class="text-muted d-block">@HienThi.Chon("Phương thức hoàn", "Refund Method")</span>
+            <strong>@(r.PhuongThucHoan == "GATEWAY_API" ? "Cổng thanh toán (API)" : "Chuyển khoản VietQR")</strong>
+        </div>
+        <div class="col-md-4">
+            <span class="text-muted d-block">@HienThi.Chon("Tài khoản nhận hoàn", "Destination Account")</span>
+            @if (hasBankInfo)
+            {
+                <strong>@(bankInfo?.TenNgan ?? r.NganHangNhan) — @r.SoTaiKhoanNhan</strong>
+                <div class="text-muted">@r.TenChuTaiKhoan</div>
+            }
+            else
+            {
+                <span class="text-danger fw-semibold">@HienThi.Chon("Chưa có STK nhận hoàn", "Missing bank account")</span>
+            }
+        </div>
+    </div>
+
+    @if (r.TrangThai == "COMPLETED" && !string.IsNullOrWhiteSpace(r.MaGiaoDichHoan))
+    {
+        <div class="alert alert-success py-2 px-3 small mb-0 rounded-3">
+            <i class="bi bi-check-circle-fill me-1"></i>
+            @HienThi.Chon("Mã giao dịch đối soát:", "Refund Reference:") <strong>@r.MaGiaoDichHoan</strong>
+            @if (r.ThoiGianHoan.HasValue)
+            {
+                <span class="ms-2 text-muted">(@HienThi.NgayGio(r.ThoiGianHoan.Value))</span>
+            }
+        </div>
+    }
+    else if (Model.CanUpdateBankAccount)
+    {
+        <div class="bg-light rounded-3 p-3 border">
+            <div class="fw-semibold small text-dark mb-2">
+                <i class="bi bi-bank me-1 text-primary"></i>
+                @(hasBankInfo
+                    ? HienThi.Chon("Đổi tài khoản ngân hàng nhận tiền hoàn (nếu cần):", "Change refund destination bank account:")
+                    : HienThi.Chon("Bổ sung tài khoản ngân hàng để sàn chuyển khoản hoàn tiền cho bạn:", "Provide your bank account to receive the refund:"))
+            </div>
+
+            @if (Model.SavedBankAccounts.Count > 0)
+            {
+                <form asp-area="User" asp-controller="BankAccounts" asp-action="UpdateOrderRefundBank" method="post" class="row g-2 align-items-end mb-3">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="orderId" value="@Model.MaDonHang" />
+                    <input type="hidden" name="refundId" value="@r.MaHoanTien" />
+                    <div class="col-md-8">
+                        <label class="form-label small text-muted mb-1">@HienThi.Chon("Chọn từ tài khoản đã lưu", "Choose from saved accounts")</label>
+                        <select name="savedBankAccountId" class="form-select form-select-sm" required>
+                            @foreach (var acc in Model.SavedBankAccounts)
+                            {
+                                var b = VietQrBanks.TimTheoBin(acc.MaNganHang);
+                                <option value="@acc.MaTaiKhoanNH" selected="@acc.MacDinh">
+                                    @(b?.TenNgan ?? acc.TenNganHang) - @acc.SoTaiKhoan (@acc.TenChuTaiKhoan)@(acc.MacDinh ? " ★" : "")
+                                </option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill">
+                            @HienThi.Chon("Dùng tài khoản này", "Use Selected Account")
+                        </button>
+                    </div>
+                </form>
+            }
+
+            <details @(Model.SavedBankAccounts.Count == 0 ? "open" : "")>
+                <summary class="small text-primary fw-semibold" style="cursor: pointer;">
+                    @HienThi.Chon("+ Nhập tài khoản ngân hàng mới", "+ Enter a new bank account")
+                </summary>
+                <form asp-area="User" asp-controller="BankAccounts" asp-action="UpdateOrderRefundBank" method="post" class="row g-2 mt-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="orderId" value="@Model.MaDonHang" />
+                    <input type="hidden" name="refundId" value="@r.MaHoanTien" />
+                    <div class="col-md-4">
+                        <select name="maNganHang" class="form-select form-select-sm" required>
+                            <option value="">-- @HienThi.Chon("Ngân hàng", "Bank") --</option>
+                            @foreach (var b in VietQrBanks.All)
+                            {
+                                <option value="@b.Bin">@b.TenNgan (@b.Ma)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <input name="soTaiKhoan" class="form-control form-control-sm" required maxlength="30"
+                               placeholder="@HienThi.Chon("Số tài khoản", "Account number")" />
+                    </div>
+                    <div class="col-md-4">
+                        <input name="tenChuTaiKhoan" class="form-control form-control-sm text-uppercase" required maxlength="100"
+                               placeholder="@HienThi.Chon("Tên chủ TK", "Account holder")" />
+                    </div>
+                    <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2">
+                        <div class="form-check mb-0">
+                            <input class="form-check-input" type="checkbox" name="saveToProfile" value="true" id="saveBankProfile_@r.MaHoanTien" checked />
+                            <label class="form-check-label small text-muted" for="saveBankProfile_@r.MaHoanTien">
+                                @HienThi.Chon("Lưu vào hồ sơ để dùng lần sau", "Save to profile for future refunds")
+                            </label>
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                            @HienThi.Chon("Cập nhật STK nhận hoàn", "Save Refund Bank")
+                        </button>
+                    </div>
+                </form>
+            </details>
+        </div>
+    }
+</div>

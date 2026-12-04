@@ -1,125 +1,317 @@
-@model SecondHandMarketplace.Web.Services.ProductReview.ViolationPage
+@using SecondHandMarketplace.Web.Services.ProductReview
+@model ViolationPage
 @{
     ViewData["Title"] = L["Admin_Violations"].Value;
-}
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-            <h2 class="h4 fw-bold mb-1">@L["AdminVio_Title"]</h2>
-            <p class="text-muted small mb-0">@L["AdminVio_Desc", Model.Threshold]</p>
-        </div>
-        <span class="badge bg-secondary-subtle text-secondary border px-3 py-2 rounded-pill">
-            @L["AdminVio_TotalCount", Model.TotalItems]
-        </span>
-    </div>
-
-    @if (Model.SellerId is not null)
+    var f = Model.Filter ?? new ViolationFilter { SellerId = Model.SellerId, Page = Model.Page, PageSize = Model.PageSize };
+    var pageSizes = new[] { 6, 10, 20 };
+    var rawReturnUrl = ViewBag.ReturnUrl as string;
+    if (string.IsNullOrWhiteSpace(rawReturnUrl))
     {
-        <div class="alert alert-info rounded-4 border-0 shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
-            <div>
-                <span>@L["AdminVio_FilterSeller"] <strong>@Model.SellerName</strong> (#@Model.SellerId)</span>
-                @if (Model.SellerEffectiveViolations is not null && Model.SellerTotalViolations is not null)
-                {
-                    <span class="ms-2">
-                        · @L["AdminVio_Effective"] <strong>@Model.SellerEffectiveViolations / @Model.Threshold</strong>
-                        · @L["AdminVio_TotalHistory"] <strong>@Model.SellerTotalViolations</strong>
-                    </span>
-                }
-                @if (Model.SellerViolationResetAt is not null)
-                {
-                    <span class="ms-2 small text-muted">@L["AdminVio_ResetAt", HienThi.NgayGio(Model.SellerViolationResetAt.Value)]</span>
-                }
-            </div>
-            <a asp-action="Index" class="btn btn-sm btn-outline-primary rounded-pill px-3">@L["AdminVio_ViewAll"]</a>
+        rawReturnUrl = Context.Request.Query["returnUrl"].ToString();
+    }
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    ViewData["HasBackLink"] = safeReturnUrl is not null;
+    var backLabel = safeReturnUrl switch
+    {
+        var u when u is not null && u.Contains("/Admin/Products/Details", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại chi tiết sản phẩm", "Back to product details"),
+        var u when u is not null && u.Contains("/Admin/Users/Details", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại chi tiết người dùng", "Back to user details"),
+        var u when u is not null && u.Contains("/Admin/Sellers/Details", StringComparison.OrdinalIgnoreCase)
+            => HienThi.Chon("Quay lại chi tiết cửa hàng", "Back to shop details"),
+        not null => HienThi.Chon("Quay lại trang trước", "Back to previous page"),
+        _ => null
+    };
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var hasAnyFilter = Model.SellerId is not null
+        || !string.IsNullOrWhiteSpace(f.Q)
+        || !string.IsNullOrWhiteSpace(f.Level)
+        || !string.IsNullOrWhiteSpace(f.Source)
+        || !string.IsNullOrWhiteSpace(f.Scope)
+        || !string.IsNullOrWhiteSpace(f.Sort);
+
+    string BuildUrl(
+        int? sellerId = null, bool keepSeller = true,
+        string? q = null, bool keepQ = true,
+        string? level = null, bool keepLevel = true,
+        string? source = null, bool keepSource = true,
+        string? scope = null, bool keepScope = true,
+        string? sort = null, bool keepSort = true,
+        int? nextSize = null) =>
+        Url.Action("Index", new
+        {
+            sellerId = keepSeller ? (sellerId ?? Model.SellerId) : sellerId,
+            q = keepQ ? (q ?? f.Q) : q,
+            level = keepLevel ? (level ?? f.Level) : level,
+            source = keepSource ? (source ?? f.Source) : source,
+            scope = keepScope ? (scope ?? f.Scope) : scope,
+            sort = keepSort ? (sort ?? f.Sort) : sort,
+            pageSize = nextSize ?? Model.PageSize,
+            returnUrl = safeReturnUrl
+        }) ?? "#";
+}
+
+<div data-rm-ajax-root data-rm-ajax-path="@Url.Action("Index")">
+    @if (safeReturnUrl is not null)
+    {
+        <div>
+            <a href="@safeReturnUrl" class="admin-back-link">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                <span>@backLabel</span>
+            </a>
         </div>
     }
 
-    <div class="card border-0 shadow-sm rounded-4 bg-white overflow-hidden">
+    <div class="page-head">
+        <div>
+            <h2>@L["AdminVio_Title"]</h2>
+            <p class="muted">@L["AdminVio_Desc", Model.Threshold]</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2" data-rm-ajax-slot="header-actions">
+            @if (hasAnyFilter)
+            {
+                <a class="btn-rm-outline btn-sm text-decoration-none" asp-action="Index" asp-route-pageSize="@Model.PageSize" asp-route-returnUrl="@safeReturnUrl">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    <span>@HienThi.Chon("Xóa lọc", "Clear filters")</span>
+                </a>
+            }
+            <span class="rm-pill rm-pill-neutral admin-tabular">
+                <i class="bi bi-shield-exclamation" aria-hidden="true"></i>
+                <span>@L["AdminVio_TotalCount", Model.TotalItems]</span>
+            </span>
+        </div>
+    </div>
+
+    <div data-rm-ajax-slot="seller-banner">
+        @if (Model.SellerId is not null)
+        {
+            var effectivePct = Model.Threshold > 0 && Model.SellerEffectiveViolations is int eff
+                ? Math.Min(100, (int)Math.Round(eff * 100.0 / Model.Threshold))
+                : 0;
+            var meterCls = effectivePct >= 80 ? "is-danger" : (effectivePct >= 40 ? "is-warn" : "");
+
+            <div class="admin-detail-card mb-4">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                    <div class="flex-grow-1">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span>@L["AdminVio_FilterSeller"]</span>
+                            <a asp-controller="Users" asp-action="Details" asp-route-id="@Model.SellerId" asp-route-returnUrl="@currentUrl"
+                               class="fw-bold admin-text-link">@Model.SellerName</a>
+                            <span class="rm-pill rm-pill-neutral admin-tabular">#@Model.SellerId</span>
+                        </div>
+                        <div class="small admin-muted d-flex flex-wrap align-items-center gap-3">
+                            @if (Model.SellerEffectiveViolations is not null && Model.SellerTotalViolations is not null)
+                            {
+                                <span class="admin-tabular">@L["AdminVio_Effective"] <strong>@Model.SellerEffectiveViolations / @Model.Threshold</strong></span>
+                                <span class="admin-tabular">@L["AdminVio_TotalHistory"] <strong>@Model.SellerTotalViolations</strong></span>
+                            }
+                            @if (Model.SellerViolationResetAt is not null)
+                            {
+                                <span class="admin-tabular">@L["AdminVio_ResetAt", HienThi.NgayGio(Model.SellerViolationResetAt.Value)]</span>
+                            }
+                        </div>
+                        @if (Model.SellerEffectiveViolations is not null)
+                        {
+                            <div class="admin-violation-meter mt-2" style="max-width: 320px;">
+                                <div class="admin-violation-meter-fill @meterCls" style="width: @effectivePct%;"></div>
+                            </div>
+                        }
+                    </div>
+                    <a href="@BuildUrl(sellerId: null, keepSeller: false)" class="btn-rm-outline btn-sm text-decoration-none">
+                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                        <span>@L["AdminVio_ViewAll"]</span>
+                    </a>
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Bộ lọc & Tìm kiếm -->
+    <form method="get" class="admin-filter-card" id="adminViolationsFilterForm" data-rm-ajax-form>
+        @if (Model.SellerId is not null)
+        {
+            <input type="hidden" name="sellerId" value="@Model.SellerId" />
+        }
+        @if (safeReturnUrl is not null)
+        {
+            <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+        }
+        <input type="hidden" name="pageSize" value="@Model.PageSize" />
+
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-md-4 flex-grow-1">
+                <input name="q" value="@f.Q" class="form-control"
+                       placeholder="@HienThi.Chon("Tìm người bán, email, sản phẩm, từ khóa...", "Search seller, email, product, keyword...")"
+                       aria-label="@HienThi.Chon("Tìm kiếm lịch sử vi phạm", "Search violation history")" />
+            </div>
+            <div class="col-6 col-md-2">
+                <select name="level" class="form-select" aria-label="@HienThi.Chon("Mức độ", "Level")">
+                    <option value="">@HienThi.Chon("Mọi mức độ", "All levels")</option>
+                    <option value="HIGH" selected="@(f.Level == "HIGH")">HIGH</option>
+                    <option value="LOW" selected="@(f.Level == "LOW")">LOW</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <select name="source" class="form-select" aria-label="@HienThi.Chon("Nguồn ghi nhận", "Source")">
+                    <option value="">@HienThi.Chon("Mọi nguồn", "All sources")</option>
+                    <option value="AUTO_HIGH" selected="@(f.Source == "AUTO_HIGH")">@L["AdminVio_SourceAutoHigh"]</option>
+                    <option value="ADMIN_XAC_NHAN_LOW" selected="@(f.Source == "ADMIN_XAC_NHAN_LOW")">@L["AdminVio_SourceAdminReject"]</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <select name="scope" class="form-select" aria-label="@HienThi.Chon("Hiệu lực tính gậy", "Violation status")">
+                    <option value="">@HienThi.Chon("Tất cả thời điểm", "All periods")</option>
+                    <option value="effective" selected="@(f.Scope == "effective")">@L["AdminVio_BadgeEffective"]</option>
+                    <option value="archived" selected="@(f.Scope == "archived")">@L["AdminVio_BadgeBeforeUnlock"]</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <select name="sort" class="form-select" aria-label="@HienThi.Chon("Sắp xếp", "Sort")">
+                    <option value="" selected="@(string.IsNullOrEmpty(f.Sort) || f.Sort == "newest")">@HienThi.Chon("Mới nhất trước", "Newest first")</option>
+                    <option value="oldest" selected="@(f.Sort == "oldest")">@HienThi.Chon("Cũ nhất trước", "Oldest first")</option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn-rm-primary btn-sm">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>@L["Btn_Filter"]</span>
+                </button>
+            </div>
+        </div>
+
+        <div data-rm-ajax-slot="chips">
+        @if (!string.IsNullOrWhiteSpace(f.Q) || !string.IsNullOrWhiteSpace(f.Level) || !string.IsNullOrWhiteSpace(f.Source) || !string.IsNullOrWhiteSpace(f.Scope))
+        {
+            <div class="admin-active-chips mt-3">
+                @if (!string.IsNullOrWhiteSpace(f.Q))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(q: null, keepQ: false)">
+                        <span>"@f.Q"</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (!string.IsNullOrWhiteSpace(f.Level))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(level: null, keepLevel: false)">
+                        <span>@f.Level</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (!string.IsNullOrWhiteSpace(f.Source))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(source: null, keepSource: false)">
+                        <span>@(f.Source == "AUTO_HIGH" ? L["AdminVio_SourceAutoHigh"].Value : L["AdminVio_SourceAdminReject"].Value)</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (!string.IsNullOrWhiteSpace(f.Scope))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(scope: null, keepScope: false)">
+                        <span>@(f.Scope == "effective" ? L["AdminVio_BadgeEffective"].Value : L["AdminVio_BadgeBeforeUnlock"].Value)</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+            </div>
+        }
+        </div>
+    </form>
+
+    <div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up" data-rm-ajax-slot="table">
+        <div class="admin-ledger-topbar">
+            <span class="muted small admin-tabular">@L["AdminVio_TotalCount", Model.TotalItems]</span>
+            <div class="admin-pagesize-bar" role="group" aria-label="@HienThi.Chon("Số dòng mỗi trang", "Rows per page")">
+                <span class="small text-muted">@HienThi.Chon("Hiển thị:", "Show:")</span>
+                @foreach (var size in pageSizes)
+                {
+                    <a class="admin-pagesize-btn @(Model.PageSize == size ? "is-active" : "")"
+                       href="@BuildUrl(nextSize: size)">@size</a>
+                }
+            </div>
+        </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light small text-muted">
+            <table class="table table-hover align-middle mb-0 admin-table-stagger">
+                <thead>
                     <tr>
-                        <th class="ps-3">@L["Admin_Time"]</th>
+                        <th>@L["Admin_Time"]</th>
                         <th>@L["AdminMod_Seller"]</th>
                         <th>@L["AdminVio_ColAccount"]</th>
                         <th>@L["AdminVio_ColCount"]</th>
                         <th>@L["AdminMod_ColProduct"]</th>
                         <th>@L["AdminVio_ColLevelSource"]</th>
                         <th>@L["AdminMod_ColKeyword"]</th>
-                        <th class="pe-3">@L["AdminVio_ColConfirmedBy"]</th>
+                        <th>@L["AdminVio_ColConfirmedBy"]</th>
                     </tr>
                 </thead>
                 <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-5">
+                            <i class="bi bi-inbox fs-4 d-block mb-2" aria-hidden="true"></i>
+                            @L["AdminVio_Empty"]
+                        </td>
+                    </tr>
+                }
                 @foreach (var v in Model.Items)
                 {
                     <tr>
-                        <td class="ps-3">
-                            <div class="small text-nowrap">@HienThi.NgayGio(v.ThoiGian)</div>
-                            @if (v.LaViPhamHieuLuc)
-                            {
-                                <span class="badge bg-warning text-dark mt-1">@L["AdminVio_BadgeEffective"]</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-light text-muted border mt-1">@L["AdminVio_BadgeBeforeUnlock"]</span>
-                            }
+                        <td>
+                            <div class="small admin-muted text-nowrap admin-tabular">@HienThi.NgayGio(v.ThoiGian)</div>
+                            <div class="mt-1">
+                                @if (v.LaViPhamHieuLuc)
+                                {
+                                    <span class="rm-pill rm-pill-warn">@L["AdminVio_BadgeEffective"]</span>
+                                }
+                                else
+                                {
+                                    <span class="rm-pill rm-pill-neutral">@L["AdminVio_BadgeBeforeUnlock"]</span>
+                                }
+                            </div>
                         </td>
                         <td>
-                            <a asp-action="Index" asp-route-sellerId="@v.MaNguoiBan" class="fw-semibold text-decoration-none">@v.TenNguoiBan</a>
-                            <div class="small text-muted">@v.EmailNguoiBan</div>
+                            <a href="@BuildUrl(sellerId: v.MaNguoiBan, keepSeller: false)" class="admin-row-title admin-text-link">@v.TenNguoiBan</a>
+                            <div class="small admin-muted">@v.EmailNguoiBan</div>
                         </td>
                         <td>
-                            <span class="badge @(v.TrangThaiNguoiBan == "ACTIVE" ? "bg-success" : "bg-danger")">
+                            <span class="st @(v.TrangThaiNguoiBan == "ACTIVE" ? "st-active" : "st-locked")">
                                 @HienThi.TrangThaiTaiKhoan(v.TrangThaiNguoiBan)
                             </span>
                             @if (v.TrangThaiNguoiBan == "LOCKED")
                             {
                                 <div class="mt-1">
-                                    <a class="small" asp-controller="Users" asp-action="Index" asp-route-search="@v.EmailNguoiBan">@L["AdminVio_UnlockLink"]</a>
+                                    <a class="small admin-text-link" asp-controller="Users" asp-action="Details" asp-route-id="@v.MaNguoiBan" asp-route-returnUrl="@currentUrl">
+                                        @L["AdminVio_UnlockLink"]
+                                    </a>
                                 </div>
                             }
                         </td>
                         <td>
-                            <div><strong>@v.ViPhamHieuLuc / @Model.Threshold</strong> <span class="small text-muted">@L["AdminVio_EffectiveUnit"]</span></div>
-                            <div class="small text-muted">@L["AdminVio_TotalHistoryRow", v.TongViPham]</div>
+                            <div class="admin-tabular"><strong class="fw-semibold">@v.ViPhamHieuLuc / @Model.Threshold</strong> <span class="small admin-muted">@L["AdminVio_EffectiveUnit"]</span></div>
+                            <div class="small admin-muted admin-tabular">@L["AdminVio_TotalHistoryRow", v.TongViPham]</div>
                             @if (v.MocTinhViPham is not null)
                             {
-                                <div class="small text-muted">Reset: @HienThi.NgayGio(v.MocTinhViPham.Value)</div>
+                                <div class="small admin-muted admin-tabular">Reset: @HienThi.NgayGio(v.MocTinhViPham.Value)</div>
                             }
                         </td>
                         <td>
-                            <a asp-controller="Products" asp-action="Details" asp-route-id="@v.MaSanPham" class="fw-semibold text-decoration-none">@v.TenSanPham</a>
-                            <div class="small text-muted">@L["AdminVio_TurnLabel", v.MaLuotKiemDuyet]</div>
+                            <a asp-controller="Products" asp-action="Details" asp-route-id="@v.MaSanPham" asp-route-returnUrl="@currentUrl" class="admin-row-title admin-text-link">@v.TenSanPham</a>
+                            <div class="small admin-muted admin-tabular">@L["AdminVio_TurnLabel", v.MaLuotKiemDuyet]</div>
                         </td>
                         <td>
-                            <span class="badge @(v.MucDo == "HIGH" ? "bg-danger" : "bg-warning text-dark")">@v.MucDo</span>
-                            <div class="small text-muted mt-1">@(v.NguonGhiNhan == "AUTO_HIGH" ? L["AdminVio_SourceAutoHigh"].Value : L["AdminVio_SourceAdminReject"].Value)</div>
+                            <span class="rm-pill @(v.MucDo == "HIGH" ? "rm-pill-danger" : "rm-pill-warn")">@v.MucDo</span>
+                            <div class="small admin-muted mt-1">@(v.NguonGhiNhan == "AUTO_HIGH" ? L["AdminVio_SourceAutoHigh"].Value : L["AdminVio_SourceAdminReject"].Value)</div>
                         </td>
                         <td class="small">@string.Join(", ", v.Matches.Select(m => m.Phrase).Distinct())</td>
-                        <td class="pe-3 small">@(v.TenQuanTriVien ?? "—")</td>
+                        <td class="small admin-muted">@(v.TenQuanTriVien ?? "—")</td>
                     </tr>
-                }
-                @if (Model.Items.Count == 0)
-                {
-                    <tr><td colspan="8" class="text-center text-muted py-5">@L["AdminVio_Empty"]</td></tr>
                 }
                 </tbody>
             </table>
         </div>
     </div>
 
-    <div class="d-flex justify-content-between align-items-center mt-3">
-        <span class="small text-muted">@L["AdminVio_TotalCount", Model.TotalItems]</span>
-        <div class="d-flex gap-2 align-items-center">
-            @if (Model.Page > 1)
-            {
-                <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-sellerId="@Model.SellerId" asp-route-page="@(Model.Page - 1)">@L["Btn_Prev"]</a>
-            }
-            <span class="small">@L["Common_Page"] @Model.Page / @Math.Max(1, Model.TotalPages)</span>
-            @if (Model.Page < Model.TotalPages)
-            {
-                <a class="btn btn-sm btn-outline-secondary" asp-action="Index" asp-route-sellerId="@Model.SellerId" asp-route-page="@(Model.Page + 1)">@L["Btn_Next"]</a>
-            }
-        </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3" data-rm-ajax-slot="pager">
+        <span class="muted small admin-tabular">@L["AdminVio_TotalCount", Model.TotalItems]</span>
+        <partial name="_Pager" model="new PagerVm(Model.Page, Math.Max(1, Model.TotalPages))" />
     </div>
 </div>

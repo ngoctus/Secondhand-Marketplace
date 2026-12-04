@@ -20,7 +20,7 @@
 
     <!-- Thanh bộ lọc trạng thái đơn hàng -->
     <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-2">
-        <div class="d-flex flex-nowrap overflow-auto gap-2 py-1 px-2">
+        <div class="d-flex flex-nowrap flex-lg-wrap overflow-auto rm-filter-scroll gap-2 py-1 px-2">
             <a class="btn btn-sm rounded-pill px-3 text-nowrap fw-semibold @(string.IsNullOrEmpty(currentFilter) ? "btn-rm-primary" : "btn-light text-secondary")" 
                asp-area="User" asp-controller="Orders" asp-action="Index">@L["Order_FilterAll"]</a>
 
@@ -49,7 +49,7 @@
     {
         <div class="card text-center p-5 border-0 rounded-4 shadow-sm bg-white my-4 rm-empty-state">
             <div class="card-body">
-                <div class="display-3 text-muted mb-3">&#128230;</div>
+                <div class="rm-empty-icon mx-auto mb-3" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
                 <h4 class="fw-bold text-dark mb-2">@L["Order_EmptyTitle"]</h4>
                 <p class="text-secondary small mb-4">@L["Order_EmptyDesc"]</p>
                 <a asp-area="" asp-controller="Products" asp-action="Index" class="btn btn-rm-primary px-4 py-2 rounded-pill fw-semibold">
@@ -65,12 +65,24 @@
             <div class="card mb-4 border-0 shadow-sm rounded-4 overflow-hidden bg-white rm-order-card-mobile">
                 <!-- Header của đơn hàng -->
                 <div class="card-header bg-light py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div>
+                    <div class="d-flex align-items-center flex-wrap gap-2">
                         <span class="fw-bold text-dark"><i class="bi bi-shop text-success me-1"></i> @don.TenShop</span>
-                        <span class="text-muted mx-2">|</span>
+                        @if (!string.Equals(don.TrangThaiShop, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1" style="font-size: 11px;">
+                                <i class="bi bi-lock-fill me-1"></i>@HienThi.Chon("Shop đang bị khóa", "Shop Locked")
+                            </span>
+                        }
+                        <span class="text-muted">|</span>
                         <span class="font-monospace text-secondary small">@string.Format(L["Order_OrderCode"].Value, don.MaDon)</span>
                     </div>
-                    <div>
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        @if (don.HinhThucNhan == "GAP_TRUC_TIEP")
+                        {
+                            <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1" style="font-size: 11px;">
+                                <i class="bi bi-people-fill me-1"></i>@HienThi.Chon("Gặp mặt trực tiếp", "Meetup")
+                            </span>
+                        }
                         <span class="badge @(don.TrangThai switch {
                             "PENDING" => "bg-warning text-dark",
                             "CONFIRMED" => "bg-info text-dark",
@@ -90,13 +102,14 @@
                     @foreach (var sp in don.ChiTiet)
                     {
                         <div class="d-flex align-items-center gap-3 py-2 border-bottom">
-                            <img src="@(string.IsNullOrEmpty(sp.AnhDaiDien) ? "https://placehold.co/60x60?text=SP" : sp.AnhDaiDien)" 
-                                 class="rounded-3 border" style="width: 60px; height: 60px; object-fit: cover;" alt="@sp.TenSanPham" />
+                            <img src="@(string.IsNullOrEmpty(sp.AnhDaiDien) ? "/uploads/products/placeholder.svg" : sp.AnhDaiDien)" 
+                                 class="rounded-3 border" style="width: 60px; height: 60px; object-fit: cover;" alt="@sp.TenSanPham"
+                                 onerror="this.src='/uploads/products/placeholder.svg';" />
                             <div class="flex-grow-1 min-w-0">
                                 <div class="fw-semibold text-truncate text-dark">@sp.TenSanPham</div>
                                 <div class="text-muted small" style="font-size: 11px;">@L["Order_UniqueQuantity"]</div>
                             </div>
-                            <div class="fw-bold text-success text-nowrap">@sp.Gia.ToString("N0") ₫</div>
+                            <div class="fw-bold text-success text-nowrap">@HienThi.Tien(sp.Gia)</div>
                         </div>
                     }
 
@@ -112,7 +125,7 @@
                         <div class="d-flex align-items-center gap-3">
                             <div>
                                 <span class="text-muted small">@L["Order_Total"]</span>
-                                <span class="h5 fw-bold text-success ms-1 mb-0">@don.TongTien.ToString("N0") ₫</span>
+                                <span class="h5 fw-bold text-success ms-1 mb-0">@HienThi.Tien(don.TongTien)</span>
                             </div>
                             <a asp-area="User" asp-controller="Orders" asp-action="ChiTiet" asp-route-id="@don.MaDonHang" 
                                class="btn btn-rm-outline btn-sm rounded-pill px-3 fw-semibold">

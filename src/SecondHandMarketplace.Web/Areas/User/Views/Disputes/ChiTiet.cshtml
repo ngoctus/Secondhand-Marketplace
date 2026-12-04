@@ -5,16 +5,21 @@
     var isSeller = userId == Model.MaChuShop;
     var isBuyer = userId == Model.MaNguoiTao;
 
-    var badgeClass = Model.TrangThai switch
-    {
-        "OPEN" => "bg-warning text-dark",
-        "PROCESSING" => "bg-info text-dark",
-        "RESOLVED" => "bg-success text-white",
-        "REJECTED" => "bg-secondary text-white",
-        _ => "bg-light text-dark"
-    };
+    var isRefundPending = Model.TrangThai == "RESOLVED" && Model.TrangThaiThanhToan == "REFUND_DUE";
+    var badgeClass = isRefundPending
+        ? "bg-warning text-dark"
+        : Model.TrangThai switch
+        {
+            "OPEN" => "bg-warning text-dark",
+            "PROCESSING" => "bg-info text-dark",
+            "RESOLVED" => "bg-success text-white",
+            "REJECTED" => "bg-secondary text-white",
+            _ => "bg-light text-dark"
+        };
 
-    var statusText = HienThi.TrangThaiTranhChap(Model.TrangThai);
+    var statusText = isRefundPending
+        ? HienThi.Chon("Chờ hoàn tiền", "Pending Refund")
+        : HienThi.TrangThaiTranhChap(Model.TrangThai);
     var buyerEvidenceUrl = Model.BangChungAnh?.StartsWith("/uploads/disputes/", StringComparison.OrdinalIgnoreCase) == true
         ? $"/private-evidence/disputes/{Model.MaTranhChap}/buyer" : Model.BangChungAnh;
     var sellerEvidenceUrl = Model.AnhPhanHoi?.StartsWith("/uploads/disputes/", StringComparison.OrdinalIgnoreCase) == true
@@ -64,6 +69,20 @@
             <div class="col-sm-6 col-md-3">
                 <span class="text-muted d-block">@L["Dispute_OrderTotal"]</span>
                 <strong class="text-success fs-6">@Model.TongTien.ToString("N0") ₫</strong>
+            </div>
+            <div class="col-sm-6 col-md-4">
+                <span class="text-muted d-block">@L["OrderDetail_PaymentMethodLabel"]</span>
+                <strong class="text-dark">@HienThi.PhuongThucThanhToan(Model.PhuongThucThanhToan)</strong>
+            </div>
+            <div class="col-sm-6 col-md-4">
+                <span class="text-muted d-block">@L["OrderDetail_PaymentStatusLabel"]</span>
+                <span class="badge @(Model.TrangThaiThanhToan == "PAID" ? "bg-success-subtle text-success" : Model.TrangThaiThanhToan == "REFUND_DUE" ? "bg-warning text-dark" : Model.TrangThaiThanhToan == "REFUNDED" ? "bg-info text-dark" : "bg-secondary-subtle text-dark")">
+                    @HienThi.TrangThaiThanhToan(Model.TrangThaiThanhToan)
+                </span>
+            </div>
+            <div class="col-sm-6 col-md-4">
+                <span class="text-muted d-block">@L["OrderDetail_StatusLabel"]</span>
+                <span class="badge bg-light text-dark border">@HienThi.TrangThaiDon(Model.TrangThaiDonHang, Model.HinhThucNhan)</span>
             </div>
         </div>
     </div>
@@ -125,7 +144,9 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">@L["Dispute_ShopEvidenceLabel"]</label>
-                        <input type="file" name="fileDinhKem" class="form-control form-control-sm rounded-3" accept=".jpg,.jpeg,.png,.webp" />
+                        <input type="file" name="fileDinhKem" class="form-control form-control-sm rounded-3" accept=".jpg,.jpeg,.png,.webp" data-rm-image-editor data-editor-aspect="free" data-editor-max-width="1600" />
+<link rel="stylesheet" href="~/css/features/image-upload-editor.css" asp-append-version="true" />
+<script src="~/js/image-upload-editor.js" asp-append-version="true"></script>
                         <div class="form-text small">@L["Dispute_ShopEvidenceHint"]</div>
                     </div>
                     <button type="submit" class="btn btn-rm-primary rounded-pill px-4 fw-semibold">

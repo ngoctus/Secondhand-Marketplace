@@ -8,6 +8,9 @@ public sealed record TinhThanhItem(int Ma, string Ten);
 /// <summary>Một xã/phường để đổ vào dropdown.</summary>
 public sealed record PhuongXaItem(int Ma, string Ten);
 
+/// <summary>Kết quả khớp địa danh từ tên tỉnh/phường bên ngoài vào danh mục chuẩn.</summary>
+public sealed record KhuVucMatchResult(int? MaTinh, string? TenTinh, int? MaXa, string? TenXa);
+
 /// <summary>Danh mục khu vực (tỉnh/thành → xã/phường) và khu vực người dùng đã chọn (lưu cookie).</summary>
 public interface IKhuVucService
 {
@@ -26,4 +29,8 @@ public interface IKhuVucService
 
     /// <summary>Kiểm tra rồi ghi cookie. Trả false (không ghi gì) nếu tỉnh/xã không hợp lệ. maTinh null = xóa lựa chọn.</summary>
     Task<bool> LuuKhuVucDaChonAsync(HttpContext httpContext, int? maTinh, int? maXa, CancellationToken cancellationToken = default);
+
+    /// <summary>Khớp tên tỉnh/phường (từ GPS/Nominatim/IP) về mã Tỉnh/Xã trong database.</summary>
+    Task<KhuVucMatchResult> MatchKhuVucAsync(string? provinceHint, string? wardHint, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new KhuVucMatchResult(null, null, null, null));
 }

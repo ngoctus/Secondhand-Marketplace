@@ -1,0 +1,143 @@
+/* ===== Module Thanh toan API Ngan hang (Nguoi 2) - CSS doc lap ===== */
+.rm-pay-shell {
+    max-width: 820px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.rm-pay-card {
+    background: #ffffff;
+    border: 1px solid var(--color-border-subtle, #E8DEC9);
+    border-radius: 16px;
+    padding: 20px 24px;
+    box-shadow: var(--rm-shadow-card, 0 2px 10px rgba(41, 35, 29, 0.045));
+}
+
+.rm-pay-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.rm-pay-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: rgba(104, 112, 90, 0.12);
+    color: #68705A;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+}
+
+.rm-pay-timer {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--color-surface, #F8F5EE);
+    border: 1px solid var(--color-border, #D5C8B3);
+    color: var(--color-text-primary, #29231D);
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.rm-pay-timer.is-warning {
+    background: #F6ECDA;
+    border-color: #DFCAA6;
+    color: #633E1B;
+}
+
+.rm-pay-timer.is-expired {
+    background: #F8E8E5;
+    border-color: #E6BFB8;
+    color: #7A2B22;
+}
+
+.rm-pay-providers {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+}
+
+.rm-pay-provider-tile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1.5px solid #e2e8f0;
+    background: #ffffff;
+    text-decoration: none;
+    color: #1e293b;
+    transition: all 0.15s ease;
+}
+
+.rm-pay-provider-tile:hover {
+    border-color: #68705A;
+    background: #f8faf6;
+}
+
+.rm-pay-provider-tile.is-active {
+    border-color: #68705A;
+    background: rgba(104, 112, 90, 0.08);
+    box-shadow: 0 0 0 2px rgba(104, 112, 90, 0.14);
+}
+
+.rm-pay-qr-box {
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    border-radius: 14px;
+    padding: 20px;
+    text-align: center;
+}
+
+.rm-pay-qr-box img {
+    max-width: 240px;
+    width: 100%;
+    border-radius: 10px;
+    background: #ffffff;
+    padding: 8px;
+    border: 1px solid #e2e8f0;
+}
+
+.rm-pay-escrow-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    font-size: 13px;
+}
+
+.rm-pay-sim-box {
+    background: #fffbeb;
+    border: 1px dashed #f59e0b;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+
+.rm-pay-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.rm-pay-status-badge.is-success { background: #d1e7dd; color: #0f5132; }
+.rm-pay-status-badge.is-pending { background: #fff3cd; color: #856404; }
+.rm-pay-status-badge.is-failed  { background: #f8d7da; color: #842029; }
+.rm-pay-status-badge.is-expired { background: #e2e8f0; color: #475569; }

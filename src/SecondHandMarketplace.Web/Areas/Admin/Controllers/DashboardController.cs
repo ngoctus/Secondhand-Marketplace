@@ -35,13 +35,62 @@ public sealed class DashboardController(IDashboardService dashboard, AppDbContex
         Json(await dashboard.GetAdminChartAsync(mode, ct));
 
     [HttpGet]
+    public async Task<IActionResult> ActivityMatrix(int? year = null, int? month = null, CancellationToken ct = default) =>
+        Json(await dashboard.GetAdminActivityMatrixAsync(year, month, ct));
+
+    [HttpGet]
+    public async Task<IActionResult> OrdersByDate(string date, string? returnUrl = null, CancellationToken ct = default)
+    {
+        if (!DateTime.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
+            return BadRequest(new { error = "Invalid date" });
+
+        var safeReturn = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
+            ? returnUrl
+            : Url.Action("Index", "Dashboard");
+
+        var items = await dashboard.GetAdminOrdersByDateAsync(parsedDate, ct);
+        return Json(new
+        {
+            isoDate = parsedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            displayDate = parsedDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+            ordersUrl = Url.Action("Index", "Orders", new
+            {
+                from = parsedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                to = parsedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                returnUrl = safeReturn
+            }),
+            totalOrders = items.Count,
+            items = items.Select(x => new
+            {
+                id = x.Id,
+                maDon = x.MaDon,
+                firstItem = x.FirstItem,
+                buyerName = x.BuyerName,
+                totalFormatted = x.TotalFormatted,
+                statusLabel = x.StatusLabel,
+                statusCss = x.StatusCss,
+                createdAtLabel = x.CreatedAtLabel,
+                detailUrl = Url.Action("Details", "Orders", new { id = x.Id, returnUrl = safeReturn })
+            })
+        });
+    }
+
+    [HttpGet]
     public async Task<IActionResult> ExportCsv(CancellationToken ct)
     {
+        var tyLeMacDinh = await db.CauHinhHoaHongs.AsNoTracking()
+            .Where(x => x.DangHieuLuc && x.PhamVi == "PLATFORM")
+            .OrderByDescending(x => x.NgayCapNhat)
+            .Select(x => (decimal?)x.TyLePhanTram)
+            .FirstOrDefaultAsync(ct) ?? SecondHandMarketplace.Web.Services.Commissions.CommissionLedgerService.TyLeHoaHongMacDinh;
+        var tyLeDecimal = tyLeMacDinh / 100m;
+
         var orders = await db.DonHangs.AsNoTracking()
             .Where(x => x.TrangThai == "COMPLETED" && x.TrangThaiThanhToan == "PAID")
             .OrderBy(x => x.ThoiGianHoanTat ?? x.NgayTao)
             .Select(x => new
             {
+                x.MaDonHang,
                 x.MaDon,
                 CompletedAt = x.ThoiGianHoanTat ?? x.NgayTao,
                 Shop = x.CuaHang.TenShop,
@@ -50,9 +99,12 @@ public sealed class DashboardController(IDashboardService dashboard, AppDbContex
             })
             .ToListAsync(ct);
 
+        var soCaiMap = await db.DonHangSoCais.AsNoTracking()
+            .ToDictionaryAsync(s => s.MaDonHang, s => s.LoiNhuanRongSan, ct);
+
         var rows = new List<IEnumerable<string?>>
         {
-            new[] { "Mã đơn", "Ngày hoàn tất (UTC)", "Cửa hàng", "Người mua", "Doanh thu (VND)", "Lợi nhuận sàn 5% (VND)" }
+            new[] { "Mã đơn", "Ngày hoàn tất (UTC)", "Cửa hàng", "Người mua", "Doanh thu (VND)", $"Lợi nhuận sàn ({tyLeMacDinh:0.##}% / Sổ cái) (VND)" }
         };
         rows.AddRange(orders.Select(x => (IEnumerable<string?>)new[]
         {
@@ -61,7 +113,7 @@ public sealed class DashboardController(IDashboardService dashboard, AppDbContex
             x.Shop,
             x.Buyer,
             CsvExport.Money(x.TongTien),
-            CsvExport.Money(Math.Round(x.TongTien * 0.05m, 0))
+            CsvExport.Money(soCaiMap.TryGetValue(x.MaDonHang, out var net) ? net : Math.Round(x.TongTien * tyLeDecimal, 0, MidpointRounding.AwayFromZero))
         }));
 
         return CsvExport.Create($"remarket-admin-revenue-{DateTime.UtcNow:yyyyMMdd}.csv", rows);

@@ -1,0 +1,88 @@
+@using Microsoft.EntityFrameworkCore
+@using SecondHandMarketplace.Web.Common
+@using SecondHandMarketplace.Web.Data
+@using SecondHandMarketplace.Web.Security
+@inject AppDbContext Db
+
+@if (User.Identity?.IsAuthenticated == true && User.LayNguoiDungId() is int uid)
+{
+    var activeMeetups = await (
+        from d in Db.DonHangs.AsNoTracking()
+        join m in Db.DonHangGapTrucTieps.AsNoTracking() on d.MaDonHang equals m.MaDonHang
+        where d.HinhThucNhan == "GAP_TRUC_TIEP"
+              && (d.TrangThai == "PENDING" || d.TrangThai == "CONFIRMED" || d.TrangThai == "SHIPPING")
+              && (d.MaNguoiDung == uid || d.CuaHang.MaNguoiDung == uid)
+        orderby d.NgayCapNhat descending
+        select new
+        {
+            d.MaDonHang,
+            d.MaDon,
+            d.TrangThai,
+            d.TrangThaiThanhToan,
+            IsBuyer = d.MaNguoiDung == uid,
+            ShopName = d.CuaHang.TenShop,
+            m.DiaDiemHen,
+            m.ThoiGianHenUtc
+        })
+        .Take(2)
+        .ToListAsync();
+
+    if (activeMeetups.Count > 0)
+    {
+        <div class="mb-3 d-flex flex-column gap-2" aria-label="Thông báo lịch hẹn gặp mặt trực tiếp">
+            @foreach (var mu in activeMeetups)
+            {
+                var isConfirmed = mu.TrangThai is "CONFIRMED" or "SHIPPING";
+                var alertCls = isConfirmed ? "alert-success" : "alert-warning";
+                var timeText = mu.ThoiGianHenUtc.HasValue
+                    ? HienThi.NgayGio(mu.ThoiGianHenUtc.Value)
+                    : HienThi.Chon("Chờ chốt giờ cụ thể", "Time pending");
+                var targetUrl = mu.IsBuyer
+                    ? Url.Action("ChiTiet", "Orders", new { area = "User", id = mu.MaDonHang })
+                    : Url.Action("Details", "SellerOrders", new { area = "User", id = mu.MaDonHang });
+
+                <div class="alert @alertCls border rounded-3 py-2 px-3 mb-0 d-flex flex-wrap align-items-center justify-content-between gap-2 small shadow-sm">
+                    <div class="d-flex align-items-center gap-2">
+                        <i class="bi @(isConfirmed ? "bi-calendar2-check-fill text-success" : "bi-hourglass-split text-warning-emphasis") fs-5"></i>
+                        <div>
+                            @if (mu.IsBuyer)
+                            {
+                                if (isConfirmed)
+                                {
+                                    <strong>@HienThi.Chon($"Lịch hẹn đơn #{mu.MaDon} đã được Shop chấp nhận!", $"Meetup #{mu.MaDon} accepted by Seller!")</strong>
+                                    <span class="ms-1">@HienThi.Chon("Địa điểm:", "Spot:") <strong>@mu.DiaDiemHen</strong> · @HienThi.Chon("Thời gian:", "Time:") <strong>@timeText</strong></span>
+                                    @if (mu.TrangThaiThanhToan != "PAID")
+                                    {
+                                        <span class="badge bg-primary ms-1">@HienThi.Chon("Cần chuyển Escrow trước khi gặp", "Escrow payment pending")</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <strong>@HienThi.Chon($"Đơn gặp mặt #{mu.MaDon} đang chờ Người bán xác nhận lịch hẹn.", $"Meetup #{mu.MaDon} awaiting Seller confirmation.")</strong>
+                                    <span class="ms-1 text-muted">@HienThi.Chon("Điểm hẹn đề xuất:", "Proposed spot:") @mu.DiaDiemHen</span>
+                                }
+                            }
+                            else
+                            {
+                                <strong>@HienThi.Chon($"Bạn có lịch hẹn gặp mặt #{mu.MaDon}", $"In-person meetup #{mu.MaDon}")</strong>
+                                <span class="ms-1">@HienThi.Chon("Điểm hẹn:", "Spot:") @mu.DiaDiemHen · @timeText</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        @if (mu.IsBuyer && isConfirmed && mu.TrangThaiThanhToan != "PAID")
+                        {
+                            <a href="/User/Payments/Checkout?orderId=@mu.MaDonHang" class="btn btn-primary btn-sm rounded-pill px-3 py-1 fw-semibold">
+                                @HienThi.Chon("Chuyển Escrow", "Pay Escrow")
+                            </a>
+                        }
+                        <a href="@targetUrl" class="btn btn-outline-dark btn-sm rounded-pill px-3 py-1 fw-semibold">
+                            @HienThi.Chon("Xem đơn hàng", "View Order") &rarr;
+                        </a>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+

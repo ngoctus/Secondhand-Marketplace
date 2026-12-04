@@ -464,9 +464,11 @@ public class ModerationServiceTests
         Assert.True(first!.SellerLockedNow); Assert.True(first.SellerLocked); Assert.Equal(3, first.ViolationCount);
         Assert.False(second!.SellerLockedNow); Assert.True(second.SellerLocked);
         var seller = await h.Db.NguoiDungs.AsNoTracking().SingleAsync(u => u.MaNguoiDung == SellerId);
-        Assert.Equal("LOCKED", seller.TrangThai);
-        Assert.False(string.IsNullOrWhiteSpace(seller.LyDoKhoa));
-        Assert.Contains("LOCK_USER", h.Audit.Actions);
+        var shop = await h.Db.CuaHangs.AsNoTracking().SingleAsync(c => c.MaCuaHang == ShopId);
+        Assert.Equal("ACTIVE", seller.TrangThai); // Hướng B: chỉ khóa Shop, không khóa User
+        Assert.Equal("LOCKED", shop.TrangThai);
+        Assert.False(string.IsNullOrWhiteSpace(shop.LyDoKhoa));
+        Assert.Contains("LOCK_SHOP", h.Audit.Actions);
         Assert.Equal(1, h.Db.ThongBaos.Count(n => n.MaNguoiDung == SellerId && n.Loai == "SYSTEM"));
     }
 
@@ -478,12 +480,13 @@ public class ModerationServiceTests
         AddViolations(h.Db, SellerId, 1);
         h.Scanner.Hits = new() { High(1) };
         await h.Service.PhanTichSanPhamAsync(100);               // vi phạm thứ 2
-        Assert.Equal("ACTIVE", (await h.Db.NguoiDungs.AsNoTracking().SingleAsync(u => u.MaNguoiDung == SellerId)).TrangThai);
+        Assert.Equal("ACTIVE", (await h.Db.CuaHangs.AsNoTracking().SingleAsync(c => c.MaCuaHang == ShopId)).TrangThai);
 
         AddPending(h, 101, "Sản phẩm khác", "Mô tả khác khá dài");
         await h.Service.PhanTichSanPhamAsync(101);               // vi phạm thứ 3
         Assert.Equal(3, await h.Service.GetViolationCountAsync(SellerId));
-        Assert.Equal("LOCKED", (await h.Db.NguoiDungs.AsNoTracking().SingleAsync(u => u.MaNguoiDung == SellerId)).TrangThai);
+        Assert.Equal("ACTIVE", (await h.Db.NguoiDungs.AsNoTracking().SingleAsync(u => u.MaNguoiDung == SellerId)).TrangThai);
+        Assert.Equal("LOCKED", (await h.Db.CuaHangs.AsNoTracking().SingleAsync(c => c.MaCuaHang == ShopId)).TrangThai);
     }
 
     [Fact]
@@ -496,6 +499,7 @@ public class ModerationServiceTests
 
         Assert.False(locked);
         Assert.Equal("ACTIVE", (await h.Db.NguoiDungs.AsNoTracking().SingleAsync(u => u.MaNguoiDung == SellerId)).TrangThai);
+        Assert.Equal("ACTIVE", (await h.Db.CuaHangs.AsNoTracking().SingleAsync(c => c.MaCuaHang == ShopId)).TrangThai);
     }
 
     [Fact]
@@ -508,9 +512,10 @@ public class ModerationServiceTests
         Assert.False(await h.Service.EnforceViolationThresholdAsync(SellerId));   // đã khóa: không khóa/thông báo lại
         Assert.Equal(1, h.Db.ThongBaos.Count(n => n.Loai == "SYSTEM"));
 
-        var (ok, _) = await h.UserAdmin.UnlockUserAsync(AdminId, SellerId);
+        var shopSvc = new SecondHandMarketplace.Web.Services.Shops.ShopService(h.Db, h.Audit);
+        var (ok, _) = await shopSvc.UnlockShopAsync(AdminId, ShopId);
         Assert.True(ok);
-        Assert.Equal("ACTIVE", (await h.Db.NguoiDungs.AsNoTracking().SingleAsync(u => u.MaNguoiDung == SellerId)).TrangThai);
+        Assert.Equal("ACTIVE", (await h.Db.CuaHangs.AsNoTracking().SingleAsync(c => c.MaCuaHang == ShopId)).TrangThai);
         Assert.Equal(3, await h.Db.LichSuViPhams.CountAsync());                   // mở khóa không xóa lịch sử
         Assert.Equal(0, await h.Service.GetViolationCountAsync(SellerId));        // KN-02: mở khóa reset bộ đếm hiệu lực về 0 nhờ MocTinhViPham
     }

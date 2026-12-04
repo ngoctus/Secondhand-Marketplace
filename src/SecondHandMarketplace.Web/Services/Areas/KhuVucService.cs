@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using SecondHandMarketplace.Web.Common;
 using SecondHandMarketplace.Web.Data;
 
 namespace SecondHandMarketplace.Web.Services.Areas;
@@ -77,5 +78,75 @@ public sealed class KhuVucService(AppDbContext db) : IKhuVucService
             return false;
         maXa = xa;
         return true;
+    }
+
+    public async Task<KhuVucMatchResult> MatchKhuVucAsync(string? provinceHint, string? wardHint, CancellationToken cancellationToken = default)
+    {
+        var pNorm = NormalizeAreaName(provinceHint, isProvince: true);
+        if (string.IsNullOrEmpty(pNorm))
+            return new KhuVucMatchResult(null, null, null, null);
+
+        var tinhs = await GetTinhThanhAsync(cancellationToken);
+        var matchedTinh = tinhs
+            .Select(t => new { Item = t, Norm = NormalizeAreaName(t.Ten, isProvince: true) })
+            .FirstOrDefault(x => x.Norm == pNorm)
+            ?? tinhs
+                .Select(t => new { Item = t, Norm = NormalizeAreaName(t.Ten, isProvince: true) })
+                .FirstOrDefault(x => x.Norm.Contains(pNorm, StringComparison.Ordinal) || pNorm.Contains(x.Norm, StringComparison.Ordinal));
+
+        if (matchedTinh is null)
+            return new KhuVucMatchResult(null, null, null, null);
+
+        var wNorm = NormalizeAreaName(wardHint, isProvince: false);
+        if (string.IsNullOrEmpty(wNorm))
+            return new KhuVucMatchResult(matchedTinh.Item.Ma, matchedTinh.Item.Ten, null, null);
+
+        var xas = await GetPhuongXaTheoTinhAsync(matchedTinh.Item.Ma, cancellationToken);
+        var matchedXa = xas
+            .Select(x => new { Item = x, Norm = NormalizeAreaName(x.Ten, isProvince: false) })
+            .FirstOrDefault(x => x.Norm == wNorm)
+            ?? xas
+                .Select(x => new { Item = x, Norm = NormalizeAreaName(x.Ten, isProvince: false) })
+                .FirstOrDefault(x => x.Norm.Contains(wNorm, StringComparison.Ordinal) || wNorm.Contains(x.Norm, StringComparison.Ordinal));
+
+        return new KhuVucMatchResult(
+            matchedTinh.Item.Ma,
+            matchedTinh.Item.Ten,
+            matchedXa?.Item.Ma,
+            matchedXa?.Item.Ten);
+    }
+
+    private static string NormalizeAreaName(string? raw, bool isProvince)
+    {
+        var norm = TextHelper.ChuanHoa(raw);
+        if (string.IsNullOrEmpty(norm)) return string.Empty;
+
+        if (isProvince)
+        {
+            foreach (var prefix in new[] { "thanh pho ", "tinh ", "tp " })
+            {
+                if (norm.StartsWith(prefix, StringComparison.Ordinal))
+                    norm = norm[prefix.Length..].Trim();
+            }
+            if (norm.EndsWith(" city", StringComparison.Ordinal))
+                norm = norm[..^5].Trim();
+
+            return norm switch
+            {
+                "hcmc" or "saigon" or "ho chi minh" or "tp ho chi minh" => "ho chi minh",
+                "hanoi" or "ha noi" => "ha noi",
+                "danang" or "da nang" => "da nang",
+                "haiphong" or "hai phong" => "hai phong",
+                "cantho" or "can tho" => "can tho",
+                _ => norm
+            };
+        }
+
+        foreach (var prefix in new[] { "phuong ", "xa ", "thi tran ", "ward ", "commune " })
+        {
+            if (norm.StartsWith(prefix, StringComparison.Ordinal))
+                norm = norm[prefix.Length..].Trim();
+        }
+        return norm;
     }
 }

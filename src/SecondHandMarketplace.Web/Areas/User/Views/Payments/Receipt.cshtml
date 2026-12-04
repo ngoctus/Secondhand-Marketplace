@@ -1,0 +1,162 @@
+@model SecondHandMarketplace.Web.Models.Entities.DonHang
+@using SecondHandMarketplace.Web.Common
+@using SecondHandMarketplace.Web.Models.Entities
+@{
+    ViewData["Title"] = $"Biên lai đơn hàng #{Model.MaDon}";
+    var tx = ViewBag.Transaction as GiaoDichNganHang;
+    var refund = ViewBag.Refund as YeuCauHoanTien;
+}
+
+<style>
+    .rm-receipt-sheet {
+        max-width: 760px;
+        margin: 0 auto;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        padding: 28px 32px;
+        box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+    }
+    .rm-receipt-brand {
+        font-size: 22px;
+        font-weight: 800;
+        color: #68705A;
+        letter-spacing: -0.02em;
+    }
+    @@media print {
+        header, footer, nav, .rm-user-sidebar, .rm-no-print, .rm-mobile-drawer {
+            display: none !important;
+        }
+        body, main {
+            background: #ffffff !important;
+            padding: 0 !important;
+            margin: 0 !important;
+        }
+        .rm-receipt-sheet {
+            border: none !important;
+            box-shadow: none !important;
+            max-width: 100% !important;
+            padding: 0 !important;
+        }
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 rm-no-print" style="max-width:760px;margin:0 auto;">
+    <a asp-area="User" asp-controller="Orders" asp-action="ChiTiet" asp-route-id="@Model.MaDonHang"
+       class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+        <i class="bi bi-arrow-left me-1"></i>@HienThi.Chon("Quay lại đơn hàng", "Back to order")
+    </a>
+    <button type="button" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold" onclick="window.print()">
+        <i class="bi bi-printer me-1"></i>@HienThi.Chon("In / Lưu PDF biên lai", "Print / Save PDF")
+    </button>
+</div>
+
+<article class="rm-receipt-sheet">
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 pb-3 border-bottom">
+        <div>
+            <div class="rm-receipt-brand">Re:Market</div>
+            <div class="small text-muted">@HienThi.Chon("Biên lai thanh toán & bảo vệ giao dịch (Escrow)", "Electronic Payment & Escrow Receipt")</div>
+        </div>
+        <div class="text-sm-end">
+            <div class="fw-bold fs-5 font-monospace">#@Model.MaDon</div>
+            <div class="small text-muted">@HienThi.Chon("Ngày tạo đơn:", "Order date:") @HienThi.NgayGio(Model.NgayTao)</div>
+            <span class="badge rounded-pill @(Model.TrangThaiThanhToan == "PAID" ? "bg-success" : Model.TrangThaiThanhToan == "REFUNDED" ? "bg-info text-dark" : "bg-warning text-dark") mt-1">
+                @Model.TrangThaiThanhToan
+            </span>
+        </div>
+    </div>
+
+    <div class="row g-3 py-3 border-bottom small">
+        <div class="col-sm-6">
+            <div class="text-muted text-uppercase fw-bold mb-1" style="font-size:11px;">@HienThi.Chon("Người mua", "Buyer")</div>
+            <div class="fw-semibold">@Model.TenNguoiNhan</div>
+            <div>@Model.SoDienThoaiNhan</div>
+            <div class="text-muted">@Model.DiaChiNhan</div>
+        </div>
+        <div class="col-sm-6">
+            <div class="text-muted text-uppercase fw-bold mb-1" style="font-size:11px;">@HienThi.Chon("Cửa hàng bán", "Seller Shop")</div>
+            <div class="fw-semibold">@(Model.CuaHang?.TenShop ?? "Re:Market Shop")</div>
+            <div>@HienThi.Chon("Hình thức nhận:", "Delivery:") @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? HienThi.Chon("Gặp mặt trực tiếp", "In-person Meetup") : HienThi.Chon("Giao hàng tận nơi", "Home Delivery"))</div>
+            <div>@HienThi.Chon("Phương thức:", "Method:") @HienThi.PhuongThucThanhToan(Model.PhuongThucThanhToan)</div>
+        </div>
+    </div>
+
+    <div class="py-3 border-bottom">
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 small">
+                <thead class="table-light">
+                    <tr>
+                        <th>@HienThi.Chon("Sản phẩm", "Item")</th>
+                        <th class="text-center">@HienThi.Chon("SL", "Qty")</th>
+                        <th class="text-end">@HienThi.Chon("Đơn giá", "Unit Price")</th>
+                        <th class="text-end">@HienThi.Chon("Thành tiền", "Subtotal")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in Model.ChiTiet)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@item.TenSanPham</td>
+                            <td class="text-center">@item.SoLuong</td>
+                            <td class="text-end">@HienThi.TienVnd(item.Gia)</td>
+                            <td class="text-end fw-semibold">@HienThi.TienVnd(item.Gia * item.SoLuong)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="d-flex justify-content-end mt-3">
+            <div style="min-width: 260px;" class="small">
+                <div class="d-flex justify-content-between py-1">
+                    <span class="text-muted">@HienThi.Chon("Tiền hàng:", "Subtotal:")</span>
+                    <span>@HienThi.TienVnd(Model.TienHang)</span>
+                </div>
+                <div class="d-flex justify-content-between py-1">
+                    <span class="text-muted">@HienThi.Chon("Phí vận chuyển:", "Shipping:")</span>
+                    <span>@HienThi.TienVnd(Model.PhiVanChuyen)</span>
+                </div>
+                <div class="d-flex justify-content-between py-2 border-top fw-bold fs-6 text-primary">
+                    <span>@HienThi.Chon("Tổng thanh toán:", "Total Paid:")</span>
+                    <span>@HienThi.TienVnd(Model.TongTien)</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (tx is not null)
+    {
+        <div class="py-3 border-bottom small">
+            <div class="text-muted text-uppercase fw-bold mb-2" style="font-size:11px;">
+                <i class="bi bi-bank me-1"></i>@HienThi.Chon("Thông tin giao dịch ngân hàng", "Bank Gateway Transaction")
+            </div>
+            <div class="row g-2">
+                <div class="col-sm-6">Cổng thanh toán: <strong>@tx.NhaCungCap</strong></div>
+                <div class="col-sm-6">Trạng thái GD: <strong>@tx.TrangThai</strong></div>
+                <div class="col-sm-6">Mã tham chiếu: <code class="fw-semibold">@tx.MaThamChieu</code></div>
+                <div class="col-sm-6">Mã GD ngân hàng: <code class="fw-semibold">@(tx.MaGiaoDichCong ?? "-")</code></div>
+                <div class="col-sm-6">Thời gian thanh toán: <strong>@(tx.ThoiGianThanhToan.HasValue ? HienThi.NgayGio(tx.ThoiGianThanhToan.Value) : "-")</strong></div>
+                <div class="col-sm-6">Số tiền thực thu: <strong>@HienThi.TienVnd(tx.SoTien)</strong></div>
+            </div>
+        </div>
+    }
+
+    @if (refund is not null)
+    {
+        <div class="py-3 border-bottom small">
+            <div class="text-danger text-uppercase fw-bold mb-2" style="font-size:11px;">
+                <i class="bi bi-arrow-counterclockwise me-1"></i>@HienThi.Chon("Thông tin hoàn tiền", "Refund Information")
+            </div>
+            <div class="row g-2">
+                <div class="col-sm-6">Phiếu hoàn: <strong class="font-monospace">#HT-@refund.MaHoanTien</strong></div>
+                <div class="col-sm-6">Trạng thái hoàn: <strong>@refund.TrangThai</strong></div>
+                <div class="col-sm-6">Số tiền hoàn: <strong class="text-danger">@HienThi.TienVnd(refund.SoTienHoan)</strong></div>
+                <div class="col-sm-6">Mã đối soát hoàn: <code class="fw-semibold">@(refund.MaGiaoDichHoan ?? "-")</code></div>
+                <div class="col-12">Lý do: @refund.LyDoHoan</div>
+            </div>
+        </div>
+    }
+
+    <div class="pt-3 text-center text-muted" style="font-size: 11.5px;">
+        @HienThi.Chon("Biên lai điện tử được xuất tự động từ hệ thống Re:Market Escrow. Mọi giao dịch đều được đối soát bằng mã tham chiếu ngân hàng.", "Electronic receipt generated automatically by Re:Market Escrow.")
+    </div>
+</article>

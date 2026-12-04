@@ -1,91 +1,244 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Admin.AuditLogsVm
 @{
     ViewData["Title"] = L["Admin_Audit_Title"].Value;
-}
-<div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h4 fw-bold mb-0">@L["Admin_Audit_Title"]</h2>
-        <span class="badge bg-secondary-subtle text-secondary border px-3 py-2 rounded-pill">
-            @Model.TotalItems @L["Admin_Audit_TotalRecords"]
-        </span>
-    </div>
+    var pageSize = (int)(ViewBag.PageSize ?? 10);
+    var pageSizes = new[] { 6, 10, 20 };
+    var rawReturnUrl = ViewBag.ReturnUrl as string;
+    if (string.IsNullOrWhiteSpace(rawReturnUrl))
+    {
+        rawReturnUrl = Context.Request.Query["returnUrl"].ToString();
+    }
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    ViewData["HasBackLink"] = safeReturnUrl is not null;
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var hasAnyFilter = !string.IsNullOrWhiteSpace(Model.UserId)
+        || !string.IsNullOrWhiteSpace(Model.Action)
+        || Model.From.HasValue
+        || Model.To.HasValue;
 
-    <div class="card border-0 shadow-sm rounded-4 mb-4">
-        <div class="card-body p-3">
-            <form method="get" class="row g-2 align-items-center">
-                <div class="col-md-2">
-                    <input name="userId" value="@Model.UserId" class="form-control" placeholder="@L["Admin_Audit_UserIdPlaceholder"]" />
-                </div>
-                <div class="col-md-3">
-                    <input name="action" value="@Model.Action" class="form-control" placeholder="@L["Admin_Audit_ActionPlaceholder"]" />
-                </div>
-                <div class="col-md-2">
-                    <input name="from" value="@Model.From?.ToString("yyyy-MM-dd")" type="date" class="form-control" />
-                </div>
-                <div class="col-md-2">
-                    <input name="to" value="@Model.To?.ToString("yyyy-MM-dd")" type="date" class="form-control" />
-                </div>
-                <div class="col-auto">
-                    <button class="btn btn-primary px-4"><i class="bi bi-funnel me-1"></i>@L["Btn_Filter"]</button>
-                </div>
-            </form>
+    string BuildUrl(
+        string? userId = null, bool keepUser = true,
+        string? action = null, bool keepAction = true,
+        DateTime? from = null, bool keepFrom = true,
+        DateTime? to = null, bool keepTo = true,
+        int? nextSize = null) =>
+        Url.Action("Index", new
+        {
+            userId = keepUser ? (userId ?? Model.UserId) : userId,
+            action = keepAction ? (action ?? Model.Action) : action,
+            from = (keepFrom ? (from ?? Model.From) : from)?.ToString("yyyy-MM-dd"),
+            to = (keepTo ? (to ?? Model.To) : to)?.ToString("yyyy-MM-dd"),
+            pageSize = nextSize ?? pageSize,
+            returnUrl = safeReturnUrl
+        }) ?? "#";
+}
+
+<div data-rm-ajax-root data-rm-ajax-path="@Url.Action("Index")">
+    @if (safeReturnUrl is not null)
+    {
+        <div>
+            <a href="@safeReturnUrl" class="admin-back-link">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                <span>@HienThi.Chon("Quay lại trang trước", "Back to previous page")</span>
+            </a>
+        </div>
+    }
+
+    <div class="page-head">
+        <div>
+            <h2>@L["Admin_Audit_Title"]</h2>
+            <p class="muted">@HienThi.Chon("Theo dõi mọi thao tác quản trị, chuyển trạng thái và thay đổi cấu hình trên hệ thống.", "Track administrative actions, status transitions, and system configuration updates.")</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2" data-rm-ajax-slot="header-actions">
+            @if (hasAnyFilter)
+            {
+                <a class="btn-rm-outline btn-sm text-decoration-none" asp-action="Index" asp-route-pageSize="@pageSize" asp-route-returnUrl="@safeReturnUrl">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    <span>@HienThi.Chon("Xóa lọc", "Clear filters")</span>
+                </a>
+            }
+            <span class="rm-pill rm-pill-neutral admin-tabular">
+                <i class="bi bi-journal-text" aria-hidden="true"></i>
+                <span>@Model.TotalItems @L["Admin_Audit_TotalRecords"]</span>
+            </span>
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <!-- Bộ lọc -->
+    <form method="get" class="admin-filter-card" id="adminAuditLogsFilterForm" data-rm-ajax-form>
+        @if (safeReturnUrl is not null)
+        {
+            <input type="hidden" name="returnUrl" value="@safeReturnUrl" />
+        }
+        <input type="hidden" name="pageSize" value="@pageSize" />
+        <div class="row g-2 align-items-center">
+            <div class="col-md-2">
+                <input name="userId" value="@Model.UserId" class="form-control admin-tabular"
+                       placeholder="@L["Admin_Audit_UserIdPlaceholder"]"
+                       aria-label="@L["Admin_Audit_UserIdPlaceholder"]" />
+            </div>
+            <div class="col-md-3 flex-grow-1">
+                <input name="action" value="@Model.Action" class="form-control"
+                       placeholder="@L["Admin_Audit_ActionPlaceholder"]"
+                       aria-label="@L["Admin_Audit_ActionPlaceholder"]" />
+            </div>
+            <div class="col-md-2">
+                <input name="from" value="@Model.From?.ToString("yyyy-MM-dd")" type="date" class="form-control" aria-label="@HienThi.Chon("Từ ngày", "From date")" />
+            </div>
+            <div class="col-md-2">
+                <input name="to" value="@Model.To?.ToString("yyyy-MM-dd")" type="date" class="form-control" aria-label="@HienThi.Chon("Đến ngày", "To date")" />
+            </div>
+            <div class="col-auto">
+                <button class="btn-rm-primary btn-sm" type="submit">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>@L["Btn_Filter"]</span>
+                </button>
+            </div>
+        </div>
+
+        <div data-rm-ajax-slot="chips">
+        @if (hasAnyFilter)
+        {
+            <div class="admin-active-chips mt-3">
+                @if (!string.IsNullOrWhiteSpace(Model.UserId))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(userId: null, keepUser: false)">
+                        <span>ID #@Model.UserId</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.Action))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(action: null, keepAction: false)">
+                        <span>@Model.Action</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (Model.From.HasValue)
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(from: null, keepFrom: false)">
+                        <span>@HienThi.Chon("Từ", "From"): @Model.From.Value.ToString("dd/MM/yyyy")</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (Model.To.HasValue)
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(to: null, keepTo: false)">
+                        <span>@HienThi.Chon("Đến", "To"): @Model.To.Value.ToString("dd/MM/yyyy")</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+            </div>
+        }
+        </div>
+    </form>
+
+    <!-- Bảng nhật ký hệ thống -->
+    <div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up" data-rm-ajax-slot="table">
+        <div class="admin-ledger-topbar">
+            <span class="muted small admin-tabular">@Model.TotalItems @L["Admin_Audit_TotalRecords"]</span>
+            <div class="admin-pagesize-bar" role="group" aria-label="@HienThi.Chon("Số dòng mỗi trang", "Rows per page")">
+                <span class="small text-muted">@HienThi.Chon("Hiển thị:", "Show:")</span>
+                @foreach (var size in pageSizes)
+                {
+                    <a class="admin-pagesize-btn @(pageSize == size ? "is-active" : "")"
+                       href="@BuildUrl(nextSize: size)">@size</a>
+                }
+            </div>
+        </div>
         <div class="table-responsive">
-            <table class="table table-hover table-sm align-middle mb-0">
-                <thead class="table-light">
+            <table class="table table-hover align-middle mb-0 admin-table-stagger">
+                <thead>
                     <tr>
-                        <th class="ps-3">@L["Admin_Audit_ColTime"]</th>
+                        <th>@L["Admin_Audit_ColTime"]</th>
                         <th>@L["Admin_Audit_ColActor"]</th>
                         <th>@L["Admin_Audit_ColAction"]</th>
                         <th>@L["Admin_Audit_ColTarget"]</th>
                         <th>@L["Admin_Audit_ColResult"]</th>
-                        <th class="pe-3">@L["Admin_Audit_ColReasonDetail"]</th>
+                        <th>@L["Admin_Audit_ColReasonDetail"]</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var log in Model.Items)
                     {
                         <tr>
-                            <td class="ps-3 text-nowrap">@HienThi.NgayGioGiay(log.Time)</td>
-                            <td>@(log.UserName ?? L["Common_System"].Value) <small class="text-muted">#@log.UserId</small></td>
-                            <td><code>@log.Action</code></td>
-                            <td>@log.ObjectType #@log.ObjectId</td>
-                            <td>
-                                <span class="badge @(log.Result == "SUCCESS" ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">@log.Result</span>
+                            <td class="text-nowrap small admin-muted admin-tabular">@HienThi.NgayGioGiay(log.Time)</td>
+                            <td class="small">
+                                @if (!string.IsNullOrWhiteSpace(log.UserName))
+                                {
+                                    <a asp-action="Index" asp-route-userId="@log.UserId" asp-route-pageSize="@pageSize" class="admin-row-title admin-text-link">@log.UserName</a>
+                                }
+                                else
+                                {
+                                    <span class="admin-row-title">@L["Common_System"].Value</span>
+                                }
+                                @if (log.UserId.HasValue)
+                                {
+                                    <a asp-controller="Users" asp-action="Details" asp-route-id="@log.UserId.Value" asp-route-returnUrl="@currentUrl" class="admin-muted admin-tabular text-decoration-none"> #@log.UserId</a>
+                                }
                             </td>
-                            <td class="pe-3">
-                                @log.Reason
+                            <td><code>@log.Action</code></td>
+                            <td class="small admin-tabular">
+                                @if (string.Equals(log.ObjectType, "SanPham", StringComparison.OrdinalIgnoreCase) && log.ObjectId is int spId)
+                                {
+                                    <a asp-area="Admin" asp-controller="Products" asp-action="Details" asp-route-id="@spId" asp-route-returnUrl="@currentUrl" class="admin-text-link">@log.ObjectType #@log.ObjectId</a>
+                                }
+                                else if (string.Equals(log.ObjectType, "DonHang", StringComparison.OrdinalIgnoreCase) && log.ObjectId is int dhId)
+                                {
+                                    <a asp-area="Admin" asp-controller="Orders" asp-action="Details" asp-route-id="@dhId" asp-route-returnUrl="@currentUrl" class="admin-text-link">@log.ObjectType #@log.ObjectId</a>
+                                }
+                                else if (string.Equals(log.ObjectType, "BaoCao", StringComparison.OrdinalIgnoreCase) && log.ObjectId is int bcId)
+                                {
+                                    <a asp-area="Admin" asp-controller="Reports" asp-action="Details" asp-route-id="@bcId" asp-route-returnUrl="@currentUrl" class="admin-text-link">@log.ObjectType #@log.ObjectId</a>
+                                }
+                                else if (string.Equals(log.ObjectType, "TranhChap", StringComparison.OrdinalIgnoreCase) && log.ObjectId is int tcId)
+                                {
+                                    <a asp-area="Admin" asp-controller="Disputes" asp-action="ChiTiet" asp-route-id="@tcId" asp-route-returnUrl="@currentUrl" class="admin-text-link">@log.ObjectType #@log.ObjectId</a>
+                                }
+                                else if (string.Equals(log.ObjectType, "NguoiDung", StringComparison.OrdinalIgnoreCase) && log.ObjectId is int ndId)
+                                {
+                                    <a asp-area="Admin" asp-controller="Users" asp-action="Details" asp-route-id="@ndId" asp-route-returnUrl="@currentUrl" class="admin-text-link">@log.ObjectType #@log.ObjectId</a>
+                                }
+                                else if (string.Equals(log.ObjectType, "CuaHang", StringComparison.OrdinalIgnoreCase) && log.ObjectId is int chId)
+                                {
+                                    <a asp-area="Admin" asp-controller="Sellers" asp-action="Details" asp-route-id="@chId" asp-route-returnUrl="@currentUrl" class="admin-text-link">@log.ObjectType #@log.ObjectId</a>
+                                }
+                                else
+                                {
+                                    <span class="admin-muted">@log.ObjectType@(log.ObjectId.HasValue ? $" #{log.ObjectId}" : "")</span>
+                                }
+                            </td>
+                            <td>
+                                <span class="rm-pill @(log.Result == "SUCCESS" ? "rm-pill-success" : "rm-pill-danger")">@log.Result</span>
+                            </td>
+                            <td style="max-width: 420px;">
+                                @if (!string.IsNullOrWhiteSpace(log.Reason))
+                                {
+                                    <div class="small fw-medium">@log.Reason</div>
+                                }
                                 @if (!string.IsNullOrWhiteSpace(log.Detail))
                                 {
-                                    <div class="small text-muted">@log.Detail</div>
+                                    <div class="small admin-muted text-break">@log.Detail</div>
                                 }
                             </td>
                         </tr>
                     }
                     @if (Model.Items.Count == 0)
                     {
-                        <tr><td colspan="6" class="text-center text-muted py-4">@L["Admin_Audit_Empty"]</td></tr>
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-5">
+                                <i class="bi bi-inbox fs-4 d-block mb-2" aria-hidden="true"></i>
+                                @L["Admin_Audit_Empty"]
+                            </td>
+                        </tr>
                     }
                 </tbody>
             </table>
         </div>
     </div>
 
-    <div class="d-flex justify-content-between align-items-center mt-3">
-        <span class="small text-muted">@Model.TotalItems @L["Admin_Audit_TotalRecords"]</span>
-        <div class="d-flex gap-2 align-items-center">
-            @if (Model.Page > 1)
-            {
-                <a class="btn btn-sm btn-outline-secondary" asp-route-page="@(Model.Page - 1)" asp-route-userId="@Model.UserId" asp-route-action="@Model.Action" asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-to="@Model.To?.ToString("yyyy-MM-dd")">@L["Btn_Prev"]</a>
-            }
-            <span class="small">@L["Common_Page"] @Model.Page / @Math.Max(1, Model.TotalPages)</span>
-            @if (Model.Page < Model.TotalPages)
-            {
-                <a class="btn btn-sm btn-outline-secondary" asp-route-page="@(Model.Page + 1)" asp-route-userId="@Model.UserId" asp-route-action="@Model.Action" asp-route-from="@Model.From?.ToString("yyyy-MM-dd")" asp-route-to="@Model.To?.ToString("yyyy-MM-dd")">@L["Btn_Next"]</a>
-            }
-        </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3" data-rm-ajax-slot="pager">
+        <span class="muted small admin-tabular">@Model.TotalItems @L["Admin_Audit_TotalRecords"]</span>
+        <partial name="_Pager" model="new PagerVm(Model.Page, Math.Max(1, Model.TotalPages))" />
     </div>
 </div>

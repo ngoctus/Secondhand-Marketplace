@@ -1,0 +1,244 @@
+@model SecondHandMarketplace.Web.Models.ViewModels.Commissions.AdminCommissionDashboardVm
+@{
+    ViewData["Title"] = "Hoa hồng & Đối soát Escrow";
+    var categories = ViewBag.Categories as IEnumerable<dynamic>;
+    var shops = ViewBag.Shops as IEnumerable<dynamic>;
+}
+
+<link rel="stylesheet" href="~/css/features/khuyen-mai-hoa-hong.css" asp-append-version="true" />
+
+<div class="rm-km-shell">
+    <div class="rm-km-hero">
+        <div>
+            <h2><i class="bi bi-percent me-2 text-success"></i> Quản trị Hoa hồng Sàn &amp; Sổ cái Escrow</h2>
+            <div class="text-muted small mt-1">
+                Cấu hình tỷ lệ hoa hồng mặc định (@Model.TyLeMacDinhSan.ToString("0.##")%), theo danh mục / shop, theo dõi lợi nhuận ròng sau trợ giá Voucher Web và duyệt chi trả Shop.
+            </div>
+        </div>
+        <a asp-area="Admin" asp-controller="Promotions" asp-action="Index" class="btn btn-outline-success btn-sm rounded-pill px-3">
+            <i class="bi bi-ticket-perforated me-1"></i> Voucher Sàn
+        </a>
+    </div>
+
+    <div class="rm-km-stat-grid">
+        <div class="rm-km-stat-card">
+            <div class="rm-km-stat-label">Tổng hoa hồng sàn (Released)</div>
+            <div class="rm-km-stat-value text-success">@Model.TongHoaHongSan.ToString("N0") đ</div>
+            <div class="rm-km-stat-sub">Mức mặc định hiện tại: @Model.TyLeMacDinhSan.ToString("0.##")%</div>
+        </div>
+        <div class="rm-km-stat-card">
+            <div class="rm-km-stat-label">Chi phí trợ giá Voucher Web</div>
+            <div class="rm-km-stat-value text-warning">@Model.TongTroGiaVoucherWeb.ToString("N0") đ</div>
+            <div class="rm-km-stat-sub">Lợi nhuận ròng sàn: @Model.LoiNhuanRongSan.ToString("N0") đ</div>
+        </div>
+        <div class="rm-km-stat-card">
+            <div class="rm-km-stat-label">Đang giữ Escrow toàn sàn</div>
+            <div class="rm-km-stat-value text-primary">@Model.TongDangGiuEscrow.ToString("N0") đ</div>
+            <div class="rm-km-stat-sub">Chờ đơn hoàn tất để giải ngân</div>
+        </div>
+        <div class="rm-km-stat-card">
+            <div class="rm-km-stat-label">Dư nợ hoa hồng COD / Yêu cầu rút</div>
+            <div class="rm-km-stat-value text-danger">@Model.TongDuNoHoaHongCod.ToString("N0") đ</div>
+            <div class="rm-km-stat-sub">@Model.SoYeuCauRutChoDuyet yêu cầu rút đang chờ</div>
+        </div>
+    </div>
+
+    <div class="rm-km-card">
+        <div class="rm-km-card-title"><i class="bi bi-sliders me-1 text-success"></i> Cấu hình tỷ lệ hoa hồng (Ưu tiên: Shop → Danh mục → Toàn sàn)</div>
+        <form asp-action="SaveRule" method="post" class="row g-3 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">Phạm vi</label>
+                <select name="RuleForm.PhamVi" class="form-select" data-hh-pham-vi>
+                    <option value="PLATFORM">Toàn sàn (PLATFORM)</option>
+                    <option value="CATEGORY">Theo danh mục (CATEGORY)</option>
+                    <option value="SHOP">Riêng từng Shop (SHOP)</option>
+                </select>
+            </div>
+            <div class="col-md-3" data-hh-danh-muc-wrap style="display:none;">
+                <label class="form-label small fw-semibold">Danh mục</label>
+                <select name="RuleForm.MaDanhMuc" class="form-select">
+                    <option value="">-- Chọn danh mục --</option>
+                    @if (categories is not null)
+                    {
+                        foreach (var c in categories)
+                        {
+                            <option value="@c.MaDanhMuc">@c.Ten</option>
+                        }
+                    }
+                </select>
+            </div>
+            <div class="col-md-3" data-hh-cua-hang-wrap style="display:none;">
+                <label class="form-label small fw-semibold">Cửa hàng</label>
+                <select name="RuleForm.MaCuaHang" class="form-select">
+                    <option value="">-- Chọn cửa hàng --</option>
+                    @if (shops is not null)
+                    {
+                        foreach (var s in shops)
+                        {
+                            <option value="@s.MaCuaHang">@s.TenShop</option>
+                        }
+                    }
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">Tỷ lệ (%)</label>
+                <input type="number" step="0.01" min="0" max="50" name="RuleForm.TyLePhanTram" value="@Model.RuleForm.TyLePhanTram" class="form-control" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">Ghi chú</label>
+                <input type="text" name="RuleForm.GhiChu" class="form-control" placeholder="VD: Ưu đãi shop uy tín" />
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-success rounded-pill w-100">
+                    <i class="bi bi-save me-1"></i> Áp dụng tỷ lệ mới
+                </button>
+            </div>
+        </form>
+
+        @if (Model.DanhSachCauHinh.Count > 0)
+        {
+            <div class="table-responsive mt-3">
+                <table class="table table-sm align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Phạm vi</th>
+                            <th>Đối tượng</th>
+                            <th>Tỷ lệ</th>
+                            <th>Trạng thái</th>
+                            <th>Ghi chú</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Model.DanhSachCauHinh)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@r.PhamVi</td>
+                                <td>@(r.TenShop ?? r.TenDanhMuc ?? "Toàn sàn")</td>
+                                <td class="fw-bold text-success">@r.TyLePhanTram.ToString("0.##")%</td>
+                                <td>
+                                    <span class="rm-km-pill @(r.DangHieuLuc ? "rm-km-pill-active" : "rm-km-pill-expired")">
+                                        @(r.DangHieuLuc ? "Đang hiệu lực" : "Hết hiệu lực")
+                                    </span>
+                                </td>
+                                <td>@(r.GhiChu ?? "—")</td>
+                                <td class="text-end">
+                                    @if (r.DangHieuLuc && r.PhamVi != "PLATFORM")
+                                    {
+                                        <form asp-action="DeactivateRule" method="post" class="d-inline">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="maCauHinh" value="@r.MaCauHinh" />
+                                            <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill">Gỡ</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="rm-km-card">
+        <div class="rm-km-card-title"><i class="bi bi-bank me-1 text-success"></i> Yêu cầu rút tiền từ các Shop (@Model.DanhSachYeuCauRut.Count)</div>
+        @if (Model.DanhSachYeuCauRut.Count == 0)
+        {
+            <p class="text-muted small mb-0">Chưa có yêu cầu rút tiền nào.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Mã</th>
+                            <th>Shop</th>
+                            <th>Số tiền</th>
+                            <th>Tài khoản nhận</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Xử lý</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in Model.DanhSachYeuCauRut)
+                        {
+                            <tr>
+                                <td>#@p.MaYeuCauRut</td>
+                                <td class="fw-semibold">@p.TenShop</td>
+                                <td class="fw-bold text-success">@p.SoTien.ToString("N0") đ</td>
+                                <td>@p.MaNganHang — @p.SoTaiKhoan (@p.TenChuTaiKhoan)</td>
+                                <td><span class="rm-km-pill rm-km-pill-@p.TrangThai.ToLowerInvariant()">@p.TrangThai</span></td>
+                                <td class="text-end">
+                                    @if (p.TrangThai is "PENDING" or "APPROVED")
+                                    {
+                                        <form asp-action="ProcessPayout" method="post" class="d-inline-flex gap-1 align-items-center">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="maYeuCauRut" value="@p.MaYeuCauRut" />
+                                            <input type="text" name="maGiaoDichChi" class="form-control form-control-sm" style="width:130px;" placeholder="Mã GD chi" />
+                                            <button type="submit" name="hanhDong" value="MARK_PAID" class="btn btn-success btn-sm rounded-pill">Đã chi</button>
+                                            <button type="submit" name="hanhDong" value="REJECT" class="btn btn-outline-danger btn-sm rounded-pill">Từ chối</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">@(p.MaGiaoDichChi ?? p.GhiChuAdmin ?? "—")</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+
+    <div class="rm-km-card">
+        <div class="rm-km-card-title"><i class="bi bi-journal-text me-1 text-success"></i> Sổ cái đơn hàng gần đây (@Model.DanhSachSoCaiDon.Count)</div>
+        @if (Model.DanhSachSoCaiDon.Count == 0)
+        {
+            <p class="text-muted small mb-0">Chưa có dữ liệu sổ cái đơn hàng.</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 small">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Đơn hàng</th>
+                            <th>Shop</th>
+                            <th>PTTT</th>
+                            <th>Khách trả</th>
+                            <th>Voucher Shop / Web</th>
+                            <th>Hoa hồng</th>
+                            <th>Thực nhận Shop</th>
+                            <th>Lợi nhuận ròng sàn</th>
+                            <th>Trạng thái</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var s in Model.DanhSachSoCaiDon)
+                        {
+                            <tr>
+                                <td class="fw-semibold">#@s.MaDon</td>
+                                <td>@s.TenShop</td>
+                                <td>@s.PhuongThucThanhToan</td>
+                                <td>@s.TienKhachPhaiTra.ToString("N0") đ</td>
+                                <td>-@s.GiamGiaShop.ToString("N0") / -@s.GiamGiaWeb.ToString("N0")</td>
+                                <td>@s.TienHoaHongSan.ToString("N0") đ (@s.TyLeHoaHong.ToString("0.##")%)</td>
+                                <td class="fw-semibold text-success">@s.TienShopThucNhan.ToString("N0") đ</td>
+                                <td class="@(s.LoiNhuanRongSan >= 0 ? "rm-ledger-amount-pos" : "rm-ledger-amount-neg")">@s.LoiNhuanRongSan.ToString("N0") đ</td>
+                                <td><span class="rm-km-pill rm-km-pill-@s.TrangThaiDoiSoat.ToLowerInvariant()">@s.TrangThaiDoiSoat</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/features/khuyen-mai-hoa-hong.js" asp-append-version="true"></script>
+}

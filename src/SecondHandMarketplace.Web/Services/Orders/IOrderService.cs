@@ -34,4 +34,10 @@ public interface IOrderService
     /// Task E-01 (Demo): Mô phỏng thanh toán tất cả các đơn hàng chuyển khoản VietQR thành công.
     /// </summary>
     Task<(bool ThanhCong, string? ThongBao)> MoPhongThanhToanTatCaDemoAsync(int maNguoiDung, IEnumerable<int> maDonHangs);
+
+    Task<decimal> TinhPhiVanChuyenDuKienAsync(int maNguoiDung, int? maSanPhamMuaNgay, int soLuongMuaNgay, int? maTinhNhan, string? hinhThucNhan, int? maPhuongXaNhan = null, string? donViVanChuyen = "GHN") =>
+        Task.FromResult(0m);
+
+    Task<List<ShippingFeeLineVm>> TinhChiTietPhiVanChuyenAsync(int maNguoiDung, int? maSanPhamMuaNgay, int? maTinhNhan, string? hinhThucNhan, int? maPhuongXaNhan = null, string? donViVanChuyen = "GHN") =>
+        Task.FromResult(new List<ShippingFeeLineVm>());
 }

@@ -21,7 +21,7 @@
     {
         <div class="card text-center p-5 border-0 rounded-4 shadow-sm bg-white my-4 rm-empty-state">
             <div class="card-body">
-                <div class="display-3 text-muted mb-3">🛡️</div>
+                <div class="rm-empty-icon mx-auto mb-3" aria-hidden="true"><i class="bi bi-shield-check"></i></div>
                 <h4 class="fw-bold text-dark mb-2">@L["Dispute_EmptyTitle"]</h4>
                 <p class="text-secondary small mb-4">@L["Dispute_EmptyDesc"]</p>
                 <a asp-area="User" asp-controller="Orders" asp-action="Index" class="btn btn-rm-primary rounded-pill px-4 py-2 fw-semibold">
@@ -49,22 +49,27 @@
                     <tbody>
                         @foreach (var item in Model)
                         {
-                            var badgeClass = item.TrangThai switch
-                            {
-                                "OPEN" => "bg-warning text-dark",
-                                "PROCESSING" => "bg-info text-dark",
-                                "RESOLVED" => "bg-success text-white",
-                                "REJECTED" => "bg-secondary text-white",
-                                _ => "bg-light text-dark"
-                            };
+                            var isRefundPending = item.TrangThai == "RESOLVED" && item.TrangThaiThanhToan == "REFUND_DUE";
+                            var badgeClass = isRefundPending
+                                ? "bg-warning text-dark"
+                                : item.TrangThai switch
+                                {
+                                    "OPEN" => "bg-warning text-dark",
+                                    "PROCESSING" => "bg-info text-dark",
+                                    "RESOLVED" => "bg-success text-white",
+                                    "REJECTED" => "bg-secondary text-white",
+                                    _ => "bg-light text-dark"
+                                };
 
-                            var statusText = HienThi.TrangThaiTranhChap(item.TrangThai);
+                            var statusText = isRefundPending
+                                ? HienThi.Chon("Chờ hoàn tiền", "Pending Refund")
+                                : HienThi.TrangThaiTranhChap(item.TrangThai);
                             var isBuyer = item.MaNguoiTao == userId;
 
                             <tr>
                                 <td class="ps-4">
                                     <strong class="text-dark">#@item.MaDon</strong>
-                                    <div class="small text-muted">@item.TongTien.ToString("N0") ₫</div>
+                                    <div class="small text-muted">@HienThi.Tien(item.TongTien)</div>
                                 </td>
                                 <td>
                                     @if (isBuyer)
