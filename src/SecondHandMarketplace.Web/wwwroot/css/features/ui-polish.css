@@ -1,0 +1,312 @@
+/* ==========================================================================
+   Re:Market — UI/UX Pro Max Polish Layer
+   - Harmonizes Bootstrap 5 tokens with Re:Market's warm editorial palette
+   - Upgrades text contrast to WCAG AA (4.5:1+)
+   - Refines micro-interactions (180-220ms ease-out), focus rings, and cards
+   - Adds prefers-reduced-motion & mobile responsive refinements
+   ========================================================================== */
+
+:root {
+    /* WCAG AA contrast-safe muted text on #FFF, #F8F5EE, and #EDE5D5 */
+    --color-text-muted: #61574B;
+
+    /* Map Bootstrap 5 semantic tokens to Re:Market brand palette */
+    --bs-primary: #68705A;
+    --bs-primary-rgb: 104, 112, 90;
+    --bs-primary-text-emphasis: #3D4334;
+    --bs-primary-bg-subtle: #EBF0E6;
+    --bs-primary-border-subtle: #C6D2BC;
+
+    --bs-success: #3F6B4F;
+    --bs-success-rgb: 63, 107, 79;
+    --bs-success-text-emphasis: #2A4B36;
+    --bs-success-bg-subtle: #E5EFE5;
+    --bs-success-border-subtle: #B9D4C0;
+
+    --bs-danger: #A33D32;
+    --bs-danger-rgb: 163, 61, 50;
+    --bs-danger-text-emphasis: #7A2B22;
+    --bs-danger-bg-subtle: #F8E8E5;
+    --bs-danger-border-subtle: #E6BFB8;
+
+    --bs-warning: #8A5A2B;
+    --bs-warning-rgb: 138, 90, 43;
+    --bs-warning-text-emphasis: #633E1B;
+    --bs-warning-bg-subtle: #F6ECDA;
+    --bs-warning-border-subtle: #DFCAA6;
+
+    --bs-info: #4C6B73;
+    --bs-info-rgb: 76, 107, 115;
+    --bs-info-text-emphasis: #31484E;
+    --bs-info-bg-subtle: #E8F0F2;
+    --bs-info-border-subtle: #C2D6DB;
+
+    --bs-body-color: #29231D;
+    --bs-body-color-rgb: 41, 35, 29;
+    --bs-secondary-color: #5E5245;
+    --bs-secondary-color-rgb: 94, 82, 69;
+    --bs-tertiary-color: #61574B;
+    --bs-border-color: #D5C8B3;
+    --bs-border-color-translucent: rgba(41, 35, 29, 0.12);
+    --bs-link-color: #535B47;
+    --bs-link-color-rgb: 83, 91, 71;
+    --bs-link-hover-color: #3D4334;
+    --bs-link-hover-color-rgb: 61, 67, 52;
+    --bs-focus-ring-color: rgba(104, 112, 90, 0.25);
+
+    /* Elevation tokens */
+    --rm-shadow-card: 0 2px 10px rgba(41, 35, 29, 0.045), 0 1px 2px rgba(41, 35, 29, 0.03);
+    --rm-shadow-card-hover: 0 10px 26px rgba(41, 35, 29, 0.085), 0 2px 6px rgba(41, 35, 29, 0.04);
+    --rm-transition-fast: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    --rm-transition-base: 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 1. Harmonized Bootstrap Buttons (replace bright default blue with Olive Sage) */
+.btn {
+    transition: background-color var(--rm-transition-fast),
+                border-color var(--rm-transition-fast),
+                color var(--rm-transition-fast),
+                box-shadow var(--rm-transition-fast);
+}
+
+.btn:not(:disabled):not(.disabled) {
+    cursor: pointer;
+}
+
+.btn-primary {
+    --bs-btn-color: #FFFFFF;
+    --bs-btn-bg: #68705A;
+    --bs-btn-border-color: #68705A;
+    --bs-btn-hover-color: #FFFFFF;
+    --bs-btn-hover-bg: #535B47;
+    --bs-btn-hover-border-color: #4E5643;
+    --bs-btn-active-color: #FFFFFF;
+    --bs-btn-active-bg: #434A38;
+    --bs-btn-active-border-color: #3D4334;
+    --bs-btn-disabled-bg: #A7AD9D;
+    --bs-btn-disabled-border-color: #A7AD9D;
+    box-shadow: 0 1px 2px rgba(41, 35, 29, 0.1);
+}
+
+.btn-primary:hover {
+    box-shadow: 0 4px 12px rgba(83, 91, 71, 0.24);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: #535B47;
+    --bs-btn-border-color: #68705A;
+    --bs-btn-hover-color: #FFFFFF;
+    --bs-btn-hover-bg: #68705A;
+    --bs-btn-hover-border-color: #68705A;
+    --bs-btn-active-color: #FFFFFF;
+    --bs-btn-active-bg: #434A38;
+    --bs-btn-active-border-color: #434A38;
+}
+
+.btn-success {
+    --bs-btn-bg: #3F6B4F;
+    --bs-btn-border-color: #3F6B4F;
+    --bs-btn-hover-bg: #335840;
+    --bs-btn-hover-border-color: #2E503A;
+    --bs-btn-active-bg: #294734;
+}
+
+.btn-outline-success {
+    --bs-btn-color: #3F6B4F;
+    --bs-btn-border-color: #3F6B4F;
+    --bs-btn-hover-bg: #3F6B4F;
+    --bs-btn-hover-border-color: #3F6B4F;
+}
+
+.btn-danger {
+    --bs-btn-bg: #A33D32;
+    --bs-btn-border-color: #A33D32;
+    --bs-btn-hover-bg: #8B3228;
+    --bs-btn-hover-border-color: #822E25;
+}
+
+.btn-outline-danger {
+    --bs-btn-color: #A33D32;
+    --bs-btn-border-color: #A33D32;
+    --bs-btn-hover-bg: #A33D32;
+    --bs-btn-hover-border-color: #A33D32;
+}
+
+/* 2. Keyboard Focus Visibility (Accessibility) */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+/* 3. Form Controls, Radios & Checkboxes */
+.form-control,
+.form-select {
+    border-color: var(--color-border);
+    color: var(--color-text-primary);
+    transition: border-color var(--rm-transition-fast), box-shadow var(--rm-transition-fast);
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(104, 112, 90, 0.18);
+    outline: none;
+}
+
+.form-check-input {
+    border-color: #B9AA92;
+    cursor: pointer;
+    transition: background-color var(--rm-transition-fast), border-color var(--rm-transition-fast);
+}
+
+.form-check-input:checked {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+}
+
+.form-check-input:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(104, 112, 90, 0.2);
+}
+
+.form-check-label,
+.cursor-pointer {
+    cursor: pointer;
+}
+
+/* 4. Elevated Editorial Cards & Interactive Payment/Selection Cards */
+.card.shadow-sm {
+    border: 1px solid rgba(213, 200, 179, 0.65);
+    box-shadow: var(--rm-shadow-card);
+}
+
+.payment-card {
+    cursor: pointer;
+    background-color: #FFFFFF;
+    border-color: var(--color-border-subtle);
+    transition: border-color var(--rm-transition-fast),
+                background-color var(--rm-transition-fast),
+                box-shadow var(--rm-transition-fast);
+}
+
+.payment-card:hover:not(.opacity-50) {
+    border-color: var(--color-primary);
+    background-color: #FAFBF8;
+    box-shadow: 0 4px 12px rgba(41, 35, 29, 0.06);
+}
+
+.payment-card.payment-active {
+    border-color: var(--color-primary);
+    background-color: #F3F6EF;
+    box-shadow: 0 0 0 1px var(--color-primary), 0 6px 16px rgba(104, 112, 90, 0.12);
+}
+
+/* 5. Alerts, Badges & Nav Pills Harmony */
+.alert {
+    border-radius: var(--radius-lg);
+}
+
+.alert-info {
+    --bs-alert-color: #2E454A;
+    --bs-alert-bg: #EAF1F2;
+    --bs-alert-border-color: #C4D6DA;
+}
+
+.alert-warning {
+    --bs-alert-color: #633E1B;
+    --bs-alert-bg: #F6ECDA;
+    --bs-alert-border-color: #DFCAA6;
+}
+
+.alert-success {
+    --bs-alert-color: #2A4B36;
+    --bs-alert-bg: #E5EFE5;
+    --bs-alert-border-color: #B9D4C0;
+}
+
+.alert-danger {
+    --bs-alert-color: #7A2B22;
+    --bs-alert-bg: #F8E8E5;
+    --bs-alert-border-color: #E6BFB8;
+}
+
+.nav-pills .nav-link {
+    color: var(--color-text-secondary);
+    transition: background-color var(--rm-transition-fast), color var(--rm-transition-fast);
+}
+
+.nav-pills .nav-link.active,
+.nav-pills .show > .nav-link {
+    background-color: var(--color-primary);
+    color: #FFFFFF;
+}
+
+/* 6. Tables & Admin Polish */
+.table {
+    --bs-table-hover-bg: rgba(104, 112, 90, 0.055);
+    --bs-table-border-color: var(--color-border-subtle);
+}
+
+.table thead th {
+    color: var(--color-text-secondary);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+.admin-nav-item {
+    transition: background-color var(--rm-transition-fast), color var(--rm-transition-fast);
+}
+
+/* 7. Contrast Safety for Muted Helpers */
+.text-muted {
+    color: var(--color-text-muted) !important;
+}
+
+/* 8. Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* 9. Mobile Responsive Polish (< 768px) */
+@media (max-width: 767.98px) {
+    .rm-order-actions {
+        width: 100%;
+    }
+
+    .rm-order-actions > .btn,
+    .rm-order-actions > form {
+        flex: 1 1 auto;
+    }
+
+    .rm-order-actions > form > .btn {
+        width: 100%;
+    }
+
+    .btn-primary,
+    .btn-rm-primary {
+        min-height: 40px;
+    }
+
+    .card.p-4 {
+        padding: 1.125rem !important;
+    }
+
+    .table-responsive {
+        -webkit-overflow-scrolling: touch;
+    }
+}

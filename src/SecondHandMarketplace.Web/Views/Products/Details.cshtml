@@ -631,16 +631,20 @@
     </section>
 }
 
-<!-- SẢN PHẨM VỪA XEM GẦN ĐÂY (Phần 4) -->
-<div id="rmRecentlyViewedRecorder" hidden
-     data-id="@Model.Id"
-     data-name="@Model.Name"
-     data-price="@HienThi.Tien(Model.Price)"
-     data-image="@(Model.Images.FirstOrDefault() ?? "/uploads/products/placeholder.svg")"
-     data-category="@danhMuc"
-     data-url="@Url.Action("Details", "Products", new { area = "", id = Model.Id })"></div>
-<section class="rm-rv-section" data-rm-recently-viewed data-exclude-id="@Model.Id"
-         data-title="@HienThi.Chon("Sản phẩm bạn vừa xem", "Recently Viewed")"
-         data-clear-label="@HienThi.Chon("Xóa lịch sử", "Clear history")" hidden></section>
-<link rel="stylesheet" href="~/css/features/recently-viewed.css" asp-append-version="true" />
-<script src="~/js/recently-viewed.js" asp-append-version="true"></script>
+<!-- SẢN PHẨM VỪA XEM GẦN ĐÂY (chỉ ghi & hiển thị khi đã đăng nhập) -->
+@if (User.Identity?.IsAuthenticated == true && User.LayNguoiDungId() is int detailsRvUserId)
+{
+    <div id="rmRecentlyViewedRecorder" hidden
+         data-user-id="@detailsRvUserId"
+         data-id="@Model.Id"
+         data-name="@Model.Name"
+         data-price="@HienThi.Tien(Model.Price)"
+         data-image="@(Model.Images.FirstOrDefault() ?? "/uploads/products/placeholder.svg")"
+         data-category="@danhMuc"
+         data-url="@Url.Action("Details", "Products", new { area = "", id = Model.Id })"></div>
+    <section class="rm-rv-section" data-rm-recently-viewed data-user-id="@detailsRvUserId" data-exclude-id="@Model.Id"
+             data-title="@HienThi.Chon("Sản phẩm bạn vừa xem", "Recently Viewed")"
+             data-clear-label="@HienThi.Chon("Xóa lịch sử", "Clear history")" hidden></section>
+    <link rel="stylesheet" href="~/css/features/recently-viewed.css" asp-append-version="true" />
+    <script src="~/js/recently-viewed.js" asp-append-version="true"></script>
+}

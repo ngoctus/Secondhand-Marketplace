@@ -189,8 +189,8 @@
         </div>
     </div>
 
-    <!-- GIAI ĐOẠN 1: CHỌN ĐIỂM HẸN & CHỐT LỊCH (Mở sẵn khi chưa chốt lịch; thu gọn khi đã chốt để đỡ rối) -->
-    @if (!isEnded && Model.OrderStatus is "PENDING" or "CONFIRMED")
+    <!-- GIAI ĐOẠN 1: CHỌN ĐIỂM HẸN & CHỐT LỊCH (Chỉ cho phép trước khi buổi gặp mặt được xác nhận) -->
+    @if (!isEnded && Model.CanEditSchedule)
     {
         <div class="mb-3">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">

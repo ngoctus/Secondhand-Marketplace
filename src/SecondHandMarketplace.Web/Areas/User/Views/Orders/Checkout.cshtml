@@ -146,7 +146,7 @@
                         </label>
                         <div class="input-group">
                             <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-person"></i></span>
-                            <input asp-for="TenNguoiNhan" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverNamePlaceholder"]" required maxlength="100" />
+                            <input asp-for="TenNguoiNhan" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverNamePlaceholder"]" autocomplete="name" required maxlength="100" />
                         </div>
                         <span asp-validation-for="TenNguoiNhan" class="text-danger small mt-1 d-block"></span>
                     </div>
@@ -157,7 +157,7 @@
                         </label>
                         <div class="input-group">
                             <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-telephone"></i></span>
-                            <input asp-for="SoDienThoaiNhan" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverPhonePlaceholder"]" required maxlength="15" />
+                            <input asp-for="SoDienThoaiNhan" type="tel" inputmode="tel" autocomplete="tel" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverPhonePlaceholder"]" required maxlength="15" />
                         </div>
                         <span asp-validation-for="SoDienThoaiNhan" class="text-danger small mt-1 d-block"></span>
                     </div>

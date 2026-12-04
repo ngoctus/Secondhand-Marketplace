@@ -9,10 +9,10 @@
 
 .rm-pay-card {
     background: #ffffff;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--color-border-subtle, #E8DEC9);
     border-radius: 16px;
     padding: 20px 24px;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    box-shadow: var(--rm-shadow-card, 0 2px 10px rgba(41, 35, 29, 0.045));
 }
 
 .rm-pay-header {
@@ -42,22 +42,23 @@
     gap: 8px;
     padding: 8px 14px;
     border-radius: 999px;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+    background: var(--color-surface, #F8F5EE);
+    border: 1px solid var(--color-border, #D5C8B3);
+    color: var(--color-text-primary, #29231D);
     font-size: 13.5px;
     font-weight: 600;
 }
 
 .rm-pay-timer.is-warning {
-    background: #fff3cd;
-    border-color: #ffe69c;
-    color: #856404;
+    background: #F6ECDA;
+    border-color: #DFCAA6;
+    color: #633E1B;
 }
 
 .rm-pay-timer.is-expired {
-    background: #f8d7da;
-    border-color: #f1aeb5;
-    color: #842029;
+    background: #F8E8E5;
+    border-color: #E6BFB8;
+    color: #7A2B22;
 }
 
 .rm-pay-providers {
