@@ -117,54 +117,63 @@
 
 .rm-ad-side-card {
     border-radius: 16px;
-    padding: 16px 18px;
-    color: #fff;
+    padding: 18px 20px;
+    color: var(--color-text-primary, #29231D);
     text-decoration: none;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     position: relative;
     overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 4px 12px rgba(41, 35, 29, 0.08);
-    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    border: 1px solid var(--color-border, #D5C8B3);
+    box-shadow: 0 2px 10px rgba(41, 35, 29, 0.04);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .rm-ad-side-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 18px rgba(41, 35, 29, 0.14);
-    color: #fff;
+    box-shadow: 0 6px 16px rgba(41, 35, 29, 0.08);
+    border-color: var(--color-primary, #68705A);
+    color: var(--color-text-primary, #29231D);
 }
 
 .rm-ad-side-card.is-voucher {
-    background: linear-gradient(135deg, #79563A 0%, #B28A4A 100%);
+    background: linear-gradient(135deg, #F8F5EE 0%, #F3E9D5 100%);
 }
 
 .rm-ad-side-card.is-auction {
-    background: linear-gradient(135deg, #434A38 0%, #68705A 100%);
+    background: linear-gradient(135deg, #F8F5EE 0%, #EBF0E6 100%);
 }
 
 .rm-ad-side-tag {
-    font-size: 0.68rem;
+    font-size: 0.7rem;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 3px 9px;
+    padding: 3px 10px;
     border-radius: 999px;
-    background: rgba(248, 245, 238, 0.2);
+    background: var(--color-surface-white, #FFFFFF);
+    color: var(--color-text-secondary, #79563A);
+    border: 1px solid var(--color-border-subtle, #E8DEC9);
     width: fit-content;
 }
 
+.rm-ad-side-card.is-auction .rm-ad-side-tag {
+    color: var(--color-primary-active, #434A38);
+}
+
 .rm-ad-side-title {
-    font-size: 1.05rem;
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 1.12rem;
     font-weight: 700;
-    margin: 6px 0 2px;
+    margin: 6px 0 3px;
     line-height: 1.25;
+    color: var(--color-text-primary, #29231D);
 }
 
 .rm-ad-side-sub {
-    font-size: 0.8rem;
-    opacity: 0.9;
+    font-size: 0.81rem;
+    color: var(--color-text-secondary, #79563A);
 }
 
 /* Dải 5 icon truy cập nhanh bên dưới banner */
@@ -184,33 +193,31 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 7px;
+    gap: 6px;
     text-decoration: none;
     color: var(--color-text-primary, #29231D);
     font-size: 0.82rem;
     font-weight: 600;
-    padding: 6px 8px;
+    padding: 8px 6px;
     border-radius: 12px;
-    transition: background-color 0.15s ease, transform 0.15s ease;
+    transition: background-color 0.15s ease, transform 0.15s ease, color 0.15s ease;
 }
 
 .rm-ad-shortcut-item:hover {
-    background: var(--color-primary-subtle, #EBF0E6);
+    background: var(--color-surface-white, #FFFFFF);
     color: var(--color-primary-active, #434A38);
     transform: translateY(-2px);
 }
 
 .rm-ad-shortcut-icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 14px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.25rem;
-    background: var(--color-primary-subtle, #EBF0E6);
+    font-size: 1.45rem;
+    line-height: 1;
+    background: transparent;
+    border: none;
     color: var(--color-primary-active, #434A38);
-    border: 1px solid var(--color-border-subtle, #E8DEC9);
 }
 
 /* Khối Săn Deal & Voucher (Poster trái + Lưới 2x4 phải) */
@@ -271,26 +278,30 @@
 .rm-promo-spotlight {
     border-radius: 14px;
     padding: 22px 20px;
-    background: linear-gradient(145deg, #29231D 0%, #535B47 55%, #79563A 100%);
-    color: #fff;
+    background: linear-gradient(145deg, #EDE5D5 0%, #EBF0E6 100%);
+    border: 1px solid var(--color-border, #D5C8B3);
+    color: var(--color-text-primary, #29231D);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     text-decoration: none;
     min-height: 290px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .rm-promo-spotlight:hover {
-    color: #fff;
+    border-color: var(--color-primary, #68705A);
+    box-shadow: 0 6px 16px rgba(41, 35, 29, 0.08);
+    color: var(--color-text-primary, #29231D);
 }
 
 .rm-promo-spotlight-badge {
     display: inline-block;
-    background: var(--color-bg, #EDE5D5);
-    color: var(--color-text-primary, #29231D);
-    font-weight: 800;
-    font-size: 0.74rem;
-    padding: 4px 10px;
+    background: var(--color-primary, #68705A);
+    color: #FFFFFF;
+    font-weight: 700;
+    font-size: 0.72rem;
+    padding: 4px 11px;
     border-radius: 999px;
     width: fit-content;
 }
