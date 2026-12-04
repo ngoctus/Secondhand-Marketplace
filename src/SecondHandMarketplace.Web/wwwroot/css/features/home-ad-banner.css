@@ -176,14 +176,14 @@
     color: var(--color-text-secondary);
 }
 
-/* Dải 5 icon truy cập nhanh (chỉ icon, nền đơn sắc espresso-ink chuẩn Re:Market) */
+/* Dải 5 icon truy cập nhanh (chỉ icon, nền sage-primary đậm vừa chuẩn nút chính Re:Market) */
 .rm-ad-shortcuts {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 10px;
     margin-top: 12px;
-    background: var(--color-admin-surface);
-    border: 1px solid var(--color-admin-border);
+    background: var(--color-primary);
+    border: 1px solid var(--color-primary-hover);
     border-radius: 16px;
     padding: 12px;
 }
@@ -195,7 +195,7 @@
     text-align: center;
     gap: 6px;
     text-decoration: none;
-    color: var(--color-surface);
+    color: var(--color-surface-white);
     font-size: 13px;
     font-weight: 600;
     padding: 8px 6px;
@@ -204,7 +204,7 @@
 }
 
 .rm-ad-shortcut-item:hover {
-    background: rgba(248, 245, 238, 0.12);
+    background: var(--color-primary-hover);
     color: var(--color-surface-white);
     transform: translateY(-2px);
 }
@@ -217,7 +217,7 @@
     line-height: 1;
     background: transparent;
     border: none;
-    color: var(--color-bg);
+    color: var(--color-surface);
 }
 
 /* Khối Săn Deal kiểu Flash Sale (1 thanh header bar trên + 1 hàng 5 card sản phẩm dưới) */
@@ -236,7 +236,7 @@
     align-items: center;
     gap: 10px;
     padding: 11px 18px;
-    background: linear-gradient(90deg, var(--color-primary-active) 0%, var(--color-text-secondary) 100%);
+    background: var(--color-primary);
     color: var(--color-surface-white);
 }
 
