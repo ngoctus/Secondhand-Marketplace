@@ -32,7 +32,7 @@
         .Concat(Model.TabsDanhMuc.SelectMany(t => t.SanPhams))
         .GroupBy(p => p.Id)
         .Select(g => g.First())
-        .Take(8)
+        .Take(5)
         .ToList();
 }
 
@@ -156,45 +156,42 @@
     </div>
 </section>
 
-<!-- 1a. KHỐI SĂN DEAL SIÊU HOT (Poster trái + Lưới 2x4 sản phẩm phải) -->
+<!-- 1a. KHỐI SĂN DEAL SIÊU HOT (Chú thích deal 1 dải nhỏ trên + 1 hàng sản phẩm ngang) -->
 @if (promoDeals.Count > 0)
 {
     <section id="rm-promo-mall" class="rm-promo-mall-box" data-rm-reveal>
         <div class="rm-promo-mall-head">
             <div class="d-flex flex-wrap align-items-center gap-3">
-                <span class="rm-promo-mall-brand"><i class="bi bi-fire me-1"></i> RE:MARKET DEAL HOT</span>
+                <span class="rm-promo-mall-brand"><i class="bi bi-fire me-1 text-warning"></i> RE:MARKET DEAL HOT</span>
                 <div class="rm-promo-mall-perks">
                     <span><i class="bi bi-shield-check me-1"></i> @HienThi.Chon("Kiểm duyệt AI 100%", "100% AI Moderated")</span>
                     <span><i class="bi bi-bank2 me-1"></i> @HienThi.Chon("Giữ tiền Escrow an toàn", "Escrow Protected")</span>
                     <span><i class="bi bi-people-fill me-1"></i> @HienThi.Chon("Hỗ trợ gặp mặt trực tiếp", "Safe Meetup Option")</span>
                 </div>
             </div>
-            <a asp-controller="Products" asp-action="Index" class="small fw-bold rm-promo-mall-all text-decoration-none">
+            <a asp-controller="Products" asp-action="Index" class="rm-promo-mall-all">
                 @HienThi.Chon("Xem tất cả", "View all") <i class="bi bi-chevron-right"></i>
             </a>
         </div>
-        <div class="rm-promo-mall-body">
-            <a asp-controller="Products" asp-action="Index" class="rm-promo-spotlight">
-                <div>
-                    <span class="rm-promo-spotlight-badge">@HienThi.Chon("ƯU ĐÃI KÉP", "DOUBLE DEALS")</span>
-                    <div class="rm-promo-spotlight-title">@HienThi.Chon("Săn Deal Siêu Hot", "Hot Pre-Loved Deals")</div>
-                    <div class="small opacity-90">@HienThi.Chon("Kết hợp Voucher Shop & Voucher Sàn — tiết kiệm thêm khi thanh toán.", "Combine Shop & Platform vouchers for extra savings.")</div>
-                </div>
-                <div class="d-flex justify-content-between align-items-center mt-3">
-                    <span class="badge rounded-pill px-3 py-2 fw-semibold" style="background: var(--color-primary, #68705A); color: #fff;">@HienThi.Chon("Mua ngay", "Shop now")</span>
-                    <span class="small fw-semibold">@(Model.TongSanPham > 0 ? Model.TongSanPham.ToString("N0") + "+" : "100+") @HienThi.Chon("sản phẩm", "items")</span>
-                </div>
-            </a>
-            <div class="rm-promo-deal-grid">
-                @foreach (var item in promoDeals)
-                {
-                    <a asp-controller="Products" asp-action="Details" asp-route-id="@item.Id" class="rm-promo-deal-item">
-                        <img src="@(string.IsNullOrWhiteSpace(item.ImageUrl) ? "/uploads/products/placeholder.svg" : item.ImageUrl)" alt="@item.Name" loading="lazy" data-fallback />
-                        <div class="rm-promo-deal-name">@item.Name</div>
-                        <div class="rm-promo-deal-price">@HienThi.Tien(item.Price)</div>
-                    </a>
-                }
+
+        <div class="rm-promo-note-strip">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span class="rm-promo-note-badge">@HienThi.Chon("ƯU ĐÃI KÉP", "DOUBLE DEALS")</span>
+                <strong class="small">@HienThi.Chon("Săn Deal Siêu Hot:", "Hot Pre-Loved Deals:")</strong>
+                <span class="small">@HienThi.Chon("Kết hợp Voucher Shop & Voucher Sàn — tiết kiệm thêm khi thanh toán.", "Combine Shop & Platform vouchers for extra savings.")</span>
             </div>
+            <span class="small fw-semibold text-muted">@(Model.TongSanPham > 0 ? Model.TongSanPham.ToString("N0") + "+" : "100+") @HienThi.Chon("sản phẩm", "items")</span>
+        </div>
+
+        <div class="rm-promo-deal-row">
+            @foreach (var item in promoDeals)
+            {
+                <a asp-controller="Products" asp-action="Details" asp-route-id="@item.Id" class="rm-promo-deal-item">
+                    <img src="@(string.IsNullOrWhiteSpace(item.ImageUrl) ? "/uploads/products/placeholder.svg" : item.ImageUrl)" alt="@item.Name" loading="lazy" data-fallback />
+                    <div class="rm-promo-deal-name">@item.Name</div>
+                    <div class="rm-promo-deal-price">@HienThi.Tien(item.Price)</div>
+                </a>
+            }
         </div>
     </section>
 }
