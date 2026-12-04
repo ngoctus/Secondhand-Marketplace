@@ -156,19 +156,14 @@
     </div>
 </section>
 
-<!-- 1a. KHỐI DEAL HOT KIỂU FLASH SALE (1 thanh bar trên + 1 hàng 5 sản phẩm dưới) -->
+<!-- 1a. KHỐI GỢI Ý CHO BẠN HÔM NAY (1 thanh bar trên + 1 hàng 5 sản phẩm dưới) -->
 @if (promoDeals.Count > 0)
 {
     <section id="rm-promo-mall" class="rm-promo-mall-box" data-rm-reveal>
         <div class="rm-deal-bar">
             <div class="d-flex flex-wrap align-items-center gap-3">
                 <span class="rm-deal-bar-title">
-                    <i class="bi bi-lightning-charge-fill"></i>
-                    <span>@HienThi.Chon("Deal Hot Hôm Nay", "Today's Hot Deals")</span>
-                </span>
-                <span class="rm-deal-countdown">
-                    <span>@HienThi.Chon("Kết thúc trong", "Ends in")</span>
-                    <span class="rm-deal-timer-pill" id="rmDealCountdown">08:52:08</span>
+                    <span>@HienThi.Chon("Gợi ý cho bạn hôm nay", "Today's Picks for You")</span>
                 </span>
                 <span class="small opacity-90 d-none d-md-inline">· @HienThi.Chon("Áp kép Voucher Shop & Sàn · Bảo vệ Escrow", "Stack Shop & Platform Vouchers · Escrow Protected")</span>
             </div>
@@ -181,11 +176,12 @@
             <div class="row row-cols-2 row-cols-sm-3 row-cols-lg-5 g-2 rm-promo-deal-row">
                 @foreach (var item in promoDeals)
                 {
+                    var condLabel = HienThi.TenTinhTrang(string.IsNullOrWhiteSpace(item.ConditionName) ? "GOOD" : item.ConditionName);
                     <div class="col">
                         <a asp-controller="Products" asp-action="Details" asp-route-id="@item.Id" class="rm-promo-deal-item h-100">
                             <div class="rm-promo-deal-media">
                                 <img src="@(string.IsNullOrWhiteSpace(item.ImageUrl) ? "/uploads/products/placeholder.svg" : item.ImageUrl)" alt="@item.Name" loading="lazy" data-fallback />
-                                <span class="rm-promo-deal-ship"><i class="bi bi-truck me-1"></i>Freeship</span>
+                                <span class="rm-promo-deal-ship">@condLabel</span>
                             </div>
                             <div class="rm-promo-deal-name">@item.Name</div>
                             <div class="rm-promo-deal-price">@HienThi.Tien(item.Price)</div>
@@ -591,22 +587,4 @@
     {
         <script src="~/js/recently-viewed.js" asp-append-version="true"></script>
     }
-    <script>
-        (function () {
-            const el = document.getElementById('rmDealCountdown');
-            if (!el) return;
-            function tick() {
-                const now = new Date();
-                const end = new Date(now);
-                end.setHours(23, 59, 59, 999);
-                const diff = Math.max(0, Math.floor((end - now) / 1000));
-                const h = String(Math.floor(diff / 3600)).padStart(2, '0');
-                const m = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
-                const s = String(diff % 60).padStart(2, '0');
-                el.textContent = `${h}:${m}:${s}`;
-            }
-            tick();
-            setInterval(tick, 1000);
-        })();
-    </script>
 }
