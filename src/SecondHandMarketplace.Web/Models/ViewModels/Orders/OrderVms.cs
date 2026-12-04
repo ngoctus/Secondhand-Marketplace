@@ -97,9 +97,22 @@ public sealed class AdminOrderFilter
     public string? Status { get; set; }
     public string? Q { get; set; }
     public int? ShopId { get; set; }
+    public string? DeliveryMethod { get; set; }
+    public string? PaymentMethod { get; set; }
+    public string? PaymentStatus { get; set; }
+    public string? Sort { get; set; }
     public DateTime? From { get; set; }
     public DateTime? To { get; set; }
     public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 10;
+}
+
+public sealed class AdminOrderSummaryVm
+{
+    public int TotalAllOrders { get; set; }
+    public int MeetupOrders { get; set; }
+    public decimal FilteredTotalAmount { get; set; }
+    public Dictionary<string, int> StatusCounts { get; set; } = new();
 }
 
 public sealed class AdminOrderListVm
@@ -107,4 +120,5 @@ public sealed class AdminOrderListVm
     public PagedResult<OrderRowVm> Result { get; set; } = new();
     public AdminOrderFilter Filter { get; set; } = new();
     public List<ShopOptionVm> Shops { get; set; } = new();
+    public AdminOrderSummaryVm Summary { get; set; } = new();
 }

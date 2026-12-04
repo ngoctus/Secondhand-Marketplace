@@ -22,6 +22,8 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/features/meetup.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/animations.css" asp-append-version="true" />
+    <script src="~/js/animations.js" asp-append-version="true"></script>
     @* B-05: toàn bộ <style> của khung Admin đã dời vào wwwroot/css/site.css (mục 13) để dùng token màu của sàn. *@
 </head>
 <body class="rm-body">
@@ -44,8 +46,11 @@
                 <a class="admin-nav-item" asp-area="Admin" asp-controller="Orders" asp-action="Index">
                     <i class="bi bi-box-seam"></i> <span>@L["Admin_Orders"]</span>
                 </a>
-                <a class="admin-nav-item" asp-area="Admin" asp-controller="Meetups" asp-action="Index">
-                    <i class="bi bi-people-fill"></i> <span>@HienThi.Chon("Giám sát gặp mặt", "Meetup Monitor")</span>
+                <a class="admin-nav-item" asp-area="Admin" asp-controller="Payments" asp-action="Index">
+                    <i class="bi bi-bank2"></i> <span>@HienThi.Chon("Cổng ngân hàng (Thu)", "Bank Gateway (In)")</span>
+                </a>
+                <a class="admin-nav-item" asp-area="Admin" asp-controller="Payments" asp-action="Refunds">
+                    <i class="bi bi-arrow-counterclockwise"></i> <span>@HienThi.Chon("Duyệt hoàn tiền (Chi)", "Refund Queue (Out)")</span>
                 </a>
                 <a class="admin-nav-item" asp-area="Admin" asp-controller="Auctions" asp-action="Index">
                     <i class="bi bi-hammer"></i> <span>@L["Admin_Auctions"]</span>
@@ -109,6 +114,7 @@
                 </a>
             </nav>
         </aside>
+        <script>window.rmBindMenuScroll && window.rmBindMenuScroll('.admin-nav', 'rm_scroll_admin_nav');</script>
 
         <!-- Main Content Area -->
         <div class="admin-content-wrap">
@@ -137,8 +143,32 @@
             </header>
 
             <!-- Body Content -->
+            @{
+                var rawLayoutReturnUrl = ViewBag.ReturnUrl as string;
+                if (string.IsNullOrWhiteSpace(rawLayoutReturnUrl))
+                {
+                    rawLayoutReturnUrl = Context.Request.Query["returnUrl"].ToString();
+                }
+                var currentLayoutUrl = Context.Request.Path + Context.Request.QueryString;
+                var hasExplicitBackLink = ViewData["HasBackLink"] as bool? == true;
+                var safeLayoutReturnUrl = !hasExplicitBackLink
+                    && !string.IsNullOrWhiteSpace(rawLayoutReturnUrl)
+                    && Url.IsLocalUrl(rawLayoutReturnUrl)
+                    && !string.Equals(rawLayoutReturnUrl, currentLayoutUrl, StringComparison.OrdinalIgnoreCase)
+                    ? rawLayoutReturnUrl
+                    : null;
+            }
             <main class="admin-main" id="admin-main-content" tabindex="-1">
                 <partial name="_ThongBao" />
+                @if (safeLayoutReturnUrl is not null)
+                {
+                    <div class="mb-2">
+                        <a href="@safeLayoutReturnUrl" class="admin-back-link">
+                            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                            <span>@HienThi.NhanQuayLaiAdmin(safeLayoutReturnUrl)</span>
+                        </a>
+                    </div>
+                }
                 @RenderBody()
             </main>
 

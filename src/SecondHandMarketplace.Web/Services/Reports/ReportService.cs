@@ -157,36 +157,61 @@ public class ReportService : IReportService
         return await NapTenDoiTuongVaMapVm(rawList);
     }
 
-    public async Task<AdminReportListViewModel> LayDanhSachBaoCaoAdminAsync(string? trangThai, string? loaiDoiTuong, int page = 1, int pageSize = 10)
+    public Task<AdminReportListViewModel> LayDanhSachBaoCaoAdminAsync(string? trangThai, string? loaiDoiTuong, int page = 1, int pageSize = 10) =>
+        LayDanhSachBaoCaoAdminAsync(trangThai, loaiDoiTuong, null, null, page, pageSize);
+
+    public async Task<AdminReportListViewModel> LayDanhSachBaoCaoAdminAsync(string? trangThai, string? loaiDoiTuong, string? q, string? sort, int page = 1, int pageSize = 10)
     {
         if (page < 1) page = 1;
-        if (pageSize < 1) pageSize = 10;
+        pageSize = pageSize is 6 or 10 or 20 ? pageSize : 10;
 
-        var query = _db.BaoCaos
+        var baseScope = _db.BaoCaos
             .Include(x => x.NguoiBaoCao)
             .Include(x => x.NguoiXuLy)
             .AsQueryable();
 
+        var loaiChuan = loaiDoiTuong?.Trim().ToUpperInvariant();
+        if (loaiChuan is "PRODUCT" or "USER" or "SHOP" or "TECHNICAL")
+        {
+            baseScope = baseScope.Where(x => x.LoaiDoiTuong == loaiChuan);
+        }
+        else
+        {
+            // Trang "Báo cáo vi phạm" mặc định tách riêng khỏi "Báo cáo kỹ thuật"
+            baseScope = baseScope.Where(x => x.LoaiDoiTuong != "TECHNICAL");
+        }
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var k = q.Trim();
+            baseScope = baseScope.Where(x =>
+                x.LyDo.Contains(k) ||
+                (x.MoTa != null && x.MoTa.Contains(k)) ||
+                x.NguoiBaoCao.HoTen.Contains(k) ||
+                x.NguoiBaoCao.Email.Contains(k) ||
+                (x.LoaiDoiTuong == "PRODUCT" && _db.SanPhams.Any(p => p.MaSanPham == x.MaDoiTuong && p.Ten.Contains(k))) ||
+                (x.LoaiDoiTuong == "USER" && _db.NguoiDungs.Any(u => u.MaNguoiDung == x.MaDoiTuong && u.HoTen.Contains(k))) ||
+                (x.LoaiDoiTuong == "SHOP" && _db.CuaHangs.Any(c => c.MaCuaHang == x.MaDoiTuong && c.TenShop.Contains(k))));
+        }
+
+        var statusCounts = await baseScope
+            .GroupBy(x => x.TrangThai)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count);
+
+        var query = baseScope;
         var ttChuan = trangThai?.Trim().ToUpperInvariant();
         if (ttChuan is "PENDING" or "RESOLVED" or "DISMISSED")
         {
             query = query.Where(x => x.TrangThai == ttChuan);
         }
 
-        var loaiChuan = loaiDoiTuong?.Trim().ToUpperInvariant();
-        if (loaiChuan is "PRODUCT" or "USER" or "SHOP" or "TECHNICAL")
-        {
-            query = query.Where(x => x.LoaiDoiTuong == loaiChuan);
-        }
-        else
-        {
-            // Trang "Báo cáo vi phạm" mặc định tách riêng khỏi "Báo cáo kỹ thuật"
-            query = query.Where(x => x.LoaiDoiTuong != "TECHNICAL");
-        }
+        var ordered = string.Equals(sort?.Trim(), "oldest", StringComparison.OrdinalIgnoreCase)
+            ? query.OrderBy(x => x.NgayTao).ThenBy(x => x.MaBaoCao)
+            : query.OrderByDescending(x => x.NgayTao).ThenByDescending(x => x.MaBaoCao);
 
         var totalItems = await query.CountAsync();
-        var rawList = await query
-            .OrderByDescending(x => x.NgayTao)
+        var rawList = await ordered
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
@@ -200,12 +225,105 @@ public class ReportService : IReportService
         {
             TrangThaiFilter = trangThai,
             LoaiFilter = loaiDoiTuong,
+            Q = q?.Trim(),
+            Sort = sort?.Trim(),
             Items = items,
-            TongChuaXuLy = tongChuaXuLy,
+            TongTatCa = statusCounts.Values.Sum(),
+            TongChuaXuLy = string.IsNullOrWhiteSpace(q) && string.IsNullOrWhiteSpace(loaiChuan)
+                ? tongChuaXuLy
+                : statusCounts.GetValueOrDefault("PENDING"),
+            TongDaGiaiQuyet = statusCounts.GetValueOrDefault("RESOLVED"),
+            TongDaBoQua = statusCounts.GetValueOrDefault("DISMISSED"),
             Page = page,
             PageSize = pageSize,
             TotalItems = totalItems
         };
+    }
+
+    public async Task<AdminReportDetailViewModel?> LayChiTietBaoCaoAdminAsync(int maBaoCao)
+    {
+        var bc = await _db.BaoCaos
+            .AsNoTracking()
+            .Include(x => x.NguoiBaoCao)
+            .Include(x => x.NguoiXuLy)
+            .FirstOrDefaultAsync(x => x.MaBaoCao == maBaoCao);
+
+        if (bc is null) return null;
+
+        var mapped = (await NapTenDoiTuongVaMapVm([bc])).First();
+        var relatedCount = await _db.BaoCaos.AsNoTracking()
+            .CountAsync(x => x.LoaiDoiTuong == bc.LoaiDoiTuong && x.MaDoiTuong == bc.MaDoiTuong && x.MaBaoCao != bc.MaBaoCao);
+
+        var vm = new AdminReportDetailViewModel
+        {
+            Report = mapped,
+            RelatedReportsCount = relatedCount
+        };
+
+        if (bc.LoaiDoiTuong == "PRODUCT")
+        {
+            var prod = await _db.SanPhams.AsNoTracking()
+                .Where(p => p.MaSanPham == bc.MaDoiTuong)
+                .Select(p => new
+                {
+                    p.Gia,
+                    p.TrangThai,
+                    Anh = p.Anh.Where(a => a.LaAnhChinh).Select(a => a.DuongDan).FirstOrDefault()
+                        ?? p.Anh.Select(a => a.DuongDan).FirstOrDefault(),
+                    TenShop = p.CuaHang.TenShop,
+                    MaNguoiBan = p.CuaHang.MaNguoiDung,
+                    TenNguoiBan = p.CuaHang.NguoiDung.HoTen
+                })
+                .FirstOrDefaultAsync();
+            if (prod is not null)
+            {
+                vm.ProductPrice = prod.Gia;
+                vm.ProductStatus = prod.TrangThai;
+                vm.ProductImage = prod.Anh;
+                vm.ProductShopName = prod.TenShop;
+                vm.ProductSellerId = prod.MaNguoiBan;
+                vm.ProductSellerName = prod.TenNguoiBan;
+            }
+        }
+        else if (bc.LoaiDoiTuong == "SHOP")
+        {
+            // Giữ projection cột an toàn (script 21)
+            var shop = await _db.CuaHangs.AsNoTracking()
+                .Where(s => s.MaCuaHang == bc.MaDoiTuong)
+                .Select(s => new
+                {
+                    s.TrangThai,
+                    s.MoTa,
+                    s.MaNguoiDung,
+                    TenChu = s.NguoiDung.HoTen,
+                    EmailChu = s.NguoiDung.Email
+                })
+                .FirstOrDefaultAsync();
+            if (shop is not null)
+            {
+                vm.ShopStatus = shop.TrangThai;
+                vm.ShopDescription = shop.MoTa;
+                vm.ShopOwnerId = shop.MaNguoiDung;
+                vm.ShopOwnerName = shop.TenChu;
+                vm.ShopOwnerEmail = shop.EmailChu;
+            }
+        }
+        else if (bc.LoaiDoiTuong == "USER")
+        {
+            var user = await _db.NguoiDungs.AsNoTracking()
+                .Where(u => u.MaNguoiDung == bc.MaDoiTuong)
+                .Select(u => new { u.Email, u.SoDienThoai, u.VaiTro, u.TrangThai })
+                .FirstOrDefaultAsync();
+            if (user is not null)
+            {
+                vm.TargetUserEmail = user.Email;
+                vm.TargetUserPhone = user.SoDienThoai;
+                vm.TargetUserRole = user.VaiTro;
+                vm.TargetUserStatus = user.TrangThai;
+            }
+        }
+
+        return vm;
     }
 
     public async Task<(bool ThanhCong, string? ThongBao)> XuLyBaoCaoAdminAsync(int maBaoCao, int adminId, string hanhDong, string? ghiChu)

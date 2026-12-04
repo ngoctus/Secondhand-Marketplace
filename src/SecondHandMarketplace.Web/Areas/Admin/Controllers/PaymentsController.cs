@@ -13,7 +13,7 @@ public sealed class PaymentsController(
     ISellerPayoutService? sellerPayoutService = null) : AdminBaseController
 {
     [HttpGet]
-    public async Task<IActionResult> Index(string? status = null, string? provider = null, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? status = null, string? provider = null, string? returnUrl = null, CancellationToken ct = default)
     {
         var query = db.GiaoDichNganHangs
             .Include(g => g.DonHang)
@@ -43,33 +43,38 @@ public sealed class PaymentsController(
             .CountAsync(r => r.TrangThai == "PENDING" || r.TrangThai == "FAILED", ct);
         ViewBag.PendingPayoutCount = await db.YeuCauGiaiNgans
             .CountAsync(p => p.TrangThai == "PENDING", ct);
+        ViewBag.ReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
 
         return View(transactions);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Sync(int id, CancellationToken ct = default)
+    public async Task<IActionResult> Sync(int id, string? returnUrl = null, CancellationToken ct = default)
     {
         var clientIp = HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "127.0.0.1";
         var (ok, isPaid, msg, _) = await paymentGatewayService.SyncTransactionStatusAsync(id, clientIp, ct);
         TempData[isPaid ? "ThanhCong" : (ok ? "ThongBao" : "Loi")] = msg;
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
         return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SweepExpired(CancellationToken ct = default)
+    public async Task<IActionResult> SweepExpired(string? returnUrl = null, CancellationToken ct = default)
     {
         var count = await paymentGatewayService.ExpireOverdueTransactionsAsync(ct);
         TempData["ThongBao"] = count > 0
             ? $"Đã quét và xử lý hết hạn {count} giao dịch Online quá 15 phút."
             : "Không có giao dịch nào quá hạn cần xử lý.";
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
         return RedirectToAction(nameof(Index));
     }
 
     [HttpGet]
-    public async Task<IActionResult> Refunds(string? status = null, CancellationToken ct = default)
+    public async Task<IActionResult> Refunds(string? status = null, string? returnUrl = null, CancellationToken ct = default)
     {
         var query = db.YeuCauHoanTiens
             .Include(r => r.DonHang)
@@ -96,6 +101,7 @@ public sealed class PaymentsController(
 
         ViewBag.StatusFilter = status;
         ViewBag.VietQrUrls = qrUrls;
+        ViewBag.ReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
         return View(refunds);
     }
 
@@ -127,7 +133,7 @@ public sealed class PaymentsController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ExecuteRefund(int id, CancellationToken ct = default)
+    public async Task<IActionResult> ExecuteRefund(int id, string? returnUrl = null, CancellationToken ct = default)
     {
         var adminId = User.LayNguoiDungId() ?? 0;
         var clientIp = HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "127.0.0.1";
@@ -137,12 +143,14 @@ public sealed class PaymentsController(
             ? $"Hoàn tiền #{id} thành công (mã đối soát: {res.Refund?.MaGiaoDichHoan})."
             : res.Error;
 
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
         return RedirectToAction(nameof(Refunds));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ConfirmManualRefund(int id, string bankTransferRef, string? note, CancellationToken ct = default)
+    public async Task<IActionResult> ConfirmManualRefund(int id, string bankTransferRef, string? note, string? returnUrl = null, CancellationToken ct = default)
     {
         var adminId = User.LayNguoiDungId() ?? 0;
         var res = await refundExecutionService.ConfirmManualRefundAsync(id, adminId, bankTransferRef, note, ct);
@@ -151,6 +159,8 @@ public sealed class PaymentsController(
             ? $"Đã xác nhận chi hoàn thủ công #{id} với mã giao dịch {bankTransferRef}."
             : res.Error;
 
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
         return RedirectToAction(nameof(Refunds));
     }
 

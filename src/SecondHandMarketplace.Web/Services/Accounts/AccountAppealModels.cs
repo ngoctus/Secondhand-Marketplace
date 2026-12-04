@@ -101,7 +101,8 @@ public sealed record AdminAccountAppealFilter(
     string? TrangThai = null,
     string? LoaiYeuCau = null,
     string? TuKhoa = null,
-    int Page = 1);
+    int Page = 1,
+    int PageSize = 10);
 
 public sealed record AdminAccountAppealRowDto(
     int MaKhieuNai,
@@ -128,7 +129,8 @@ public sealed record AdminAccountAppealPageDto(
     int Page,
     int TotalItems,
     int TotalPages,
-    int PendingCount);
+    int PendingCount,
+    int PageSize = 10);
 
 public sealed record AdminAccountAppealDetailDto(
     int MaKhieuNai,

@@ -76,8 +76,8 @@
                 <div class="note">@L["SellerOrder_CompletedNote"]</div>
             }
 
-            @* Task D5: Nút xác nhận nhận tiền thủ công (chỉ dùng cho GIAO_HANG, không dùng cho GAP_TRUC_TIEP) *@
-            @if (Model.HinhThucNhan != "GAP_TRUC_TIEP" && Model.PaymentStatus != "PAID" && Model.Status != "PENDING" && Model.Status != "CANCELLED")
+            @* Task D5: Chỉ cho phép xác nhận nhận tiền thủ công với đơn GIAO_HANG chuyển khoản (không dùng cho COD hoặc GAP_TRUC_TIEP hoặc đơn đang hoàn tiền) *@
+            @if (Model.HinhThucNhan != "GAP_TRUC_TIEP" && Model.PaymentMethod != "COD" && Model.PaymentStatus != "PAID" && Model.PaymentStatus != "REFUND_DUE" && Model.PaymentStatus != "REFUNDED" && Model.Status != "PENDING" && Model.Status != "CANCELLED")
             {
                 <div class="rm-khung-tien mb-3">
                     <div class="rm-khung-tien-title">

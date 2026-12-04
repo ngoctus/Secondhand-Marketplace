@@ -20,7 +20,7 @@
 
     <!-- Thanh bộ lọc trạng thái đơn hàng -->
     <div class="card border-0 shadow-sm rounded-4 bg-white mb-4 p-2">
-        <div class="d-flex flex-nowrap overflow-auto gap-2 py-1 px-2">
+        <div class="d-flex flex-nowrap flex-lg-wrap overflow-auto rm-filter-scroll gap-2 py-1 px-2">
             <a class="btn btn-sm rounded-pill px-3 text-nowrap fw-semibold @(string.IsNullOrEmpty(currentFilter) ? "btn-rm-primary" : "btn-light text-secondary")" 
                asp-area="User" asp-controller="Orders" asp-action="Index">@L["Order_FilterAll"]</a>
 
@@ -65,9 +65,15 @@
             <div class="card mb-4 border-0 shadow-sm rounded-4 overflow-hidden bg-white rm-order-card-mobile">
                 <!-- Header của đơn hàng -->
                 <div class="card-header bg-light py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
-                    <div>
+                    <div class="d-flex align-items-center flex-wrap gap-2">
                         <span class="fw-bold text-dark"><i class="bi bi-shop text-success me-1"></i> @don.TenShop</span>
-                        <span class="text-muted mx-2">|</span>
+                        @if (!string.Equals(don.TrangThaiShop, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1" style="font-size: 11px;">
+                                <i class="bi bi-lock-fill me-1"></i>@HienThi.Chon("Shop đang bị khóa", "Shop Locked")
+                            </span>
+                        }
+                        <span class="text-muted">|</span>
                         <span class="font-monospace text-secondary small">@string.Format(L["Order_OrderCode"].Value, don.MaDon)</span>
                     </div>
                     <div class="d-flex align-items-center flex-wrap gap-2">

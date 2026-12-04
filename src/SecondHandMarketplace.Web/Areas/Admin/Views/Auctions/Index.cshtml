@@ -3,6 +3,7 @@
     ViewData["Title"] = L["E_AdminAuctionsTitle"];
     var status = (string?)ViewBag.Status;
     var q = (string?)ViewBag.Q;
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
 }
 <div class="page-head"><div><h2>@L["E_AdminAuctionsTitle"]</h2><p class="muted">@L["E_AdminAuctionsSubtitle"]</p></div></div>
 
@@ -35,7 +36,7 @@
                 <td>@a.BidCount</td>
                 <td class="small">@HienThi.NgayGio(a.EndAt)</td>
                 <td><span class="@HienThi.LopTrangThai(a.Status)">@HienThi.TrangThaiPhien(a.Status)</span></td>
-                <td class="text-end"><a class="btn btn-rm-outline btn-sm rounded-pill text-decoration-none" asp-action="Details" asp-route-id="@a.Id">@L["E_AuctionDetails"]</a></td>
+                <td class="text-end"><a class="btn btn-rm-outline btn-sm rounded-pill text-decoration-none" asp-action="Details" asp-route-id="@a.Id" asp-route-returnUrl="@currentUrl">@L["E_AuctionDetails"]</a></td>
             </tr>
         }
         @if (Model.Items.Count == 0) { <tr><td colspan="8" class="text-center text-muted py-4">@L["E_AuctionNoData"]</td></tr> }

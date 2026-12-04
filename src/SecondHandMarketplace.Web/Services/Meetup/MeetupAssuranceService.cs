@@ -983,7 +983,15 @@ public sealed class MeetupAssuranceService(
             else if (status.Equals("incidents", StringComparison.OrdinalIgnoreCase))
                 query = query.Where(x => x.g.TrangThaiHen == MeetupRules.StatusBuyerNoShow
                                       || x.g.TrangThaiHen == MeetupRules.StatusSellerNoShow
+                                      || x.g.TrangThaiHen == MeetupRules.StatusQualityRejected
                                       || x.g.TrangThaiHen == MeetupRules.HenStatus.QuaHan);
+            else if (status.Equals("active", StringComparison.OrdinalIgnoreCase))
+                query = query.Where(x => x.g.TrangThaiHen == MeetupRules.StatusWaitingSchedule
+                                      || x.g.TrangThaiHen == MeetupRules.StatusScheduled
+                                      || x.g.TrangThaiHen == MeetupRules.StatusArriving
+                                      || x.g.TrangThaiHen == MeetupRules.StatusInspecting);
+            else if (status.Equals("completed", StringComparison.OrdinalIgnoreCase))
+                query = query.Where(x => x.g.TrangThaiHen == MeetupRules.StatusCompleted);
             else
                 query = query.Where(x => x.g.TrangThaiHen == status);
         }
@@ -1026,11 +1034,12 @@ public sealed class MeetupAssuranceService(
             .ToListAsync(ct);
 
         var noShowCount = await db.DonHangGapTrucTieps.AsNoTracking()
-            .CountAsync(x => x.TrangThaiHen == MeetupRules.StatusBuyerNoShow || x.TrangThaiHen == MeetupRules.StatusSellerNoShow || x.TrangThaiHen == MeetupRules.StatusQualityRejected, ct);
+            .CountAsync(x => x.TrangThaiHen == MeetupRules.StatusBuyerNoShow || x.TrangThaiHen == MeetupRules.StatusSellerNoShow || x.TrangThaiHen == MeetupRules.StatusQualityRejected || x.TrangThaiHen == MeetupRules.HenStatus.QuaHan, ct);
         var activeCount = await db.DonHangGapTrucTieps.AsNoTracking()
             .CountAsync(x => x.TrangThaiHen == MeetupRules.StatusWaitingSchedule || x.TrangThaiHen == MeetupRules.StatusScheduled || x.TrangThaiHen == MeetupRules.StatusArriving || x.TrangThaiHen == MeetupRules.StatusInspecting, ct);
         var completedCount = await db.DonHangGapTrucTieps.AsNoTracking()
             .CountAsync(x => x.TrangThaiHen == MeetupRules.StatusCompleted, ct);
+        var totalMeetups = await db.DonHangGapTrucTieps.AsNoTracking().CountAsync(ct);
 
         return new AdminMeetupPageVm
         {
@@ -1039,7 +1048,8 @@ public sealed class MeetupAssuranceService(
             Result = new PagedResult<AdminMeetupRowVm>(items, total, page, pageSize),
             NoShowCount = noShowCount,
             ActiveCount = activeCount,
-            CompletedCount = completedCount
+            CompletedCount = completedCount,
+            TongLichHen = totalMeetups
         };
     }
 

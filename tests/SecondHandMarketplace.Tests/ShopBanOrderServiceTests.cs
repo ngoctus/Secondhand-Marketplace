@@ -3,6 +3,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SecondHandMarketplace.Web.Data;
 using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Services.Accounts;
+using SecondHandMarketplace.Web.Services.Disputes;
+using SecondHandMarketplace.Web.Services.OrderManagement;
+using SecondHandMarketplace.Web.Services.Orders;
 using SecondHandMarketplace.Web.Services.Payments;
 using SecondHandMarketplace.Web.Services.ShopBan;
 using SecondHandMarketplace.Web.Services.Shops;
@@ -370,5 +373,215 @@ public class ShopBanOrderServiceTests
         Assert.Contains(logs, l => l.MaDonHang == pendingOrder.MaDonHang && l.HanhDong == ShopBanOrderActions.AutoCancelled);
         Assert.Contains(logs, l => l.MaDonHang == shippingOrder.MaDonHang && l.HanhDong == ShopBanOrderActions.MonitorShipping);
         Assert.Contains(logs, l => l.MaDonHang == deliveredOrder.MaDonHang && l.HanhDong == ShopBanOrderActions.MonitorDelivered);
+    }
+
+    [Fact]
+    public async Task Dispute_RefundBuyer_PaidShippingOrder_CreatesRefundLinksMonitorLogAndNotifiesBuyer()
+    {
+        await using var db = CreateDb();
+        var (admin, _, buyer, shop) = await SeedBaseAsync(db);
+        var (_, shippingOrder) = await SeedOrderAsync(db, shop, buyer, "DH-SHIP-BANK", "SHIPPING", "ONLINE", "PAID", total: 500_000m);
+
+        db.TaiKhoanNganHangNguoiDungs.Add(new TaiKhoanNganHangNguoiDung
+        {
+            MaNguoiDung = buyer.MaNguoiDung,
+            MaNganHang = "970422",
+            TenNganHang = "MB Bank",
+            SoTaiKhoan = "0987654321",
+            TenChuTaiKhoan = "NGUYEN VAN MUA",
+            MacDinh = true,
+            NgayTao = DateTime.UtcNow,
+            NgayCapNhat = DateTime.UtcNow
+        });
+
+        db.GiaoDichNganHangs.Add(new GiaoDichNganHang
+        {
+            MaDonHang = shippingOrder.MaDonHang,
+            MaThamChieu = "PAYOS_SHIP_01",
+            NhaCungCap = "PAYOS",
+            LoaiGiaoDich = "PAYMENT",
+            SoTien = 500_000m,
+            TrangThai = "SUCCESS",
+            HetHanLuc = DateTime.UtcNow.AddMinutes(15),
+            ThoiGianThanhToan = DateTime.UtcNow,
+            NgayTao = DateTime.UtcNow,
+            NgayCapNhat = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        // 1. Khóa shop khi đơn đang SHIPPING -> ghi MONITOR_SHIPPING
+        var (banOrderService, refundService) = CreateServices(db);
+        var shopService = new ShopService(db, new FakeAuditLogService(), null, banOrderService);
+        var (lockOk, lockErr) = await shopService.LockShopAsync(admin.MaNguoiDung, shop.MaCuaHang, "Bán hàng giả");
+        Assert.True(lockOk, lockErr);
+
+        // 2. Buyer mở tranh chấp & Admin phán quyết REFUND_BUYER
+        var dispute = new TranhChap
+        {
+            MaDonHang = shippingOrder.MaDonHang,
+            MaNguoiTao = buyer.MaNguoiDung,
+            LyDo = "Không nhận được hàng sau khi shop bị khóa",
+            TrangThai = "OPEN",
+            NgayTao = DateTime.UtcNow
+        };
+        db.TranhChaps.Add(dispute);
+        await db.SaveChangesAsync();
+
+        var fakeNotify = new FakeNotificationService();
+        var disputeService = new DisputeService(db, fakeNotify, new FakeAuditLogService(), refundService);
+        var (ok, err) = await disputeService.XuLyTranhChapAdminAsync(dispute.MaTranhChap, admin.MaNguoiDung, "REFUND_BUYER", "Hoàn tiền cho khách");
+
+        Assert.True(ok, err);
+        var reloadedOrder = await db.DonHangs.SingleAsync(d => d.MaDonHang == shippingOrder.MaDonHang);
+        Assert.Equal("CANCELLED", reloadedOrder.TrangThai);
+        Assert.Equal("REFUND_DUE", reloadedOrder.TrangThaiThanhToan);
+
+        var refund = await db.YeuCauHoanTiens.SingleAsync(r => r.MaDonHang == shippingOrder.MaDonHang);
+        Assert.Equal("PENDING", refund.TrangThai);
+        Assert.Equal(500_000m, refund.SoTienHoan);
+        Assert.Equal("970422", refund.NganHangNhan);
+        Assert.Equal("0987654321", refund.SoTaiKhoanNhan);
+
+        var monitorLog = await db.XuLyDonKhiKhoaShops.SingleAsync(x => x.MaDonHang == shippingOrder.MaDonHang);
+        Assert.Equal(ShopBanOrderActions.MonitorShipping, monitorLog.HanhDong);
+        Assert.Equal(refund.MaHoanTien, monitorLog.MaHoanTien);
+
+        Assert.Contains(fakeNotify.Notifications, n => n.UserId == buyer.MaNguoiDung && n.Content.Contains("yêu cầu hoàn tiền"));
+    }
+
+    [Fact]
+    public async Task Dispute_RefundBuyer_CodShippingUnpaidOrder_CancelsWithoutCreatingRefund()
+    {
+        await using var db = CreateDb();
+        var (admin, _, buyer, shop) = await SeedBaseAsync(db);
+        var (_, shippingCod) = await SeedOrderAsync(db, shop, buyer, "DH-SHIP-COD", "SHIPPING", "COD", "UNPAID", total: 250_000m);
+
+        var dispute = new TranhChap
+        {
+            MaDonHang = shippingCod.MaDonHang,
+            MaNguoiTao = buyer.MaNguoiDung,
+            LyDo = "Shipper không giao hàng",
+            TrangThai = "OPEN",
+            NgayTao = DateTime.UtcNow
+        };
+        db.TranhChaps.Add(dispute);
+        await db.SaveChangesAsync();
+
+        var (_, refundService) = CreateServices(db);
+        var disputeService = new DisputeService(db, new FakeNotificationService(), new FakeAuditLogService(), refundService);
+        var (ok, err) = await disputeService.XuLyTranhChapAdminAsync(dispute.MaTranhChap, admin.MaNguoiDung, "REFUND_BUYER", "Hủy đơn COD chưa giao");
+
+        Assert.True(ok, err);
+        var reloaded = await db.DonHangs.SingleAsync(d => d.MaDonHang == shippingCod.MaDonHang);
+        Assert.Equal("CANCELLED", reloaded.TrangThai);
+        Assert.Equal("UNPAID", reloaded.TrangThaiThanhToan);
+        Assert.Empty(await db.YeuCauHoanTiens.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Dispute_RefundBuyer_CodDeliveredOrder_CreatesManualVietQrRefundAndRemindsBankIfMissing()
+    {
+        await using var db = CreateDb();
+        var (admin, _, buyer, shop) = await SeedBaseAsync(db);
+        var (_, deliveredCod) = await SeedOrderAsync(db, shop, buyer, "DH-DELIV-COD", "DELIVERED", "COD", "UNPAID", total: 320_000m);
+
+        var dispute = new TranhChap
+        {
+            MaDonHang = deliveredCod.MaDonHang,
+            MaNguoiTao = buyer.MaNguoiDung,
+            LyDo = "Nhận hàng COD bị lỗi nghiêm trọng",
+            TrangThai = "OPEN",
+            NgayTao = DateTime.UtcNow
+        };
+        db.TranhChaps.Add(dispute);
+        await db.SaveChangesAsync();
+
+        var (_, refundService) = CreateServices(db);
+        var fakeNotify = new FakeNotificationService();
+        var disputeService = new DisputeService(db, fakeNotify, new FakeAuditLogService(), refundService);
+        var (ok, err) = await disputeService.XuLyTranhChapAdminAsync(dispute.MaTranhChap, admin.MaNguoiDung, "REFUND_BUYER", "Hoàn tiền hàng lỗi");
+
+        Assert.True(ok, err);
+        var reloaded = await db.DonHangs.SingleAsync(d => d.MaDonHang == deliveredCod.MaDonHang);
+        Assert.Equal("CANCELLED", reloaded.TrangThai);
+        Assert.Equal("REFUND_DUE", reloaded.TrangThaiThanhToan);
+
+        var refund = await db.YeuCauHoanTiens.SingleAsync(r => r.MaDonHang == deliveredCod.MaDonHang);
+        Assert.Equal("MANUAL_VIETQR", refund.PhuongThucHoan);
+        Assert.Equal(320_000m, refund.SoTienHoan);
+        Assert.Null(refund.SoTaiKhoanNhan);
+
+        Assert.Contains(fakeNotify.Notifications, n => n.UserId == buyer.MaNguoiDung && n.Content.Contains("cập nhật tài khoản ngân hàng"));
+    }
+
+    [Fact]
+    public async Task AdminCancel_PaidShippingOrder_CreatesRefundLinksMonitorLogAndNotifiesBuyer()
+    {
+        await using var db = CreateDb();
+        var (admin, _, buyer, shop) = await SeedBaseAsync(db);
+        var (_, shippingOrder) = await SeedOrderAsync(db, shop, buyer, "DH-ADM-SHIP-PAID", "SHIPPING", "BANK_TRANSFER", "PAID", total: 420_000m);
+
+        var (banOrderService, refundService) = CreateServices(db);
+        var shopService = new ShopService(db, new FakeAuditLogService(), null, banOrderService);
+        await shopService.LockShopAsync(admin.MaNguoiDung, shop.MaCuaHang, "Lừa đảo");
+
+        var orderMgmt = new OrderManagementService(db, new FakeAuditLogService(), null, refundService);
+        var (ok, err) = await orderMgmt.AdminUpdateStatusAsync(admin.MaNguoiDung, shippingOrder.MaDonHang, "CANCELLED", "Giao thất bại do shop bị khóa");
+
+        Assert.True(ok, err);
+        var reloaded = await db.DonHangs.SingleAsync(d => d.MaDonHang == shippingOrder.MaDonHang);
+        Assert.Equal("CANCELLED", reloaded.TrangThai);
+        Assert.Equal("REFUND_DUE", reloaded.TrangThaiThanhToan);
+
+        var refund = await db.YeuCauHoanTiens.SingleAsync(r => r.MaDonHang == shippingOrder.MaDonHang);
+        Assert.Equal("PENDING", refund.TrangThai);
+        Assert.Equal(420_000m, refund.SoTienHoan);
+
+        var log = await db.XuLyDonKhiKhoaShops.SingleAsync(x => x.MaDonHang == shippingOrder.MaDonHang);
+        Assert.Equal(refund.MaHoanTien, log.MaHoanTien);
+
+        var notifies = await db.ThongBaos.Where(t => t.MaNguoiDung == buyer.MaNguoiDung && t.MaThamChieu == shippingOrder.MaDonHang).ToListAsync();
+        Assert.Contains(notifies, n => n.NoiDung.Contains("yêu cầu hoàn") || n.NoiDung.Contains("Yêu cầu hoàn"));
+    }
+
+    [Fact]
+    public async Task AdminCancel_CodShippingUnpaidOrder_CancelsWithoutRefund()
+    {
+        await using var db = CreateDb();
+        var (admin, _, buyer, shop) = await SeedBaseAsync(db);
+        var (_, shippingCod) = await SeedOrderAsync(db, shop, buyer, "DH-ADM-SHIP-COD", "SHIPPING", "COD", "UNPAID", total: 180_000m);
+
+        var (_, refundService) = CreateServices(db);
+        var orderMgmt = new OrderManagementService(db, new FakeAuditLogService(), null, refundService);
+        var (ok, err) = await orderMgmt.AdminUpdateStatusAsync(admin.MaNguoiDung, shippingCod.MaDonHang, "CANCELLED", "Hủy do giao thất bại");
+
+        Assert.True(ok, err);
+        var reloaded = await db.DonHangs.SingleAsync(d => d.MaDonHang == shippingCod.MaDonHang);
+        Assert.Equal("CANCELLED", reloaded.TrangThai);
+        Assert.Equal("UNPAID", reloaded.TrangThaiThanhToan);
+        Assert.Empty(await db.YeuCauHoanTiens.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Buyer_ConfirmReceived_ShippingOrderOfLockedShop_AllowedAndCompletesOrder()
+    {
+        await using var db = CreateDb();
+        var (admin, _, buyer, shop) = await SeedBaseAsync(db);
+        var (_, shippingOrder) = await SeedOrderAsync(db, shop, buyer, "DH-LOCK-SHIP-OK", "SHIPPING", "ONLINE", "PAID", total: 210_000m);
+
+        var (banOrderService, _) = CreateServices(db);
+        var shopService = new ShopService(db, new FakeAuditLogService(), null, banOrderService);
+        await shopService.LockShopAsync(admin.MaNguoiDung, shop.MaCuaHang, "Vi phạm");
+
+        var orderService = new OrderService(db, new FakeCartService());
+        var detail = await orderService.LayChiTietDonMuaAsync(buyer.MaNguoiDung, shippingOrder.MaDonHang);
+        Assert.NotNull(detail);
+        Assert.Equal("LOCKED", detail!.TrangThaiShop);
+        Assert.True(detail.CoTheXacNhanNhanHang);
+
+        var (ok, msg) = await orderService.XacNhanDaNhanHangAsync(buyer.MaNguoiDung, shippingOrder.MaDonHang);
+        Assert.True(ok, msg);
+        var reloaded = await db.DonHangs.SingleAsync(d => d.MaDonHang == shippingOrder.MaDonHang);
+        Assert.Equal("COMPLETED", reloaded.TrangThai);
     }
 }

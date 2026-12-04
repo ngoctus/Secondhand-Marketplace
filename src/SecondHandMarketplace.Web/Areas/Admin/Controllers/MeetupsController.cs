@@ -8,9 +8,10 @@ namespace SecondHandMarketplace.Web.Areas.Admin.Controllers;
 public sealed class MeetupsController(IMeetupAssuranceService meetupService) : AdminBaseController
 {
     [HttpGet]
-    public async Task<IActionResult> Index(string? status, string? q, int page = 1, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? status, string? q, int page = 1, int pageSize = 10, CancellationToken ct = default)
     {
-        var vm = await meetupService.SearchAdminAsync(status, q, page, 15, ct);
+        pageSize = pageSize is 6 or 10 or 20 ? pageSize : 10;
+        var vm = await meetupService.SearchAdminAsync(status, q, page, pageSize, ct);
         return View(vm);
     }
 

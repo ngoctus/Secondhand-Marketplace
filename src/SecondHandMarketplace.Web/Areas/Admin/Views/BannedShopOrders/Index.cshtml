@@ -9,178 +9,392 @@
     int totalAutoRefund = ViewBag.TotalAutoRefund ?? 0;
     int totalMonitorShipping = ViewBag.TotalMonitorShipping ?? 0;
     int totalMonitorDelivered = ViewBag.TotalMonitorDelivered ?? 0;
+    int page = ViewBag.Page ?? 1;
+    int pageSize = ViewBag.PageSize ?? 10;
+    int totalItems = ViewBag.TotalItems ?? Model.Count;
+    int totalPages = Math.Max(1, (int)(ViewBag.TotalPages ?? 1));
+    var pageSizes = new[] { 6, 10, 20 };
+    var disputesByOrder = ViewBag.DisputesByOrder as Dictionary<int, (int MaTranhChap, string TrangThai)>
+        ?? new Dictionary<int, (int MaTranhChap, string TrangThai)>();
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+    var hasAnyFilter = !string.IsNullOrWhiteSpace(actionFilter) || !string.IsNullOrWhiteSpace(keyword);
+
+    string BuildUrl(string? act = null, bool keepAction = true, string? q = null, bool keepQ = true, int? nextSize = null) =>
+        Url.Action("Index", new
+        {
+            actionFilter = keepAction ? (act ?? actionFilter) : act,
+            q = keepQ ? (q ?? keyword) : q,
+            pageSize = nextSize ?? pageSize
+        }) ?? "#";
 }
 
-<div class="container-fluid py-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<div data-rm-ajax-root data-rm-ajax-path="@Url.Action("Index")">
+    <div class="page-head">
         <div>
-            <h2 class="mb-1">@ViewData["Title"]</h2>
-            <p class="text-muted mb-0">
+            <h2>@ViewData["Title"]</h2>
+            <p class="muted">
                 @HienThi.Chon(
                     "Theo dõi toàn bộ đơn hàng đã tự hủy, tạo yêu cầu hoàn tiền, hoặc đang giao/đã giao cần giám sát khi khóa cửa hàng.",
                     "Track orders auto-cancelled, queued for refund, or monitored in transit after a shop is banned.")
             </p>
         </div>
-        <a asp-area="Admin" asp-controller="Payments" asp-action="Refunds" class="btn btn-outline-primary btn-sm rounded-pill px-3">
-            <i class="bi bi-arrow-counterclockwise me-1"></i> @HienThi.Chon("Đi tới Duyệt hoàn tiền", "Go to Refund Queue")
-        </a>
+        <div class="d-flex flex-wrap align-items-center gap-2" data-rm-ajax-slot="header-actions">
+            @if (hasAnyFilter)
+            {
+                <a class="btn-rm-outline btn-sm text-decoration-none" asp-action="Index">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                    <span>@HienThi.Chon("Xóa lọc", "Clear filters")</span>
+                </a>
+            }
+            <a asp-area="Admin" asp-controller="Payments" asp-action="Refunds" asp-route-returnUrl="@currentUrl"
+               class="btn-rm-outline btn-sm text-decoration-none">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                <span>@HienThi.Chon("Đi tới Duyệt hoàn tiền", "Go to Refund Queue")</span>
+            </a>
+        </div>
     </div>
 
-    <!-- Thống kê nhanh -->
-    <div class="row g-3 mb-4">
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm rounded-4 p-3">
-                <div class="small text-muted">@HienThi.Chon("Tự hủy (chưa thanh toán)", "Auto-Cancelled (Unpaid)")</div>
-                <div class="fs-4 fw-bold text-secondary">@totalAutoCancelled</div>
+    <!-- 4 thẻ tóm tắt nhanh -->
+    <section class="admin-stat-strip" data-rm-stagger data-rm-ajax-slot="stats" aria-label="@HienThi.Chon("Tóm tắt đơn shop bị khóa", "Banned shop orders summary")">
+        <a class="admin-stat-tile" href="@BuildUrl(act: ShopBanOrderActions.AutoCancelled, keepAction: false)">
+            <span class="admin-stat-icon"><i class="bi bi-slash-circle" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Tự hủy (chưa TT)", "Auto-cancelled (Unpaid)")</div>
+                <div class="admin-stat-val" data-rm-count="@totalAutoCancelled" data-rm-duration="650">@totalAutoCancelled</div>
             </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm rounded-4 p-3">
-                <div class="small text-muted">@HienThi.Chon("Tự hủy & tạo hoàn tiền", "Auto-Cancelled + Refund")</div>
-                <div class="fs-4 fw-bold text-danger">@totalAutoRefund</div>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(act: ShopBanOrderActions.AutoCancelledRefund, keepAction: false)">
+            <span class="admin-stat-icon is-warm"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Tự hủy & tạo hoàn tiền", "Cancelled + Refund")</div>
+                <div class="admin-stat-val" data-rm-count="@totalAutoRefund" data-rm-duration="650">@totalAutoRefund</div>
             </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm rounded-4 p-3">
-                <div class="small text-muted">@HienThi.Chon("Đang giao cần theo dõi", "Monitoring Shipping")</div>
-                <div class="fs-4 fw-bold text-primary">@totalMonitorShipping</div>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(act: ShopBanOrderActions.MonitorShipping, keepAction: false)">
+            <span class="admin-stat-icon"><i class="bi bi-truck" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Đang giao cần theo dõi", "Monitoring shipping")</div>
+                <div class="admin-stat-val" data-rm-count="@totalMonitorShipping" data-rm-duration="650">@totalMonitorShipping</div>
             </div>
-        </div>
-        <div class="col-md-3">
-            <div class="card border-0 shadow-sm rounded-4 p-3">
-                <div class="small text-muted">@HienThi.Chon("Đã giao chờ hoàn tất", "Monitoring Delivered")</div>
-                <div class="fs-4 fw-bold text-success">@totalMonitorDelivered</div>
+        </a>
+        <a class="admin-stat-tile" href="@BuildUrl(act: ShopBanOrderActions.MonitorDelivered, keepAction: false)">
+            <span class="admin-stat-icon is-success"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
+            <div>
+                <div class="admin-stat-label">@HienThi.Chon("Đã giao chờ hoàn tất", "Monitoring delivered")</div>
+                <div class="admin-stat-val" data-rm-count="@totalMonitorDelivered" data-rm-duration="650">@totalMonitorDelivered</div>
             </div>
-        </div>
-    </div>
+        </a>
+    </section>
+
+    <!-- Tab lọc hành động xử lý -->
+    <nav class="admin-status-tabs" data-rm-ajax-slot="tabs" aria-label="@HienThi.Chon("Lọc nhanh theo hành động", "Filter by action")">
+        <a class="admin-status-tab @(string.IsNullOrEmpty(actionFilter) ? "is-active" : "")"
+           href="@BuildUrl(act: null, keepAction: false)">
+            <span>@HienThi.Chon("Tất cả", "All")</span>
+        </a>
+        <a class="admin-status-tab @(actionFilter == ShopBanOrderActions.AutoCancelledRefund ? "is-active" : "")"
+           href="@BuildUrl(act: ShopBanOrderActions.AutoCancelledRefund, keepAction: false)">
+            <span>@HienThi.Chon("Tự hủy & hoàn tiền", "Auto-Cancel + Refund")</span>
+            <span class="admin-status-tab-count">@totalAutoRefund</span>
+        </a>
+        <a class="admin-status-tab @(actionFilter == ShopBanOrderActions.AutoCancelled ? "is-active" : "")"
+           href="@BuildUrl(act: ShopBanOrderActions.AutoCancelled, keepAction: false)">
+            <span>@HienThi.Chon("Tự hủy (chưa TT)", "Auto-Cancelled")</span>
+            <span class="admin-status-tab-count">@totalAutoCancelled</span>
+        </a>
+        <a class="admin-status-tab @(actionFilter == ShopBanOrderActions.MonitorShipping ? "is-active" : "")"
+           href="@BuildUrl(act: ShopBanOrderActions.MonitorShipping, keepAction: false)">
+            <span>@HienThi.Chon("Theo dõi đang giao", "Monitoring Shipping")</span>
+            <span class="admin-status-tab-count">@totalMonitorShipping</span>
+        </a>
+        <a class="admin-status-tab @(actionFilter == ShopBanOrderActions.MonitorDelivered ? "is-active" : "")"
+           href="@BuildUrl(act: ShopBanOrderActions.MonitorDelivered, keepAction: false)">
+            <span>@HienThi.Chon("Theo dõi đã giao", "Monitoring Delivered")</span>
+            <span class="admin-status-tab-count">@totalMonitorDelivered</span>
+        </a>
+    </nav>
 
     <!-- Bộ lọc -->
-    <form method="get" class="row g-2 mb-3">
-        <div class="col-md-4">
-            <input name="q" value="@keyword" class="form-control"
-                   placeholder="@HienThi.Chon("Tìm mã đơn, tên shop, người mua hoặc lý do khóa...", "Search order code, shop, buyer, or lock reason...")" />
+    <form method="get" class="admin-filter-card" id="adminBannedShopOrdersFilterForm" data-rm-ajax-form>
+        <input type="hidden" name="pageSize" value="@pageSize" />
+        <div class="row g-2 align-items-center">
+            <div class="col-12 col-md flex-grow-1">
+                <input name="q" value="@keyword" class="form-control"
+                       placeholder="@HienThi.Chon("Tìm mã đơn, tên shop, người mua hoặc lý do khóa...", "Search order code, shop, buyer, or lock reason...")"
+                       aria-label="@HienThi.Chon("Tìm kiếm đơn shop bị khóa", "Search banned shop orders")" />
+            </div>
+            <div class="col-lg-3 col-md-4">
+                <select name="actionFilter" class="form-select" aria-label="@HienThi.Chon("Hành động xử lý", "Action taken")">
+                    <option value="">@HienThi.Chon("Tất cả hành động xử lý", "All actions")</option>
+                    <option value="@ShopBanOrderActions.AutoCancelledRefund" selected="@(actionFilter == ShopBanOrderActions.AutoCancelledRefund)">
+                        @HienThi.Chon("Tự hủy & tạo hoàn tiền", "Auto-Cancelled + Refund")
+                    </option>
+                    <option value="@ShopBanOrderActions.AutoCancelled" selected="@(actionFilter == ShopBanOrderActions.AutoCancelled)">
+                        @HienThi.Chon("Tự hủy (chưa thanh toán)", "Auto-Cancelled (Unpaid)")
+                    </option>
+                    <option value="@ShopBanOrderActions.MonitorShipping" selected="@(actionFilter == ShopBanOrderActions.MonitorShipping)">
+                        @HienThi.Chon("Theo dõi đang giao (SHIPPING)", "Monitor Shipping")
+                    </option>
+                    <option value="@ShopBanOrderActions.MonitorDelivered" selected="@(actionFilter == ShopBanOrderActions.MonitorDelivered)">
+                        @HienThi.Chon("Theo dõi đã giao (DELIVERED)", "Monitor Delivered")
+                    </option>
+                </select>
+            </div>
+            <div class="col-auto">
+                <button type="submit" class="btn-rm-primary btn-sm">
+                    <i class="bi bi-funnel" aria-hidden="true"></i>
+                    <span>@L["Btn_Filter"]</span>
+                </button>
+            </div>
         </div>
-        <div class="col-md-3">
-            <select name="actionFilter" class="form-select">
-                <option value="">@HienThi.Chon("Tất cả hành động xử lý", "All actions")</option>
-                <option value="@ShopBanOrderActions.AutoCancelledRefund" selected="@(actionFilter == ShopBanOrderActions.AutoCancelledRefund)">
-                    @HienThi.Chon("Tự hủy & tạo hoàn tiền", "Auto-Cancelled + Refund")
-                </option>
-                <option value="@ShopBanOrderActions.AutoCancelled" selected="@(actionFilter == ShopBanOrderActions.AutoCancelled)">
-                    @HienThi.Chon("Tự hủy (chưa thanh toán)", "Auto-Cancelled (Unpaid)")
-                </option>
-                <option value="@ShopBanOrderActions.MonitorShipping" selected="@(actionFilter == ShopBanOrderActions.MonitorShipping)">
-                    @HienThi.Chon("Theo dõi đang giao (SHIPPING)", "Monitor Shipping")
-                </option>
-                <option value="@ShopBanOrderActions.MonitorDelivered" selected="@(actionFilter == ShopBanOrderActions.MonitorDelivered)">
-                    @HienThi.Chon("Theo dõi đã giao (DELIVERED)", "Monitor Delivered")
-                </option>
-            </select>
-        </div>
-        <div class="col-auto">
-            <button type="submit" class="btn btn-primary">@L["Btn_Filter"]</button>
-            @if (!string.IsNullOrEmpty(actionFilter) || !string.IsNullOrEmpty(keyword))
-            {
-                <a asp-action="Index" class="btn btn-outline-secondary">@HienThi.Chon("Xóa lọc", "Clear")</a>
-            }
+
+        <div data-rm-ajax-slot="chips">
+        @if (hasAnyFilter)
+        {
+            <div class="admin-active-chips mt-3">
+                @if (!string.IsNullOrWhiteSpace(actionFilter))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(act: null, keepAction: false)">
+                        <span>@HienThi.Chon("Hành động", "Action"): @actionFilter</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+                @if (!string.IsNullOrWhiteSpace(keyword))
+                {
+                    <a class="admin-filter-chip" href="@BuildUrl(q: null, keepQ: false)">
+                        <span>"@keyword"</span>
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </a>
+                }
+            </div>
+        }
         </div>
     </form>
 
-    <div class="table-responsive bg-white rounded-4 shadow-sm p-2">
-        <table class="table table-hover align-middle mb-0 small">
-            <thead class="table-light">
-                <tr>
-                    <th>@HienThi.Chon("Đơn hàng", "Order")</th>
-                    <th>@HienThi.Chon("Cửa hàng / Người mua", "Shop / Buyer")</th>
-                    <th>@HienThi.Chon("Trạng thái (Lúc khóa → Hiện tại)", "Status (At Ban → Current)")</th>
-                    <th>@HienThi.Chon("Hành động xử lý", "Action Taken")</th>
-                    <th>@HienThi.Chon("Phiếu hoàn tiền", "Refund Ticket")</th>
-                    <th>@HienThi.Chon("Lý do & Thời gian", "Reason & Time")</th>
-                    <th class="text-end">@HienThi.Chon("Thao tác", "Actions")</th>
-                </tr>
-            </thead>
-            <tbody>
-                @if (Model.Count == 0)
+    <!-- Bảng đơn hàng shop bị khóa -->
+    <div class="admin-ledger-panel admin-reveal-section" data-rm-reveal="up" data-rm-ajax-slot="table">
+        <div class="admin-ledger-topbar">
+            <span class="muted small admin-tabular">@HienThi.Chon($"Tổng cộng: {totalItems} đơn ảnh hưởng", $"{totalItems} affected orders total")</span>
+            <div class="admin-pagesize-bar" role="group" aria-label="@HienThi.Chon("Số dòng mỗi trang", "Rows per page")">
+                <span class="small text-muted">@HienThi.Chon("Hiển thị:", "Show:")</span>
+                @foreach (var size in pageSizes)
                 {
-                    <tr>
-                        <td colspan="7" class="text-center text-muted py-4">
-                            @HienThi.Chon("Chưa có đơn hàng nào bị ảnh hưởng khi khóa cửa hàng.", "No affected orders recorded yet.")
-                        </td>
-                    </tr>
+                    <a class="admin-pagesize-btn @(pageSize == size ? "is-active" : "")"
+                       href="@BuildUrl(nextSize: size)">@size</a>
                 }
-                else
-                {
-                    @foreach (var item in Model)
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 admin-table-stagger">
+                <thead>
+                    <tr>
+                        <th>@HienThi.Chon("Đơn hàng", "Order")</th>
+                        <th>@HienThi.Chon("Cửa hàng / Người mua", "Shop / Buyer")</th>
+                        <th>@HienThi.Chon("Trạng thái (Lúc khóa → Hiện tại)", "Status (At Ban → Current)")</th>
+                        <th>@HienThi.Chon("Hành động xử lý", "Action Taken")</th>
+                        <th>@HienThi.Chon("Phiếu hoàn tiền", "Refund Ticket")</th>
+                        <th>@HienThi.Chon("Lý do & Thời gian", "Reason & Time")</th>
+                        <th class="text-end">@HienThi.Chon("Thao tác", "Actions")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Count == 0)
                     {
-                        var actionBadge = item.HanhDong switch
-                        {
-                            ShopBanOrderActions.AutoCancelledRefund => ("bg-danger", HienThi.Chon("Tự hủy + Hoàn tiền", "Auto-Cancel + Refund")),
-                            ShopBanOrderActions.AutoCancelled => ("bg-secondary", HienThi.Chon("Tự hủy (Chưa TT)", "Auto-Cancel (Unpaid)")),
-                            ShopBanOrderActions.MonitorShipping => ("bg-primary", HienThi.Chon("Theo dõi đang giao", "Monitor Shipping")),
-                            ShopBanOrderActions.MonitorDelivered => ("bg-success", HienThi.Chon("Theo dõi đã giao", "Monitor Delivered")),
-                            _ => ("bg-dark", item.HanhDong)
-                        };
                         <tr>
-                            <td>
-                                <div class="fw-bold text-dark">@item.DonHang.MaDon</div>
-                                <div class="text-muted">@item.DonHang.TongTien.ToString("N0")₫ · @item.DonHang.PhuongThucThanhToan</div>
-                            </td>
-                            <td>
-                                <div class="fw-semibold text-dark">@item.CuaHang.TenShop</div>
-                                <div class="text-muted">@HienThi.Chon("Mua:", "Buyer:") @item.DonHang.NguoiDung.HoTen</div>
-                            </td>
-                            <td>
-                                <span class="badge bg-light text-dark border">@item.TrangThaiDonLucKhoa</span>
-                                <span class="mx-1">&rarr;</span>
-                                <span class="badge bg-dark-subtle text-dark">@item.DonHang.TrangThai</span>
-                                <div class="text-muted mt-1">TT: <strong>@item.DonHang.TrangThaiThanhToan</strong></div>
-                            </td>
-                            <td>
-                                <span class="badge @actionBadge.Item1 rounded-pill">@actionBadge.Item2</span>
-                            </td>
-                            <td>
-                                @if (item.YeuCauHoanTien is not null)
-                                {
-                                    var r = item.YeuCauHoanTien;
-                                    <div class="fw-semibold">#@r.MaHoanTien — @r.SoTienHoan.ToString("N0")₫</div>
-                                    <div>
-                                        <span class="badge @(r.TrangThai == "COMPLETED" ? "bg-success" : r.TrangThai == "FAILED" ? "bg-danger" : "bg-warning text-dark")">
-                                            @r.TrangThai
-                                        </span>
-                                        @if (string.IsNullOrWhiteSpace(r.SoTaiKhoanNhan) && r.PhuongThucHoan == "MANUAL_VIETQR")
-                                        {
-                                            <span class="text-danger ms-1">@HienThi.Chon("(Thiếu STK)", "(No bank)")</span>
-                                        }
-                                    </div>
-                                }
-                                else
-                                {
-                                    <span class="text-muted">—</span>
-                                }
-                            </td>
-                            <td style="max-width: 240px;">
-                                <div class="text-truncate" title="@item.LyDoKhoa">@item.LyDoKhoa</div>
-                                <div class="text-muted">@HienThi.NgayGio(item.NgayTao)</div>
-                            </td>
-                            <td class="text-end text-nowrap">
-                                <a asp-area="Admin" asp-controller="Orders" asp-action="Details"
-                                   asp-route-id="@item.MaDonHang"
-                                   asp-route-returnUrl="@(Context.Request.Path + Context.Request.QueryString)"
-                                   class="btn btn-outline-secondary btn-sm rounded-pill">
-                                    @HienThi.Chon("Chi tiết đơn", "Order")
-                                </a>
-                                @if (item.MaHoanTien.HasValue)
-                                {
-                                    <a asp-area="Admin" asp-controller="Payments" asp-action="Refunds"
-                                       class="btn btn-outline-primary btn-sm rounded-pill ms-1">
-                                        @HienThi.Chon("Duyệt hoàn", "Refund")
-                                    </a>
-                                }
+                            <td colspan="7" class="text-center text-muted py-5">
+                                <i class="bi bi-inbox fs-4 d-block mb-2" aria-hidden="true"></i>
+                                @HienThi.Chon("Chưa có đơn hàng nào bị ảnh hưởng khi khóa cửa hàng.", "No affected orders recorded yet.")
                             </td>
                         </tr>
                     }
-                }
-            </tbody>
-        </table>
+                    else
+                    {
+                        @foreach (var item in Model)
+                        {
+                            var currentOrderStatus = item.DonHang.TrangThai;
+                            var hasDispute = disputesByOrder.TryGetValue(item.MaDonHang, out var disputeInfo);
+                            var hasOpenDispute = hasDispute && (disputeInfo.TrangThai == "OPEN" || disputeInfo.TrangThai == "PROCESSING");
+
+                            var currentStatusPill = currentOrderStatus switch
+                            {
+                                "COMPLETED" or "DELIVERED" => "rm-pill rm-pill-success",
+                                "SHIPPING" or "CONFIRMED" => "rm-pill rm-pill-sage",
+                                "PENDING" => "rm-pill rm-pill-warn",
+                                _ => "rm-pill rm-pill-neutral"
+                            };
+
+                            var actionPill = (item.HanhDong, currentOrderStatus, item.MaHoanTien.HasValue) switch
+                            {
+                                (ShopBanOrderActions.AutoCancelledRefund, _, _) => ("rm-pill rm-pill-danger", HienThi.Chon("Tự hủy + Hoàn tiền", "Auto-Cancel + Refund")),
+                                (ShopBanOrderActions.AutoCancelled, _, _) => ("rm-pill rm-pill-neutral", HienThi.Chon("Tự hủy (Chưa TT)", "Auto-Cancel (Unpaid)")),
+                                (ShopBanOrderActions.MonitorShipping or ShopBanOrderActions.MonitorDelivered, "COMPLETED", _) => ("rm-pill rm-pill-success", HienThi.Chon("Hoàn tất (Theo dõi xong)", "Completed (Done)")),
+                                (ShopBanOrderActions.MonitorShipping or ShopBanOrderActions.MonitorDelivered, "CANCELLED", true) => ("rm-pill rm-pill-danger", HienThi.Chon("Đã hủy + Hoàn tiền", "Cancelled + Refund")),
+                                (ShopBanOrderActions.MonitorShipping or ShopBanOrderActions.MonitorDelivered, "CANCELLED", false) => ("rm-pill rm-pill-neutral", HienThi.Chon("Đã hủy sau theo dõi", "Cancelled")),
+                                (ShopBanOrderActions.MonitorShipping, "DELIVERED", _) => ("rm-pill rm-pill-warn", HienThi.Chon("Đã giao · Chờ xác nhận", "Delivered · Pending Confirm")),
+                                (ShopBanOrderActions.MonitorShipping, _, _) => ("rm-pill rm-pill-sage", HienThi.Chon("Theo dõi đang giao", "Monitor Shipping")),
+                                (ShopBanOrderActions.MonitorDelivered, _, _) => ("rm-pill rm-pill-sage", HienThi.Chon("Theo dõi đã giao", "Monitor Delivered")),
+                                _ => ("rm-pill rm-pill-neutral", item.HanhDong)
+                            };
+                            <tr>
+                                <td>
+                                    <a asp-area="Admin" asp-controller="Orders" asp-action="Details"
+                                       asp-route-id="@item.MaDonHang" asp-route-returnUrl="@currentUrl"
+                                       class="admin-row-title admin-text-link admin-tabular">#@item.DonHang.MaDon</a>
+                                    <div class="small admin-muted admin-tabular">@item.DonHang.TongTien.ToString("N0")₫ · @item.DonHang.PhuongThucThanhToan</div>
+                                </td>
+                                <td>
+                                    <div>
+                                        <a asp-area="Admin" asp-controller="Sellers" asp-action="Details"
+                                           asp-route-id="@item.MaCuaHang" asp-route-returnUrl="@currentUrl"
+                                           class="admin-row-title admin-text-link">@item.CuaHang.TenShop</a>
+                                    </div>
+                                    <div class="small admin-muted">
+                                        @HienThi.Chon("Mua:", "Buyer:")
+                                        <a asp-area="Admin" asp-controller="Users" asp-action="Details"
+                                           asp-route-id="@item.DonHang.MaNguoiDung" asp-route-returnUrl="@currentUrl"
+                                           class="admin-text-link">@item.DonHang.NguoiDung.HoTen</a>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="d-flex flex-wrap align-items-center gap-1">
+                                        <span class="rm-pill rm-pill-neutral">@item.TrangThaiDonLucKhoa</span>
+                                        <span class="admin-muted">&rarr;</span>
+                                        <span class="@currentStatusPill">@currentOrderStatus</span>
+                                    </div>
+                                    <div class="small admin-muted mt-1">@HienThi.Chon("TT:", "Pay:") <strong>@item.DonHang.TrangThaiThanhToan</strong></div>
+                                </td>
+                                <td>
+                                    <span class="@actionPill.Item1">@actionPill.Item2</span>
+                                    @if (hasOpenDispute)
+                                    {
+                                        <div class="mt-1">
+                                            <span class="rm-pill rm-pill-warn">
+                                                <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                                                <span>@HienThi.Chon("Đang có khiếu nại", "Open Dispute")</span>
+                                            </span>
+                                        </div>
+                                    }
+                                </td>
+                                <td>
+                                    @if (item.YeuCauHoanTien is not null)
+                                    {
+                                        var r = item.YeuCauHoanTien;
+                                        var refundPill = r.TrangThai == "COMPLETED"
+                                            ? "rm-pill rm-pill-success"
+                                            : (r.TrangThai == "FAILED" ? "rm-pill rm-pill-danger" : "rm-pill rm-pill-warn");
+                                        <div class="fw-semibold admin-tabular mb-1">#@r.MaHoanTien — @r.SoTienHoan.ToString("N0")₫</div>
+                                        <div class="d-flex flex-wrap align-items-center gap-1">
+                                            <span class="@refundPill">@r.TrangThai</span>
+                                            @if (string.IsNullOrWhiteSpace(r.SoTaiKhoanNhan) && r.PhuongThucHoan == "MANUAL_VIETQR")
+                                            {
+                                                <span class="small text-danger">@HienThi.Chon("(Thiếu STK)", "(No bank)")</span>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="admin-muted">—</span>
+                                    }
+                                </td>
+                                <td style="max-width: 240px;">
+                                    <div class="small text-truncate" title="@item.LyDoKhoa">@item.LyDoKhoa</div>
+                                    <div class="small admin-muted admin-tabular">@HienThi.NgayGio(item.NgayTao)</div>
+                                </td>
+                                <td class="text-end text-nowrap">
+                                    @{
+                                        var needsRefund = item.MaHoanTien.HasValue && item.YeuCauHoanTien?.TrangThai != "COMPLETED";
+                                    }
+                                    <div class="admin-action-group">
+                                        @if (hasOpenDispute)
+                                        {
+                                            <a asp-area="Admin" asp-controller="Disputes" asp-action="ChiTiet"
+                                               asp-route-id="@disputeInfo.MaTranhChap"
+                                               asp-route-returnUrl="@currentUrl"
+                                               class="btn-rm-primary btn-sm text-decoration-none">
+                                                @HienThi.Chon("Xử lý khiếu nại", "Resolve Dispute")
+                                            </a>
+                                        }
+                                        else if (needsRefund)
+                                        {
+                                            <a asp-area="Admin" asp-controller="Payments" asp-action="Refunds"
+                                               asp-route-returnUrl="@currentUrl"
+                                               class="btn-rm-primary btn-sm text-decoration-none">
+                                                @HienThi.Chon("Duyệt hoàn", "Refund")
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <a asp-area="Admin" asp-controller="Orders" asp-action="Details"
+                                               asp-route-id="@item.MaDonHang"
+                                               asp-route-returnUrl="@currentUrl"
+                                               class="btn-rm-outline btn-sm text-decoration-none">
+                                                @HienThi.Chon("Chi tiết đơn", "Order")
+                                            </a>
+                                        }
+
+                                        <div class="dropdown">
+                                            <button type="button" class="admin-kebab-btn" data-bs-toggle="dropdown"
+                                                    data-bs-popper-config='{"strategy":"fixed"}' data-bs-auto-close="true"
+                                                    aria-label="@HienThi.Chon("Thêm thao tác", "More actions")">
+                                                <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                                            </button>
+                                            <ul class="dropdown-menu dropdown-menu-end admin-kebab-menu">
+                                                <li>
+                                                    <a class="dropdown-item" asp-area="Admin" asp-controller="Orders" asp-action="Details"
+                                                       asp-route-id="@item.MaDonHang" asp-route-returnUrl="@currentUrl">
+                                                        <i class="bi bi-receipt" aria-hidden="true"></i>
+                                                        <span>@HienThi.Chon("Chi tiết đơn hàng", "Order details")</span>
+                                                    </a>
+                                                </li>
+                                                @if (hasDispute)
+                                                {
+                                                    <li>
+                                                        <a class="dropdown-item" asp-area="Admin" asp-controller="Disputes" asp-action="ChiTiet"
+                                                           asp-route-id="@disputeInfo.MaTranhChap" asp-route-returnUrl="@currentUrl">
+                                                            <i class="bi bi-exclamation-octagon" aria-hidden="true"></i>
+                                                            <span>@(hasOpenDispute ? HienThi.Chon("Xử lý khiếu nại", "Resolve dispute") : HienThi.Chon("Xem khiếu nại", "View dispute"))</span>
+                                                        </a>
+                                                    </li>
+                                                }
+                                                @if (item.MaHoanTien.HasValue)
+                                                {
+                                                    <li>
+                                                        <a class="dropdown-item" asp-area="Admin" asp-controller="Payments" asp-action="Refunds"
+                                                           asp-route-returnUrl="@currentUrl">
+                                                            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                                                            <span>@HienThi.Chon("Mở Duyệt hoàn tiền", "Open refund queue")</span>
+                                                        </a>
+                                                    </li>
+                                                }
+                                                <li><hr class="dropdown-divider my-1" /></li>
+                                                <li>
+                                                    <a class="dropdown-item" asp-area="Admin" asp-controller="Sellers" asp-action="Details"
+                                                       asp-route-id="@item.MaCuaHang" asp-route-returnUrl="@currentUrl">
+                                                        <i class="bi bi-shop" aria-hidden="true"></i>
+                                                        <span>@HienThi.Chon("Hồ sơ cửa hàng", "Shop profile")</span>
+                                                    </a>
+                                                </li>
+                                                <li>
+                                                    <a class="dropdown-item" asp-area="Admin" asp-controller="Users" asp-action="Details"
+                                                       asp-route-id="@item.DonHang.MaNguoiDung" asp-route-returnUrl="@currentUrl">
+                                                        <i class="bi bi-person" aria-hidden="true"></i>
+                                                        <span>@HienThi.Chon("Hồ sơ người mua", "Buyer profile")</span>
+                                                    </a>
+                                                </li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3" data-rm-ajax-slot="pager">
+        <span class="muted small admin-tabular">@HienThi.Chon($"Tổng cộng: {totalItems} đơn ảnh hưởng", $"{totalItems} affected orders total")</span>
+        <partial name="_Pager" model="new PagerVm(page, totalPages)" />
     </div>
 </div>

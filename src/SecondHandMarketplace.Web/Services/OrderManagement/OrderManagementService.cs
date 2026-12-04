@@ -15,6 +15,7 @@ using SecondHandMarketplace.Web.Models.ViewModels.Orders;
 
 using SecondHandMarketplace.Web.Services.AuditLogs;
 using SecondHandMarketplace.Web.Services.Payments;
+using SecondHandMarketplace.Web.Services.ShopBan;
 
 
 
@@ -261,50 +262,99 @@ public sealed class OrderManagementService(
 
     // ---------------------------------------------------------------- E2: Admin
 
-    public Task<PagedResult<OrderRowVm>> SearchAdminOrdersAsync(AdminOrderFilter f, int pageSize, CancellationToken ct = default)
-
+    private IQueryable<DonHang> BuildAdminOrderBaseQuery(AdminOrderFilter f, bool includeStatusFilter)
     {
-
         var query = db.DonHangs.AsNoTracking().AsQueryable();
 
-        var statusChuan = f.Status?.Trim().ToUpperInvariant();
-        if (statusChuan is "PENDING" or "CONFIRMED" or "SHIPPING" or "DELIVERED" or "COMPLETED" or "CANCELLED")
-            query = query.Where(d => d.TrangThai == statusChuan);
+        if (includeStatusFilter)
+        {
+            var statusChuan = f.Status?.Trim().ToUpperInvariant();
+            if (statusChuan is "PENDING" or "CONFIRMED" or "SHIPPING" or "DELIVERED" or "COMPLETED" or "CANCELLED")
+                query = query.Where(d => d.TrangThai == statusChuan);
+        }
 
-        if (f.ShopId is int shopId) query = query.Where(d => d.MaCuaHang == shopId);
+        if (f.ShopId is int shopId)
+            query = query.Where(d => d.MaCuaHang == shopId);
+
+        var delivery = f.DeliveryMethod?.Trim().ToUpperInvariant();
+        if (delivery is "GIAO_HANG" or "GAP_TRUC_TIEP")
+            query = query.Where(d => d.HinhThucNhan == delivery);
+
+        var payMethod = f.PaymentMethod?.Trim().ToUpperInvariant();
+        if (payMethod is "COD" or "BANK_TRANSFER" or "ONLINE")
+            query = query.Where(d => d.PhuongThucThanhToan == payMethod);
+
+        var payStatus = f.PaymentStatus?.Trim().ToUpperInvariant();
+        if (payStatus is "UNPAID" or "PENDING" or "PAID" or "REFUND_DUE" or "REFUNDED" or "FAILED")
+            query = query.Where(d => d.TrangThaiThanhToan == payStatus);
 
         if (f.From is DateTime from)
-
         {
-
             var u = HienThi.TuGioVnSangUtc(from.Date);
-
             query = query.Where(d => d.NgayTao >= u);
-
         }
 
         if (f.To is DateTime to)
-
         {
-
             var u = HienThi.TuGioVnSangUtc(to.Date.AddDays(1));
-
             query = query.Where(d => d.NgayTao < u);
-
         }
 
         if (!string.IsNullOrWhiteSpace(f.Q))
-
         {
-
             var k = f.Q.Trim();
-
-            query = query.Where(d => d.MaDon.Contains(k) || d.NguoiDung.HoTen.Contains(k) || d.TenNguoiNhan.Contains(k));
-
+            query = query.Where(d =>
+                d.MaDon.Contains(k) ||
+                d.NguoiDung.HoTen.Contains(k) ||
+                d.TenNguoiNhan.Contains(k) ||
+                d.CuaHang.TenShop.Contains(k) ||
+                d.ChiTiet.Any(c => c.TenSanPham.Contains(k)));
         }
 
-        return PageAsync(query, f.Page, pageSize, ct);
+        return query;
+    }
 
+    public async Task<PagedResult<OrderRowVm>> SearchAdminOrdersAsync(AdminOrderFilter f, int pageSize, CancellationToken ct = default)
+    {
+        var query = BuildAdminOrderBaseQuery(f, includeStatusFilter: true);
+
+        var ordered = (f.Sort?.Trim().ToLowerInvariant()) switch
+        {
+            "oldest" => query.OrderBy(d => d.NgayTao).ThenBy(d => d.MaDonHang),
+            "total_desc" => query.OrderByDescending(d => d.TongTien).ThenByDescending(d => d.MaDonHang),
+            "total_asc" => query.OrderBy(d => d.TongTien).ThenByDescending(d => d.MaDonHang),
+            _ => query.OrderByDescending(d => d.NgayTao).ThenByDescending(d => d.MaDonHang)
+        };
+
+        var page = Math.Clamp(f.Page, 1, 100000);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var total = await ordered.CountAsync(ct);
+        var skip = (int)Math.Min((long)(page - 1) * pageSize, (long)int.MaxValue);
+        var items = await Rows(ordered).Skip(skip).Take(pageSize).ToListAsync(ct);
+
+        return new PagedResult<OrderRowVm> { Items = items, Page = page, PageSize = pageSize, TotalItems = total };
+    }
+
+    public async Task<AdminOrderSummaryVm> GetAdminOrderSummaryAsync(AdminOrderFilter f, CancellationToken ct = default)
+    {
+        // Tab counts respect non-status filters so Admin sees realistic breakdown across statuses
+        var tabQuery = BuildAdminOrderBaseQuery(f, includeStatusFilter: false);
+        var statusCounts = await tabQuery
+            .GroupBy(d => d.TrangThai)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+
+        var filteredQuery = BuildAdminOrderBaseQuery(f, includeStatusFilter: true);
+        var filteredSum = await filteredQuery.SumAsync(d => (decimal?)d.TongTien, ct) ?? 0m;
+        var meetupCount = await filteredQuery.CountAsync(d => d.HinhThucNhan == "GAP_TRUC_TIEP", ct);
+
+        return new AdminOrderSummaryVm
+        {
+            TotalAllOrders = statusCounts.Values.Sum(),
+            MeetupOrders = meetupCount,
+            FilteredTotalAmount = filteredSum,
+            StatusCounts = statusCounts
+        };
     }
 
 
@@ -331,23 +381,110 @@ public sealed class OrderManagementService(
 
             return (false, "Vui lòng nhập lý do can thiệp (tối thiểu 5 ký tự).");
 
+        var trimmedReason = reason.Trim();
+
+        var orderBefore = await db.DonHangs
+            .AsNoTracking()
+            .Where(d => d.MaDonHang == orderId)
+            .Select(d => new { d.MaDonHang, d.MaDon, d.MaNguoiDung, d.TrangThai, d.TrangThaiThanhToan })
+            .FirstOrDefaultAsync(ct);
+
+        if (orderBefore is null)
+            return (false, "Không tìm thấy đơn hàng.");
+
+        var wasPaid = string.Equals(orderBefore.TrangThaiThanhToan, "PAID", StringComparison.OrdinalIgnoreCase);
+
         try
 
         {
 
-            await db.Database.ExecuteSqlRawAsync(
+            if (db.Database.IsRelational())
+            {
+                await db.Database.ExecuteSqlRawAsync(
 
-                "EXEC dbo.sp_AdminCapNhatTrangThaiDon @MaDonHang, @TrangThaiMoi, @QuanTriVienId, @LyDo",
+                    "EXEC dbo.sp_AdminCapNhatTrangThaiDon @MaDonHang, @TrangThaiMoi, @QuanTriVienId, @LyDo",
 
-                new object[]
+                    new object[]
 
+                    {
+
+                        new SqlParameter("@MaDonHang", orderId), new SqlParameter("@TrangThaiMoi", newStatus),
+
+                        new SqlParameter("@QuanTriVienId", adminId), new SqlParameter("@LyDo", trimmedReason)
+
+                    }, ct);
+            }
+            else
+            {
+                if (!OrderRules.HopLe(orderBefore.TrangThai, newStatus))
+                    return (false, $"Không thể chuyển đơn từ {orderBefore.TrangThai} sang {newStatus}.");
+
+                var order = await db.DonHangs
+                    .Include(d => d.ChiTiet).ThenInclude(c => c.SanPham)
+                    .Include(d => d.ThanhToans)
+                    .FirstAsync(d => d.MaDonHang == orderId, ct);
+
+                var now = DateTime.UtcNow;
+                var oldStatus = order.TrangThai;
+                order.TrangThai = newStatus;
+                order.NgayCapNhat = now;
+
+                if (newStatus == "CANCELLED")
                 {
+                    order.NguoiHuy = "ADMIN";
+                    order.LyDoHuy = trimmedReason;
+                    order.ThoiGianHuy = now;
+                    if (wasPaid)
+                    {
+                        order.TrangThaiThanhToan = "REFUND_DUE";
+                        foreach (var tt in order.ThanhToans.Where(t => t.TrangThaiThanhToan is "SUCCESS" or "PENDING"))
+                            tt.TrangThaiThanhToan = "REFUND_DUE";
+                    }
+                    else if (string.Equals(order.TrangThaiThanhToan, "PENDING", StringComparison.OrdinalIgnoreCase))
+                    {
+                        order.TrangThaiThanhToan = "UNPAID";
+                    }
 
-                    new SqlParameter("@MaDonHang", orderId), new SqlParameter("@TrangThaiMoi", newStatus),
+                    foreach (var item in order.ChiTiet)
+                    {
+                        item.DangGiuCho = false;
+                        if (item.SanPham is null) continue;
+                        item.SanPham.SoLuong += Math.Max(1, item.SoLuong);
+                        if (item.SanPham.TrangThai is "RESERVED" or "SOLD")
+                        {
+                            item.SanPham.TrangThai = "ACTIVE";
+                            item.SanPham.NgayCapNhat = now;
+                        }
+                    }
+                }
+                else if (newStatus == "COMPLETED")
+                {
+                    order.ThoiGianHoanTat = now;
+                    if (order.PhuongThucThanhToan == "COD" && order.TrangThaiThanhToan == "UNPAID")
+                        order.TrangThaiThanhToan = "PAID";
+                }
+                else if (newStatus == "SHIPPING")
+                {
+                    order.ThoiGianBatDauGiao = now;
+                }
+                else if (newStatus == "DELIVERED")
+                {
+                    order.ThoiGianDaGiao = now;
+                }
 
-                    new SqlParameter("@QuanTriVienId", adminId), new SqlParameter("@LyDo", reason.Trim())
+                db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+                {
+                    MaDonHang = orderId,
+                    TrangThaiCu = oldStatus,
+                    TrangThaiMoi = newStatus,
+                    LoaiNguoiThucHien = "ADMIN",
+                    NguoiThucHienId = adminId,
+                    LyDo = trimmedReason,
+                    ThoiGian = now
+                });
 
-                }, ct);
+                await db.SaveChangesAsync(ct);
+            }
 
             if (newStatus == "CANCELLED")
             {
@@ -363,7 +500,40 @@ public sealed class OrderManagementService(
                     await db.SaveChangesAsync(ct);
                 }
 
-                await TryCreateRefundOnCancelAsync(orderId, $"Quản trị viên hủy đơn: {reason.Trim()}", ct);
+                if (refundService is not null)
+                {
+                    var refundSync = await OrderRefundHelper.SyncRefundOnOrderCancelledAsync(
+                        db,
+                        refundService,
+                        orderId,
+                        wasPaid,
+                        trimmedReason,
+                        ct);
+
+                    if (refundSync is { Created: true, Refund: not null })
+                    {
+                        var notifyContent = refundSync.NeedsBankReminder
+                            ? $"Đơn hàng {orderBefore.MaDon} đã bị quản trị viên hủy ({trimmedReason}). Yêu cầu hoàn {refundSync.Refund.SoTienHoan:N0}₫ đã được tạo — vui lòng cập nhật tài khoản ngân hàng nhận tiền hoàn trong chi tiết đơn hàng."
+                            : $"Đơn hàng {orderBefore.MaDon} đã bị quản trị viên hủy ({trimmedReason}). Sàn đã tạo yêu cầu hoàn tiền {refundSync.Refund.SoTienHoan:N0}₫ và sẽ xử lý hoàn về cho bạn.";
+
+                        db.ThongBaos.Add(new ThongBao
+                        {
+                            MaNguoiDung = orderBefore.MaNguoiDung,
+                            Loai = "ORDER",
+                            TieuDe = $"Đơn {orderBefore.MaDon} đã hủy & tạo yêu cầu hoàn tiền",
+                            NoiDung = notifyContent,
+                            MaThamChieu = orderId,
+                            DaDoc = false,
+                            NgayTao = DateTime.UtcNow
+                        });
+                        await db.SaveChangesAsync(ct);
+                    }
+                }
+                else
+                {
+                    await TryCreateRefundOnCancelAsync(orderId, $"Quản trị viên hủy đơn: {reason.Trim()}", ct);
+                }
+
                 await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, ct);
             }
             else if (newStatus == "COMPLETED")

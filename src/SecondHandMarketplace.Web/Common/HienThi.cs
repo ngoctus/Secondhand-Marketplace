@@ -197,4 +197,45 @@ public static class HienThi
         var tu = hoTen.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return tu.Length == 1 ? tu[0][..1] + "***" : tu[0][..1] + "*** " + tu[^1];
     }
+
+    /// <summary>Tạo nhãn nút quay lại thân thiện theo đường dẫn returnUrl trong khu vực Admin.</summary>
+    public static string NhanQuayLaiAdmin(string? returnUrl)
+    {
+        if (string.IsNullOrWhiteSpace(returnUrl)) return Chon("Quay lại trang trước", "Back to previous page");
+        var path = returnUrl.Split('?', '#')[0];
+        if (path.Contains("/Admin/Reports/Technical", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại báo cáo kỹ thuật", "Back to technical reports");
+        if (path.Contains("/Admin/Reports/Details", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại chi tiết báo cáo", "Back to report details");
+        if (path.Contains("/Admin/Reports", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại báo cáo vi phạm", "Back to violation reports");
+        if (path.Contains("/Admin/Products/Details", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại chi tiết sản phẩm", "Back to product details");
+        if (path.Contains("/Admin/Products", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại kiểm duyệt sản phẩm", "Back to product moderation");
+        if (path.Contains("/Admin/Orders/Details", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại chi tiết đơn hàng", "Back to order details");
+        if (path.Contains("/Admin/Orders", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại danh sách đơn hàng", "Back to orders");
+        if (path.Contains("/Admin/Disputes/ChiTiet", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại chi tiết tranh chấp", "Back to dispute details");
+        if (path.Contains("/Admin/Disputes", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại danh sách tranh chấp", "Back to disputes");
+        if (path.Contains("/Admin/Reviews/Details", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại rà soát chi tiết shop", "Back to shop review details");
+        if (path.Contains("/Admin/Reviews", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại rà soát đánh giá", "Back to shop reviews");
+        if (path.Contains("/Admin/Sellers/Details", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại hồ sơ cửa hàng", "Back to shop profile");
+        if (path.Contains("/Admin/Sellers", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại danh sách cửa hàng", "Back to shops");
+        if (path.Contains("/Admin/Users/Details", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại hồ sơ người dùng", "Back to user profile");
+        if (path.Contains("/Admin/Users", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại danh sách người dùng", "Back to users");
+        if (path.Contains("/Admin/BannedShopOrders", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại đơn shop bị khóa", "Back to banned shop orders");
+        if (path.Contains("/Admin/AccountAppeals/Details", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại chi tiết khiếu nại", "Back to appeal details");
+        if (path.Contains("/Admin/AccountAppeals/Settings", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại cấu hình khiếu nại", "Back to appeal settings");
+        if (path.Contains("/Admin/AccountAppeals", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại khiếu nại tài khoản", "Back to account appeals");
+        if (path.Contains("/Admin/Violations", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại lịch sử vi phạm", "Back to violation history");
+        if (path.Contains("/Admin/ForbiddenKeywords", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại từ khóa cấm", "Back to forbidden keywords");
+        if (path.Contains("/Admin/Meetups", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại lịch hẹn giao dịch", "Back to meetups");
+        if (path.Contains("/Admin/Categories", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại danh mục sản phẩm", "Back to categories");
+        if (path.Contains("/Admin/Banners", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại quản lý banner", "Back to banners");
+        if (path.Contains("/Admin/Auctions/Details", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại chi tiết đấu giá", "Back to auction details");
+        if (path.Contains("/Admin/Auctions", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại quản lý đấu giá", "Back to auctions");
+        if (path.Contains("/Admin/Payments/Refunds", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại quản lý hoàn tiền", "Back to refund queue");
+        if (path.Contains("/Admin/Payments", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại giao dịch ngân hàng", "Back to bank transactions");
+        if (path.Contains("/Admin/Notifications", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại thông báo hệ thống", "Back to notifications");
+        if (path.Contains("/Admin/AuditLogs", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại nhật ký kiểm toán", "Back to audit logs");
+        if (path.Contains("/Admin/AiSettings", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại cấu hình AI", "Back to AI settings");
+        if (path.Equals("/Admin", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/Admin/Dashboard", StringComparison.OrdinalIgnoreCase)) return Chon("Quay lại bảng điều khiển", "Back to dashboard");
+        return Chon("Quay lại trang trước", "Back to previous page");
+    }
 }

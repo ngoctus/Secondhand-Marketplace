@@ -49,6 +49,12 @@ public class ProductsController : Controller
     private async Task<ProductSearchResultVm> TaoTimKiemAsync(ProductSearchVm filter, CancellationToken cancellationToken)
     {
         var ketQua = await _products.SearchAsync(filter);
+        var cuaHangKhop = await _products.SearchActiveShopsAsync(
+            filter.Keyword,
+            filter.MaTinhThanh,
+            filter.MaPhuongXa,
+            maxResults: 6,
+            cancellationToken);
 
         var danhSachTinh = await _khuVuc.GetTinhThanhAsync(cancellationToken);
         var danhSachXa = new List<PhuongXaItem>();
@@ -63,6 +69,7 @@ public class ProductsController : Controller
         {
             Filter = filter,
             Result = ketQua,
+            CuaHangKhop = cuaHangKhop,
             DanhSachDanhMuc = await _categories.GetCategoriesAsync(cancellationToken),
             DanhSachTinhTrang = await _categories.GetConditionsAsync(cancellationToken),
             BienGiaMin = giaMax > 0 ? giaMin : null,

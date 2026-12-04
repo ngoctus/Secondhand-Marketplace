@@ -36,24 +36,102 @@ public class ProductReviewService(
     // =====================================================================
     // DANH SÁCH
     // =====================================================================
-    public async Task<ProductListPage> GetListAsync(string? tab, int page, CancellationToken cancellationToken = default)
+    public Task<ProductListPage> GetListAsync(string? tab, int page, CancellationToken cancellationToken = default) =>
+        GetListAsync(new ProductReviewFilter { Tab = tab, Page = page, PageSize = ProductReviewRules.PageSize }, cancellationToken);
+
+    public async Task<ProductListPage> GetListAsync(ProductReviewFilter filter, CancellationToken cancellationToken = default)
     {
-        page = Math.Clamp(page, 1, 10000);
+        var page = Math.Clamp(filter.Page, 1, 10000);
+        var pageSize = filter.PageSize is 6 or 10 or 15 or 20 ? filter.PageSize : 10;
+        var tab = string.Equals(filter.Tab, ProductReviewTabs.Active, StringComparison.OrdinalIgnoreCase)
+            ? ProductReviewTabs.Active
+            : ProductReviewTabs.Pending;
+
+        var normalizedFilter = new ProductReviewFilter
+        {
+            Tab = tab,
+            Q = filter.Q?.Trim(),
+            Lane = filter.Lane?.Trim().ToLowerInvariant(),
+            Sort = filter.Sort?.Trim().ToLowerInvariant(),
+            Page = page,
+            PageSize = pageSize
+        };
+
         return tab == ProductReviewTabs.Active
-            ? await GetActiveAsync(page, cancellationToken)
-            : await GetPendingAsync(page, cancellationToken);
+            ? await GetActiveAsync(normalizedFilter, cancellationToken)
+            : await GetPendingAsync(normalizedFilter, cancellationToken);
     }
 
-    private async Task<ProductListPage> GetPendingAsync(int page, CancellationToken ct)
+    private async Task<ProductListPage> GetPendingAsync(ProductReviewFilter filter, CancellationToken ct)
     {
         // Chỉ lượt đang chờ Admin: lượt mở + sản phẩm PENDING_REVIEW. Sản phẩm bị C2 tự từ chối (HIGH) đã đóng lượt nên không có ở đây.
-        var query = db.LuotKiemDuyets.AsNoTracking()
+        var basePending = db.LuotKiemDuyets.AsNoTracking()
             .Where(l => l.QuyetDinh == null && l.SanPham.TrangThai == "PENDING_REVIEW" && !l.SanPham.DaXoa);
+
+        var baseActive = db.SanPhams.AsNoTracking().Where(p => p.TrangThai == "ACTIVE" && !p.DaXoa);
+
+        if (!string.IsNullOrWhiteSpace(filter.Q))
+        {
+            var k = filter.Q;
+            basePending = basePending.Where(l =>
+                l.SanPham.Ten.Contains(k) ||
+                l.SanPham.CuaHang.TenShop.Contains(k) ||
+                l.SanPham.CuaHang.NguoiDung.HoTen.Contains(k) ||
+                l.SanPham.CuaHang.NguoiDung.Email.Contains(k));
+            baseActive = baseActive.Where(p =>
+                p.Ten.Contains(k) ||
+                p.CuaHang.TenShop.Contains(k) ||
+                p.CuaHang.NguoiDung.HoTen.Contains(k) ||
+                p.CuaHang.NguoiDung.Email.Contains(k));
+        }
+
+        var pendingCount = await basePending.CountAsync(ct);
+        var activeCount = await baseActive.CountAsync(ct);
+
+        var query = basePending;
+        if (filter.Lane == "green")
+        {
+            query = query.Where(l => db.PhanTichAIs.Any(a =>
+                a.MaLuotKiemDuyet == l.MaLuotKiemDuyet
+                && a.TrangThai == ModerationPolicy.AnalysisDone
+                && a.MucDoTuKhoa == ModerationPolicy.LevelNone
+                && a.MucRuiRo == ModerationPolicy.RiskLow
+                && a.DeXuat == ModerationPolicy.AdviceApprove
+                && a.PhienBanMoHinh != null
+                && a.PhienBanMoHinh.StartsWith(ModerationPolicy.HybridModelPrefix)));
+        }
+        else if (filter.Lane == "yellow")
+        {
+            query = query.Where(l => db.PhanTichAIs.Any(a =>
+                a.MaLuotKiemDuyet == l.MaLuotKiemDuyet
+                && a.TrangThai == ModerationPolicy.AnalysisDone
+                && a.MucDoTuKhoa != null
+                && !(a.MucDoTuKhoa == ModerationPolicy.LevelNone
+                     && a.MucRuiRo == ModerationPolicy.RiskLow
+                     && a.DeXuat == ModerationPolicy.AdviceApprove
+                     && a.PhienBanMoHinh != null
+                     && a.PhienBanMoHinh.StartsWith(ModerationPolicy.HybridModelPrefix))));
+        }
+        else if (filter.Lane == "pending_ai")
+        {
+            query = query.Where(l => !db.PhanTichAIs.Any(a =>
+                a.MaLuotKiemDuyet == l.MaLuotKiemDuyet
+                && a.TrangThai == ModerationPolicy.AnalysisDone
+                && a.MucDoTuKhoa != null));
+        }
+
         var total = await query.CountAsync(ct);
 
-        var rows = await query
-            .OrderBy(l => l.ThoiGianGui).ThenBy(l => l.MaLuotKiemDuyet)
-            .Skip((page - 1) * ProductReviewRules.PageSize).Take(ProductReviewRules.PageSize)
+        var ordered = filter.Sort switch
+        {
+            "newest" => query.OrderByDescending(l => l.ThoiGianGui).ThenByDescending(l => l.MaLuotKiemDuyet),
+            "price_desc" => query.OrderByDescending(l => l.SanPham.Gia).ThenBy(l => l.ThoiGianGui),
+            "price_asc" => query.OrderBy(l => l.SanPham.Gia).ThenBy(l => l.ThoiGianGui),
+            _ => query.OrderBy(l => l.ThoiGianGui).ThenBy(l => l.MaLuotKiemDuyet)
+        };
+
+        var rows = await ordered
+            .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize)
             .Select(l => new
             {
                 l.MaLuotKiemDuyet, l.ThoiGianGui, l.MaSanPham,
@@ -92,23 +170,50 @@ public class ProductReviewService(
                 status, level, risk, advice, model, isGreen);
         }).ToList();
 
-        return new ProductListPage(ProductReviewTabs.Pending, items, page, total, TotalPages(total));
+        return new ProductListPage(ProductReviewTabs.Pending, items, filter.Page, total, TotalPages(total, filter.PageSize), pendingCount, activeCount, filter.PageSize, filter);
     }
 
-    private async Task<ProductListPage> GetActiveAsync(int page, CancellationToken ct)
+    private async Task<ProductListPage> GetActiveAsync(ProductReviewFilter filter, CancellationToken ct)
     {
+        var basePending = db.LuotKiemDuyets.AsNoTracking()
+            .Where(l => l.QuyetDinh == null && l.SanPham.TrangThai == "PENDING_REVIEW" && !l.SanPham.DaXoa);
         var query = db.SanPhams.AsNoTracking().Where(p => p.TrangThai == "ACTIVE" && !p.DaXoa);
+
+        if (!string.IsNullOrWhiteSpace(filter.Q))
+        {
+            var k = filter.Q;
+            basePending = basePending.Where(l =>
+                l.SanPham.Ten.Contains(k) ||
+                l.SanPham.CuaHang.TenShop.Contains(k) ||
+                l.SanPham.CuaHang.NguoiDung.HoTen.Contains(k) ||
+                l.SanPham.CuaHang.NguoiDung.Email.Contains(k));
+            query = query.Where(p =>
+                p.Ten.Contains(k) ||
+                p.CuaHang.TenShop.Contains(k) ||
+                p.CuaHang.NguoiDung.HoTen.Contains(k) ||
+                p.CuaHang.NguoiDung.Email.Contains(k));
+        }
+
+        var pendingCount = await basePending.CountAsync(ct);
         var total = await query.CountAsync(ct);
-        var rows = await query
-            .OrderByDescending(p => p.NgayCapNhat).ThenByDescending(p => p.MaSanPham)
-            .Skip((page - 1) * ProductReviewRules.PageSize).Take(ProductReviewRules.PageSize)
+
+        var ordered = filter.Sort switch
+        {
+            "oldest" => query.OrderBy(p => p.NgayCapNhat).ThenBy(p => p.MaSanPham),
+            "price_desc" => query.OrderByDescending(p => p.Gia).ThenByDescending(p => p.NgayCapNhat),
+            "price_asc" => query.OrderBy(p => p.Gia).ThenByDescending(p => p.NgayCapNhat),
+            _ => query.OrderByDescending(p => p.NgayCapNhat).ThenByDescending(p => p.MaSanPham)
+        };
+
+        var rows = await ordered
+            .Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize)
             .Select(p => new ProductListItem(
                 p.MaSanPham, null, p.Ten, p.Gia, p.DanhMuc != null ? p.DanhMuc.Ten : null,
                 p.Anh.Where(a => a.LaAnhChinh).Select(a => a.DuongDan).FirstOrDefault(),
                 p.TrangThai, p.MaCuaHang, p.CuaHang.TenShop, p.CuaHang.MaNguoiDung,
                 p.CuaHang.NguoiDung.HoTen, p.CuaHang.NguoiDung.Email, p.NgayCapNhat, null, null))
             .ToListAsync(ct);
-        return new ProductListPage(ProductReviewTabs.Active, rows, page, total, TotalPages(total));
+        return new ProductListPage(ProductReviewTabs.Active, rows, filter.Page, total, TotalPages(total, filter.PageSize), pendingCount, total, filter.PageSize, filter);
     }
 
     // =====================================================================
@@ -483,9 +588,16 @@ public class ProductReviewService(
     // =====================================================================
     // LỊCH SỬ VI PHẠM
     // =====================================================================
-    public async Task<ViolationPage> GetViolationsAsync(int? sellerId, int page, CancellationToken cancellationToken = default)
+    public Task<ViolationPage> GetViolationsAsync(int? sellerId, int page, CancellationToken cancellationToken = default) =>
+        GetViolationsAsync(new ViolationFilter { SellerId = sellerId, Page = page }, cancellationToken);
+
+    public async Task<ViolationPage> GetViolationsAsync(ViolationFilter filter, CancellationToken cancellationToken = default)
     {
-        page = Math.Clamp(page, 1, 10000);
+        filter ??= new ViolationFilter();
+        var page = Math.Clamp(filter.Page, 1, 10000);
+        var pageSize = filter.PageSize is 6 or 10 or 20 ? filter.PageSize : 10;
+        var sellerId = filter.SellerId;
+
         var query = db.LichSuViPhams.AsNoTracking().AsQueryable();
         string? sellerName = null;
         int? sellerEffectiveViolations = null;
@@ -501,13 +613,46 @@ public class ProductReviewService(
             sellerName = filteredSeller?.HoTen;
             sellerViolationResetAt = filteredSeller?.MocTinhViPham;
             sellerEffectiveViolations = await moderation.GetViolationCountAsync(sellerId.Value, cancellationToken);
+            sellerTotalViolations = await db.LichSuViPhams.AsNoTracking().CountAsync(v => v.MaNguoiBan == sellerId, cancellationToken);
         }
-        var total = await query.CountAsync(cancellationToken);
-        if (sellerId is not null) sellerTotalViolations = total;
 
-        var rows = await query
-            .OrderByDescending(v => v.ThoiGian).ThenByDescending(v => v.MaViPham)
-            .Skip((page - 1) * ProductReviewRules.PageSize).Take(ProductReviewRules.PageSize)
+        var level = filter.Level?.Trim().ToUpperInvariant();
+        if (level is "HIGH" or "LOW")
+            query = query.Where(v => v.MucDo == level);
+
+        var source = filter.Source?.Trim().ToUpperInvariant();
+        if (source is "AUTO_HIGH" or "ADMIN_XAC_NHAN_LOW")
+            query = query.Where(v => v.NguonGhiNhan == source);
+
+        var scope = filter.Scope?.Trim().ToLowerInvariant();
+        if (scope == "effective")
+        {
+            query = query.Where(v => db.NguoiDungs.Any(u =>
+                u.MaNguoiDung == v.MaNguoiBan && (!u.MocTinhViPham.HasValue || v.ThoiGian > u.MocTinhViPham.Value)));
+        }
+        else if (scope == "archived")
+        {
+            query = query.Where(v => db.NguoiDungs.Any(u =>
+                u.MaNguoiDung == v.MaNguoiBan && u.MocTinhViPham.HasValue && v.ThoiGian <= u.MocTinhViPham.Value));
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Q))
+        {
+            var kw = filter.Q.Trim();
+            query = query.Where(v =>
+                v.ChiTietTuKhoa.Contains(kw)
+                || db.NguoiDungs.Any(u => u.MaNguoiDung == v.MaNguoiBan && (u.HoTen.Contains(kw) || u.Email.Contains(kw)))
+                || db.SanPhams.Any(p => p.MaSanPham == v.MaSanPham && p.Ten.Contains(kw)));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+
+        var ordered = string.Equals(filter.Sort, "oldest", StringComparison.OrdinalIgnoreCase)
+            ? query.OrderBy(v => v.ThoiGian).ThenBy(v => v.MaViPham)
+            : query.OrderByDescending(v => v.ThoiGian).ThenByDescending(v => v.MaViPham);
+
+        var rows = await ordered
+            .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
 
         var sellerIds = rows.Select(r => r.MaNguoiBan).Distinct().ToList();
@@ -556,9 +701,11 @@ public class ProductReviewService(
                 effectiveCounts.GetValueOrDefault(v.MaNguoiBan), isEffective, moc);
         }).ToList();
 
+        filter.Page = page;
+        filter.PageSize = pageSize;
         return new ViolationPage(
-            sellerId, sellerName, items, page, total, TotalPages(total), ModerationPolicy.ViolationLockThreshold,
-            sellerEffectiveViolations, sellerTotalViolations, sellerViolationResetAt);
+            sellerId, sellerName, items, page, total, TotalPages(total, pageSize), ModerationPolicy.ViolationLockThreshold,
+            sellerEffectiveViolations, sellerTotalViolations, sellerViolationResetAt, pageSize, filter);
     }
 
     // =====================================================================
@@ -611,7 +758,8 @@ public class ProductReviewService(
         }
     }
 
-    private static int TotalPages(int total) => (int)Math.Ceiling(total / (double)ProductReviewRules.PageSize);
+    private static int TotalPages(int total, int pageSize = ProductReviewRules.PageSize) =>
+        (int)Math.Ceiling(total / (double)Math.Max(1, pageSize));
 
     private static string Truncate(string? value, int max) =>
         string.IsNullOrEmpty(value) ? "" : value.Length <= max ? value : value[..max];

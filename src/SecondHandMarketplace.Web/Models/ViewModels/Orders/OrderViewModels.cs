@@ -127,6 +127,7 @@ public class DonHangItemViewModel
     public string MaDon { get; set; } = string.Empty;
     public int MaCuaHang { get; set; }
     public string TenShop { get; set; } = string.Empty;
+    public string TrangThaiShop { get; set; } = "ACTIVE";
     public ThongTinThanhToanShopVm? ThanhToanShop { get; set; }
     public decimal TienHang { get; set; }
     public decimal PhiVanChuyen { get; set; }
@@ -167,6 +168,7 @@ public class DonHangChiTietViewModel
     public string MaDon { get; set; } = string.Empty;
     public int MaCuaHang { get; set; }
     public string TenShop { get; set; } = string.Empty;
+    public string TrangThaiShop { get; set; } = "ACTIVE";
     public ThongTinThanhToanShopVm? ThanhToanShop { get; set; }
     public string TenNguoiNhan { get; set; } = string.Empty;
     public string SoDienThoaiNhan { get; set; } = string.Empty;
@@ -196,7 +198,9 @@ public class DonHangChiTietViewModel
     public List<LichSuTrangThaiDonViewModel> LichSuTrangThai { get; set; } = new();
     public int? MaTranhChap { get; set; }
     public bool CoTheHuy => SecondHandMarketplace.Web.Common.OrderRules.NguoiMuaDuocHuy(TrangThai);
-    public bool CoTheXacNhanNhanHang => TrangThai == "DELIVERED" || (HinhThucNhan == "GAP_TRUC_TIEP" && TrangThai == "SHIPPING");
+    public bool CoTheXacNhanNhanHang =>
+        TrangThai == "DELIVERED"
+        || (TrangThai == "SHIPPING" && (HinhThucNhan == "GAP_TRUC_TIEP" || !string.Equals(TrangThaiShop, "ACTIVE", StringComparison.OrdinalIgnoreCase)));
     public bool CoTheMoTranhChap => TrangThai == "SHIPPING" || TrangThai == "DELIVERED" || TrangThai == "COMPLETED";
 }
 
