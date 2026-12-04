@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using System.Text;
 using SecondHandMarketplace.Web.Data;
 using SecondHandMarketplace.Web.Models.Entities;
 
@@ -113,7 +114,61 @@ public sealed class NotificationService(
             .OrderByDescending(x => x.NgayTao).ThenByDescending(x => x.MaThongBao)
             .Skip((page - 1) * pageSize).Take(pageSize)
             .ToListAsync(cancellationToken);
+
+        // Một số thông báo cũ được lưu sau khi UTF-8 bị đọc nhầm thành Windows-1252.
+        // Sửa chuỗi sau khi đọc để trang thông báo và chuông cùng hiển thị đúng, không ghi đè dữ liệu DB.
+        foreach (var item in items)
+        {
+            item.TieuDe = RepairLegacyMojibake(item.TieuDe);
+            item.NoiDung = RepairLegacyMojibake(item.NoiDung);
+        }
+
         return new NotificationPage(items, total);
+    }
+
+    private static string RepairLegacyMojibake(string value)
+    {
+        if (string.IsNullOrEmpty(value)
+            || !(value.Contains("Ã", StringComparison.Ordinal)
+                || value.Contains("Ä", StringComparison.Ordinal)
+                || value.Contains("Æ", StringComparison.Ordinal)
+                || value.Contains("áº", StringComparison.Ordinal)
+                || value.Contains("á»", StringComparison.Ordinal)))
+            return value;
+
+        // Inverse map for the Windows-1252 bytes that commonly appear in UTF-8 mojibake.
+        var cp1252 = new Dictionary<char, byte>
+        {
+            ['€'] = 0x80, ['‚'] = 0x82, ['ƒ'] = 0x83, ['„'] = 0x84, ['…'] = 0x85,
+            ['†'] = 0x86, ['‡'] = 0x87, ['ˆ'] = 0x88, ['‰'] = 0x89, ['Š'] = 0x8A,
+            ['‹'] = 0x8B, ['Œ'] = 0x8C, ['Ž'] = 0x8E, ['‘'] = 0x91, ['’'] = 0x92,
+            ['“'] = 0x93, ['”'] = 0x94, ['•'] = 0x95, ['–'] = 0x96, ['—'] = 0x97,
+            ['˜'] = 0x98, ['™'] = 0x99, ['š'] = 0x9A, ['›'] = 0x9B, ['œ'] = 0x9C,
+            ['ž'] = 0x9E, ['Ÿ'] = 0x9F
+        };
+
+        try
+        {
+            var bytes = new byte[value.Length];
+            for (var i = 0; i < value.Length; i++)
+            {
+                var character = value[i];
+                if (cp1252.TryGetValue(character, out var mappedByte))
+                    bytes[i] = mappedByte;
+                else if (character <= byte.MaxValue)
+                    bytes[i] = (byte)character;
+                else
+                    return value;
+            }
+
+            var repaired = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
+                .GetString(bytes);
+            return repaired.Contains('�') ? value : repaired;
+        }
+        catch (DecoderFallbackException)
+        {
+            return value;
+        }
     }
 
     public Task<int> CountUnreadAsync(int userId, CancellationToken cancellationToken = default) =>

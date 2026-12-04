@@ -125,23 +125,23 @@
                                         </div>
                                     </label>
                                 }
-                                <label class="rm-checkout-addr-item @(Model.MaDiaChiDaChon is null or 0 ? "is-selected" : "")">
-                                    <input type="radio"
-                                           name="MaDiaChiDaChon"
-                                           value="0"
-                                           class="form-check-input mt-1"
-                                           checked="@(Model.MaDiaChiDaChon is null or 0)"
-                                           data-addr-custom="true" />
-                                    <div class="small fw-semibold text-dark">@L["Checkout_UseNewAddress"]</div>
-                                </label>
                             </div>
                         }
                         else
                         {
                             <div class="small text-muted">@L["Checkout_NoSavedAddressHint"]</div>
                         }
+                        <label class="rm-checkout-addr-item mt-2 @(Model.MaDiaChiDaChon is null or 0 ? "is-selected" : "")" id="deliveryNewAddressOption">
+                            <input type="radio" name="MaDiaChiDaChon" value="0" id="useNewAddressRadio" class="form-check-input mt-1"
+                                   checked="@(Model.MaDiaChiDaChon is null or 0)" data-addr-custom="true" />
+                            <div class="small fw-semibold text-dark">@L["Checkout_UseNewAddress"]</div>
+                        </label>
+                        <button type="button" class="btn-rm-outline btn-sm mt-2" id="btnAddCheckoutAddress" style="display:none;">
+                            <i class="bi bi-plus-lg me-1"></i>@HienThi.Chon("Thêm địa chỉ", "Add address")
+                        </button>
                     </div>
 
+                    <div id="checkoutAddressEditor" style="display:block;">
                     <div class="mb-3">
                         <label asp-for="TenNguoiNhan" class="form-label fw-semibold small text-dark">
                             @L["Checkout_ReceiverName"] <span class="text-danger">*</span>
@@ -185,12 +185,12 @@
                         </div>
                         <span asp-validation-for="DiaChiChiTiet" class="text-danger small mt-1 d-block"></span>
                         <div class="form-text text-muted" style="font-size: 11px;">@L["Checkout_AddressHint"]</div>
-                        <button type="button" class="btn-rm-outline btn-sm mt-2" data-profile-locate data-location-reverse-url="/api/maps/reverse" data-location-detail="txtDiaChiChiTiet" data-location-province="kv-MaTinhThanh" data-location-ward="kv-MaPhuongXa">
-                            <i class="bi bi-crosshair me-1" aria-hidden="true"></i>Lấy vị trí hiện tại
-                        </button>
-                        <small class="d-block text-muted mt-1" data-profile-location-status aria-live="polite"></small>
                     </div>
-
+                    <button type="button" class="btn-rm-outline btn-sm mb-3" id="btnSaveCheckoutAddress" style="display:none;">
+                        <i class="bi bi-bookmark-plus me-1"></i>@HienThi.Chon("Lưu địa chỉ cho lần sau", "Save address for next time")
+                    </button>
+                    <small id="checkoutAddressSaveStatus" class="d-block text-muted mb-2" aria-live="polite"></small>
+                    </div>
                     <div class="mb-3" id="carrierSelectionBox" style="display: @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? "none" : "block");">
                         <label asp-for="DonViVanChuyen" class="form-label fw-semibold small text-dark">
                             @HienThi.Chon("Hãng giao hàng mong muốn", "Preferred delivery carrier") <span class="text-danger">*</span>
@@ -405,12 +405,12 @@
                                     <div class="fw-semibold text-truncate small text-dark" title="@Model.SanPhamMuaNgay.TenSanPham">
                                         @Model.SanPhamMuaNgay.TenSanPham
                                     </div>
-                                    <div class="text-muted small" style="font-size: 11px;">
+                                    <div class="text-muted small checkout-hide-on-delivery @(Model.HinhThucNhan == "GIAO_HANG" ? "d-none" : "")" style="font-size: 11px;">
                                         <i class="bi bi-shop me-1 text-success"></i>Shop: @Model.SanPhamMuaNgay.TenShop
                                     </div>
                                     <div class="badge bg-white text-secondary border mt-1" style="font-size: 10px;">@HienThi.Chon($"Số lượng: {Model.SanPhamMuaNgay.SoLuong}", $"Qty: {Model.SanPhamMuaNgay.SoLuong}")</div>
                                 </div>
-                                <div class="fw-bold text-success text-nowrap small">
+                                <div class="fw-bold text-success text-nowrap small checkout-hide-on-delivery @(Model.HinhThucNhan == "GIAO_HANG" ? "d-none" : "")">
                                     @HienThi.Tien(Model.SanPhamMuaNgay.ThanhTien)
                                 </div>
                             </div>
@@ -420,7 +420,7 @@
                             @foreach (var shop in Model.GioHang.DanhSachNhomShop)
                             {
                                 <div class="mb-3">
-                                    <div class="small fw-bold text-dark mb-1 d-flex align-items-center gap-1">
+                                    <div class="small fw-bold text-dark mb-1 d-flex align-items-center gap-1 checkout-hide-on-delivery @(Model.HinhThucNhan == "GIAO_HANG" ? "d-none" : "")">
                                         <i class="bi bi-shop text-success"></i> <span>@shop.TenShop</span>
                                     </div>
                                     @foreach (var it in shop.Items)
@@ -436,7 +436,7 @@
                                                 </div>
                                                 <div class="badge bg-white text-secondary border mt-1" style="font-size: 10px;">@HienThi.Chon($"Số lượng: {it.SoLuong}", $"Qty: {it.SoLuong}")</div>
                                             </div>
-                                            <div class="fw-bold text-success text-nowrap small">
+                                            <div class="fw-bold text-success text-nowrap small checkout-hide-on-delivery @(Model.HinhThucNhan == "GIAO_HANG" ? "d-none" : "")">
                                                 @HienThi.Tien(it.ThanhTien)
                                             </div>
                                         </div>
@@ -455,25 +455,20 @@
                         <div class="d-flex justify-content-between mb-2 small">
                             <span class="text-muted">@L["Checkout_ShippingFee"]</span>
                             <span class="fw-semibold text-success" id="phiVanChuyenTxt">
-                                @(Model.PhiVanChuyen == 0 ? L["Checkout_FreeShipping"].Value : Model.PhiVanChuyen.ToString("N0") + " ₫")
+                                @(Model.PhiVanChuyen == 0
+                                    ? (Model.HinhThucNhan == "GAP_TRUC_TIEP" ? L["Checkout_FreeShippingZero"].Value : L["Checkout_FreeShipping"].Value)
+                                    : Model.PhiVanChuyen.ToString("N0") + " ₫")
                             </span>
                         </div>
-                        <div class="d-flex justify-content-between mb-2 small" id="selectedCarrierSummary">
+                        <div class="d-flex justify-content-between mb-2 small @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? "d-none" : "")" id="selectedCarrierSummary">
                             <span class="text-muted">@HienThi.Chon("Hãng ưu tiên", "Preferred carrier")</span>
                             <span class="fw-semibold text-dark" id="selectedCarrierTxt">@Model.DonViVanChuyen</span>
                         </div>
-                        <div id="shippingBreakdown" class="mb-2">
-                            @foreach (var fee in Model.PhiVanChuyenTheoShop)
-                            {
-                                <div class="d-flex justify-content-between text-muted" style="font-size: 11px;">
-                                    <span>@fee.TenShop</span>
-                                    <span>@HienThi.Tien(fee.PhiVanChuyen)</span>
-                                </div>
-                            }
-                        </div>
+                        <div id="shippingExplanation" style="display:@(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? "none" : "block");">
                         <p class="small text-muted mb-2" style="font-size: 11px;">
                             @HienThi.Chon("Phí ước tính riêng cho từng shop theo hãng và địa bàn; chưa phải giá live của hãng. Phí đã chốt không tự đổi nếu shop gửi bằng hãng khác; hai bên cần thống nhất riêng mọi khoản chênh lệch.", "Estimated per shop by carrier and delivery area; not a live carrier quote. The agreed fee stays fixed if the seller ships with another carrier; agree any difference separately.")
                         </p>
+                        </div>
                         <div class="d-flex justify-content-between align-items-baseline pt-2 border-top">
                             <span class="fw-bold text-dark fs-6">@L["Checkout_TotalPayment"]</span>
                             <span class="h4 fw-bold text-success mb-0" id="tongThanhToanTxt">
@@ -670,6 +665,12 @@
         const btnSubmitOrder = document.getElementById('btnSubmitOrder');
         const checkoutForm = document.getElementById('checkoutForm');
         const stepperItems = document.querySelectorAll('#checkoutStepper .rm-step-item');
+        const checkoutAddressEditor = document.getElementById('checkoutAddressEditor');
+        const btnAddCheckoutAddress = document.getElementById('btnAddCheckoutAddress');
+        const btnSaveCheckoutAddress = document.getElementById('btnSaveCheckoutAddress');
+        const checkoutAddressSaveStatus = document.getElementById('checkoutAddressSaveStatus');
+        const useNewAddressRadio = document.getElementById('useNewAddressRadio');
+        const deliveryNewAddressOption = document.getElementById('deliveryNewAddressOption');
 
         const summaryStep2Box = document.getElementById('summaryStep2Box');
         const summaryStep2Title = document.getElementById('summaryStep2Title');
@@ -714,6 +715,16 @@
             let val = 'GIAO_HANG';
             deliveryRadios.forEach(r => { if (r.checked) val = r.value; });
             return val;
+        }
+
+        function syncCheckoutAddressEditor() {
+            const selectedAddress = document.querySelector('input[name="MaDiaChiDaChon"]:checked');
+            const isNewAddress = !selectedAddress || selectedAddress.dataset.addrCustom === 'true';
+            const isMeetup = getSelectedDeliveryMethod() === 'GAP_TRUC_TIEP';
+            if (checkoutAddressEditor) checkoutAddressEditor.style.display = (!isMeetup || isNewAddress) ? 'block' : 'none';
+            if (deliveryNewAddressOption) deliveryNewAddressOption.style.display = isMeetup ? 'none' : 'flex';
+            if (btnAddCheckoutAddress) btnAddCheckoutAddress.style.display = isMeetup ? 'inline-flex' : 'none';
+            if (btnSaveCheckoutAddress) btnSaveCheckoutAddress.style.display = isMeetup && isNewAddress ? 'inline-flex' : 'none';
         }
 
         function getSelectedPaymentMethod() {
@@ -950,6 +961,9 @@
                     card.classList.remove('delivery-active');
                 }
             });
+            document.querySelectorAll('.checkout-hide-on-delivery').forEach(element => {
+                element.classList.toggle('d-none', selectedVal === 'GIAO_HANG');
+            });
 
             const tienHang = @Model.TienHang.ToString(System.Globalization.CultureInfo.InvariantCulture);
             let currentPhiVc = @Model.PhiVanChuyen.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -961,25 +975,7 @@
             const carrierBox = document.getElementById('carrierSelectionBox');
             const carrierSummary = document.getElementById('selectedCarrierSummary');
             const carrierText = document.getElementById('selectedCarrierTxt');
-            const shippingBreakdown = document.getElementById('shippingBreakdown');
-
-            function renderShippingBreakdown(lines) {
-                if (!shippingBreakdown) return;
-                shippingBreakdown.replaceChildren();
-                (Array.isArray(lines) ? lines : []).forEach(line => {
-                    const row = document.createElement('div');
-                    row.className = 'd-flex justify-content-between text-muted';
-                    row.style.fontSize = '11px';
-                    const shop = document.createElement('span');
-                    shop.textContent = line.tenShop || 'Shop';
-                    const fee = document.createElement('span');
-                    fee.textContent = (Number(line.phiVanChuyen) || 0).toLocaleString('vi-VN') + ' ₫';
-                    row.append(shop, fee);
-                    shippingBreakdown.appendChild(row);
-                });
-                if (selectedVal === 'GAP_TRUC_TIEP') shippingBreakdown.style.display = 'none';
-                else shippingBreakdown.style.display = lines && lines.length ? 'block' : 'none';
-            }
+            const shippingExplanation = document.getElementById('shippingExplanation');
 
             function renderTotals(phi) {
                 currentPhiVc = Number(phi) || 0;
@@ -997,16 +993,16 @@
             if (selectedVal === 'GAP_TRUC_TIEP') {
                 if (meetupBox) meetupBox.style.display = 'block';
                 if (carrierBox) carrierBox.style.display = 'none';
-                if (carrierSummary) carrierSummary.style.display = 'none';
-                if (shippingBreakdown) shippingBreakdown.style.display = 'none';
+                if (carrierSummary) carrierSummary.classList.add('d-none');
+                if (shippingExplanation) shippingExplanation.style.display = 'none';
                 if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = meetupLocationText;
                 if (txtDiaChiChiTiet) txtDiaChiChiTiet.placeholder = meetupPlaceholderText;
                 renderTotals(0);
             } else {
                 if (meetupBox) meetupBox.style.display = 'none';
                 if (carrierBox) carrierBox.style.display = 'block';
-                if (carrierSummary) carrierSummary.style.display = 'flex';
-                if (shippingBreakdown && shippingBreakdown.childElementCount > 0) shippingBreakdown.style.display = 'block';
+                if (carrierSummary) carrierSummary.classList.remove('d-none');
+                if (shippingExplanation) shippingExplanation.style.display = 'block';
                 if (carrierText && carrierSelect) carrierText.textContent = carrierSelect.options[carrierSelect.selectedIndex]?.text || carrierSelect.value;
                 if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = deliveryAddressText;
                 if (txtDiaChiChiTiet) txtDiaChiChiTiet.placeholder = addressPlaceholderText;
@@ -1020,11 +1016,11 @@
                     .then(d => {
                         if (d && typeof d.phiVanChuyen === 'number') {
                             renderTotals(d.phiVanChuyen);
-                            renderShippingBreakdown(d.phiVanChuyenTheoShop);
                         } else renderTotals(currentPhiVc);
                     })
                     .catch(() => renderTotals(currentPhiVc));
             }
+            syncCheckoutAddressEditor();
         }
 
         const tinhSelectEl = document.querySelector('select[name="MaTinhThanh"]');
@@ -1041,7 +1037,6 @@
         }
         const carrierSelectEl = document.getElementById('DonViVanChuyen');
         if (carrierSelectEl) carrierSelectEl.addEventListener('change', updateDeliveryUI);
-
         deliveryRadios.forEach(radio => {
             radio.addEventListener('change', function () {
                 updateDeliveryUI();
@@ -1071,6 +1066,7 @@
                 if (radio.dataset.addrCustom === 'true') {
                     if (inpDetail) inpDetail.value = '';
                     if (typeof window.rmChonKhuVuc === 'function') window.rmChonKhuVuc('', '');
+                    if (checkoutAddressSaveStatus) checkoutAddressSaveStatus.textContent = '';
                     updateDeliveryUI();
                     return;
                 }
@@ -1084,6 +1080,48 @@
                 updateDeliveryUI();
             });
         });
+
+        if (btnAddCheckoutAddress && useNewAddressRadio) {
+            btnAddCheckoutAddress.addEventListener('click', () => {
+                useNewAddressRadio.checked = true;
+                useNewAddressRadio.dispatchEvent(new Event('change', { bubbles: true }));
+                checkoutAddressEditor?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                document.getElementById('TenNguoiNhan')?.focus({ preventScroll: true });
+            });
+        }
+
+        if (btnSaveCheckoutAddress && checkoutForm) {
+            btnSaveCheckoutAddress.addEventListener('click', async () => {
+                if (!checkoutForm.reportValidity()) return;
+                const token = checkoutForm.querySelector('input[name="__RequestVerificationToken"]')?.value;
+                btnSaveCheckoutAddress.disabled = true;
+                if (checkoutAddressSaveStatus) checkoutAddressSaveStatus.textContent = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Đang lưu địa chỉ…", "Saving address…")));
+                try {
+                    const body = new URLSearchParams({
+                        __RequestVerificationToken: token || '',
+                        tenNguoiNhan: document.getElementById('TenNguoiNhan')?.value || '',
+                        soDienThoaiNhan: document.getElementById('SoDienThoaiNhan')?.value || '',
+                        maTinhThanh: document.querySelector('select[name="MaTinhThanh"]')?.value || '',
+                        maPhuongXa: document.querySelector('select[name="MaPhuongXa"]')?.value || '',
+                        diaChiChiTiet: document.getElementById('txtDiaChiChiTiet')?.value || ''
+                    });
+                    const response = await fetch('@Url.Action("LuuDiaChiCheckout", "Orders", new { area = "User" })', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+                        body
+                    });
+                    const result = await response.json();
+                    if (!response.ok || !result.success) throw new Error(result.message || 'Không thể lưu địa chỉ.');
+                    if (checkoutAddressSaveStatus) checkoutAddressSaveStatus.textContent = result.message;
+                    btnSaveCheckoutAddress.innerHTML = '<i class="bi bi-check2 me-1"></i>' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Đã lưu địa chỉ", "Address saved")));
+                } catch (error) {
+                    if (checkoutAddressSaveStatus) checkoutAddressSaveStatus.textContent = error.message || 'Không thể lưu địa chỉ.';
+                    btnSaveCheckoutAddress.disabled = false;
+                }
+            });
+        }
+
+        syncCheckoutAddressEditor();
     });
     </script>
 }

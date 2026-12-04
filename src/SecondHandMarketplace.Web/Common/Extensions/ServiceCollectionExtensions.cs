@@ -69,7 +69,7 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
-    /// ThÃªm service má»›i? ÄĐăng kÃ½ á»Ÿ Ä‘Ã¢y (1 dÃ²ng). Lá»—i "Unable to resolve service..." = quÃªn dÃ²ng nÃ y.
+    /// Thêm service mới? Đăng ký ở đây (1 dòng). Lỗi "Unable to resolve service..." = quên dòng này.
     /// </summary>
     public static IServiceCollection AddAppServices(this IServiceCollection services)
     {
@@ -104,7 +104,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICategoryService, CategoryService>();
         services.AddScoped<IBannerService, BannerService>();
         services.AddScoped<IDashboardService, DashboardService>();
-        // Pháº§n E
+        // Phần E
         services.AddScoped<IOrderManagementService, OrderManagementService>();
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<IAuctionRealtime, AuctionRealtime>();
