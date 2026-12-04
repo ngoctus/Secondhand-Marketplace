@@ -1,13 +1,22 @@
 @model SellerProductListVm
+@inject SecondHandMarketplace.Web.Services.Shops.IShopService ShopService
+@using SecondHandMarketplace.Web.Security
 @{
     ViewData["Title"] = L["Seller_Title"];
     var f = Model.Filter;
     var pager = new PagerVm(Model.Result.Page, Model.Result.TotalPages);
     var currentListUrl = Context.Request.Path + Context.Request.QueryString;
     var activeStatus = (f.Status ?? "").ToUpperInvariant();
+    var currentUserId = User.LayNguoiDungId();
+    var currentShop = currentUserId.HasValue ? await ShopService.GetByOwnerAsync(currentUserId.Value) : null;
+    var isShopLocked = currentShop is not null && string.Equals(currentShop.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
 }
 
 <div class="rm-seller-page">
+    @if (isShopLocked)
+    {
+        <partial name="_ShopLockedBanner" model="@HienThi.Chon("Bạn chỉ có thể xem danh sách sản phẩm; không thể đăng mới, sửa, gửi duyệt, ẩn hoặc xóa sản phẩm.", "Read-only mode: creating, editing, submitting, hiding, or deleting listings is disabled.")" />
+    }
     <!-- Header Card + Quick Status Tabs -->
     <div class="rm-seller-header-card">
         <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap">
@@ -25,10 +34,20 @@
                     <p class="text-muted mb-0 small">@L["Seller_Desc"]</p>
                 </div>
             </div>
-            <a asp-area="User" asp-controller="Products" asp-action="Create" class="btn-rm-primary rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2">
-                <i class="bi bi-plus-lg" aria-hidden="true"></i>
-                <span>@L["Nav_SellNow"]</span>
-            </a>
+            @if (isShopLocked)
+            {
+                <button type="button" class="btn btn-secondary rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2" disabled style="opacity: 0.55; cursor: not-allowed;">
+                    <i class="bi bi-lock-fill" aria-hidden="true"></i>
+                    <span>@L["Nav_SellNow"]</span>
+                </button>
+            }
+            else
+            {
+                <a asp-area="User" asp-controller="Products" asp-action="Create" class="btn-rm-primary rounded-pill px-4 py-2 d-inline-flex align-items-center gap-2">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>@L["Nav_SellNow"]</span>
+                </a>
+            }
         </div>
 
         @if (Model.TongTatCaSanPham > 0 || f.CoBoLoc)
@@ -226,61 +245,97 @@
                                 }
 
                                 <div class="rm-seller-item-actions mt-2 pt-2 border-top">
-                                    @if (canUnhide)
+                                    @if (isShopLocked)
                                     {
-                                        <form asp-action="MoAn" method="post" class="d-inline m-0" data-rm-save-pos="@p.Id">
-                                            <input type="hidden" name="id" value="@p.Id" />
-                                            <input type="hidden" name="returnUrl" value="@currentListUrl" />
-                                            <button type="submit" class="rm-act-btn rm-act-primary">
+                                        @if (canUnhide)
+                                        {
+                                            <button type="button" class="rm-act-btn text-muted" disabled style="opacity: 0.5; cursor: not-allowed;">
                                                 <i class="bi bi-eye me-1"></i>@L["Seller_Unhide"]
                                             </button>
-                                        </form>
-                                    }
-                                    else if (canSubmit)
-                                    {
-                                        <form asp-action="GuiDuyet" method="post" class="d-inline m-0" data-rm-save-pos="@p.Id">
-                                            <input type="hidden" name="id" value="@p.Id" />
-                                            <input type="hidden" name="returnUrl" value="@currentListUrl" />
-                                            <button type="submit" class="rm-act-btn rm-act-primary">
+                                        }
+                                        else if (canSubmit)
+                                        {
+                                            <button type="button" class="rm-act-btn text-muted" disabled style="opacity: 0.5; cursor: not-allowed;">
                                                 <i class="bi bi-send me-1"></i>@(p.TrangThai == "PENDING_REVIEW" ? (string)L["Seller_Reanalyze"] : (string)L["Seller_SubmitReview"])
                                             </button>
-                                        </form>
-                                    }
-                                    @if (canView)
-                                    {
-                                        <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@p.Id"
-                                           class="rm-act-btn rm-act-neutral"
-                                           title="@L["Seller_ViewListing"]">
-                                            <i class="bi bi-box-arrow-up-right me-1"></i>@(canHide ? L["Seller_ViewShort"] : L["Seller_ViewListing"])
-                                        </a>
-                                    }
-                                    @if (canEdit)
-                                    {
-                                        <a asp-action="Edit" asp-route-id="@p.Id" asp-route-returnUrl="@currentListUrl"
-                                           class="rm-act-btn rm-act-neutral"
-                                           data-rm-save-pos="@p.Id">
-                                            <i class="bi bi-pencil me-1"></i>@L["Seller_EditShort"]
-                                        </a>
-                                    }
-                                    @if (canHide)
-                                    {
-                                        <form asp-action="An" method="post" class="d-inline m-0" data-confirm="@L["Seller_ConfirmHide"]" data-confirm-danger="false" data-rm-save-pos="@p.Id">
-                                            <input type="hidden" name="id" value="@p.Id" />
-                                            <input type="hidden" name="returnUrl" value="@currentListUrl" />
-                                            <button type="submit" class="rm-act-btn rm-act-neutral">
+                                        }
+                                        @if (canEdit)
+                                        {
+                                            <button type="button" class="rm-act-btn text-muted" disabled style="opacity: 0.5; cursor: not-allowed;">
+                                                <i class="bi bi-pencil me-1"></i>@L["Seller_EditShort"]
+                                            </button>
+                                        }
+                                        @if (canHide)
+                                        {
+                                            <button type="button" class="rm-act-btn text-muted" disabled style="opacity: 0.5; cursor: not-allowed;">
                                                 <i class="bi bi-eye-slash me-1"></i>@L["Seller_Hide"]
                                             </button>
-                                        </form>
-                                    }
-                                    @if (canDelete)
-                                    {
-                                        <form asp-action="Delete" method="post" class="d-inline m-0 ms-auto" data-confirm="@L["Seller_ConfirmDelete"]" data-rm-save-pos="@p.Id">
-                                            <input type="hidden" name="id" value="@p.Id" />
-                                            <input type="hidden" name="returnUrl" value="@currentListUrl" />
-                                            <button type="submit" class="rm-act-btn rm-act-danger">
+                                        }
+                                        @if (canDelete)
+                                        {
+                                            <button type="button" class="rm-act-btn text-muted ms-auto" disabled style="opacity: 0.5; cursor: not-allowed;">
                                                 <i class="bi bi-trash me-1"></i>@L["Btn_Delete"]
                                             </button>
-                                        </form>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        @if (canUnhide)
+                                        {
+                                            <form asp-action="MoAn" method="post" class="d-inline m-0" data-rm-save-pos="@p.Id">
+                                                <input type="hidden" name="id" value="@p.Id" />
+                                                <input type="hidden" name="returnUrl" value="@currentListUrl" />
+                                                <button type="submit" class="rm-act-btn rm-act-primary">
+                                                    <i class="bi bi-eye me-1"></i>@L["Seller_Unhide"]
+                                                </button>
+                                            </form>
+                                        }
+                                        else if (canSubmit)
+                                        {
+                                            <form asp-action="GuiDuyet" method="post" class="d-inline m-0" data-rm-save-pos="@p.Id">
+                                                <input type="hidden" name="id" value="@p.Id" />
+                                                <input type="hidden" name="returnUrl" value="@currentListUrl" />
+                                                <button type="submit" class="rm-act-btn rm-act-primary">
+                                                    <i class="bi bi-send me-1"></i>@(p.TrangThai == "PENDING_REVIEW" ? (string)L["Seller_Reanalyze"] : (string)L["Seller_SubmitReview"])
+                                                </button>
+                                            </form>
+                                        }
+                                        @if (canView)
+                                        {
+                                            <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@p.Id"
+                                               class="rm-act-btn rm-act-neutral"
+                                               title="@L["Seller_ViewListing"]">
+                                                <i class="bi bi-box-arrow-up-right me-1"></i>@(canHide ? L["Seller_ViewShort"] : L["Seller_ViewListing"])
+                                            </a>
+                                        }
+                                        @if (canEdit)
+                                        {
+                                            <a asp-action="Edit" asp-route-id="@p.Id" asp-route-returnUrl="@currentListUrl"
+                                               class="rm-act-btn rm-act-neutral"
+                                               data-rm-save-pos="@p.Id">
+                                                <i class="bi bi-pencil me-1"></i>@L["Seller_EditShort"]
+                                            </a>
+                                        }
+                                        @if (canHide)
+                                        {
+                                            <form asp-action="An" method="post" class="d-inline m-0" data-confirm="@L["Seller_ConfirmHide"]" data-confirm-danger="false" data-rm-save-pos="@p.Id">
+                                                <input type="hidden" name="id" value="@p.Id" />
+                                                <input type="hidden" name="returnUrl" value="@currentListUrl" />
+                                                <button type="submit" class="rm-act-btn rm-act-neutral">
+                                                    <i class="bi bi-eye-slash me-1"></i>@L["Seller_Hide"]
+                                                </button>
+                                            </form>
+                                        }
+                                        @if (canDelete)
+                                        {
+                                            <form asp-action="Delete" method="post" class="d-inline m-0 ms-auto" data-confirm="@L["Seller_ConfirmDelete"]" data-rm-save-pos="@p.Id">
+                                                <input type="hidden" name="id" value="@p.Id" />
+                                                <input type="hidden" name="returnUrl" value="@currentListUrl" />
+                                                <button type="submit" class="rm-act-btn rm-act-danger">
+                                                    <i class="bi bi-trash me-1"></i>@L["Btn_Delete"]
+                                                </button>
+                                            </form>
+                                        }
                                     }
                                 </div>
                             </div>

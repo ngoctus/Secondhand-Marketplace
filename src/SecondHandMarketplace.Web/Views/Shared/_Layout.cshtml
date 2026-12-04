@@ -22,6 +22,7 @@
 
     var cartCount = 0;
     var hasShop = false;
+    var isShopLocked = false;
     if (User.Identity?.IsAuthenticated == true && User.IsInRole("USER") && User.LayNguoiDungId() is int currentUserId)
     {
         try
@@ -34,14 +35,18 @@
         }
         try
         {
-            hasShop = await ShopService.GetByOwnerAsync(currentUserId) is not null;
+            var currentShop = await ShopService.GetByOwnerAsync(currentUserId);
+            hasShop = currentShop is not null;
+            isShopLocked = currentShop is not null && string.Equals(currentShop.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
         }
         catch
         {
             hasShop = false;
+            isShopLocked = false;
         }
     }
     ViewData["__RmUserHasShop"] = hasShop;
+    ViewData["__RmUserShopLocked"] = isShopLocked;
 
     var currentArea = Context.Request.RouteValues["area"]?.ToString() ?? string.Empty;
     var currentController = Context.Request.RouteValues["controller"]?.ToString() ?? string.Empty;
@@ -108,6 +113,7 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/features/meetup.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/animations.css" asp-append-version="true" />
     <script src="~/js/animations.js" asp-append-version="true"></script>
 </head>
@@ -257,13 +263,34 @@
                                         </div>
 
                                         <div class="rm-mega-group">
-                                            <div class="rm-mega-heading">@L["Header_GroupSelling"]</div>
+                                            <div class="rm-mega-heading d-flex align-items-center justify-content-between gap-2">
+                                                <span>@L["Header_GroupSelling"]</span>
+                                                @if (isShopLocked)
+                                                {
+                                                    <span class="badge bg-danger" style="font-size: 10px;">@HienThi.Chon("Đang khóa", "Locked")</span>
+                                                }
+                                            </div>
                                             @if (hasShop)
                                             {
-                                                <a class="rm-mega-item" asp-area="User" asp-controller="Products" asp-action="Create">
-                                                    <i class="bi bi-plus-circle" aria-hidden="true"></i>
-                                                    <span>@L["Nav_SellNow"]</span>
-                                                </a>
+                                                @if (isShopLocked)
+                                                {
+                                                    <span class="rm-mega-item text-muted" style="opacity: 0.55; cursor: not-allowed;" aria-disabled="true"
+                                                          title="@HienThi.Chon("Cửa hàng đang bị khóa, không thể đăng bán", "Shop is locked")">
+                                                        <i class="bi bi-lock-fill" aria-hidden="true"></i>
+                                                        <span>@L["Nav_SellNow"]</span>
+                                                    </span>
+                                                    <a class="rm-mega-item text-danger fw-semibold" asp-area="User" asp-controller="Shop" asp-action="Index">
+                                                        <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+                                                        <span>@HienThi.Chon("Xem lý do / Khiếu nại shop", "View lock reason / Appeal")</span>
+                                                    </a>
+                                                }
+                                                else
+                                                {
+                                                    <a class="rm-mega-item" asp-area="User" asp-controller="Products" asp-action="Create">
+                                                        <i class="bi bi-plus-circle" aria-hidden="true"></i>
+                                                        <span>@L["Nav_SellNow"]</span>
+                                                    </a>
+                                                }
                                                 <a class="rm-mega-item" asp-area="User" asp-controller="Products" asp-action="Index">
                                                     <i class="bi bi-box-seam" aria-hidden="true"></i>
                                                     <span>@L["Nav_ManageProducts"]</span>
@@ -383,7 +410,17 @@
 
                     @if (User.IsInRole("USER"))
                     {
-                        if (hasShop)
+                        if (hasShop && isShopLocked)
+                        {
+                            <button type="button" class="btn btn-secondary rm-header-cta d-inline-flex align-items-center gap-1" disabled
+                                    style="opacity: 0.65; cursor: not-allowed;"
+                                    title="@HienThi.Chon("Cửa hàng đang bị khóa — vào Cửa hàng của tôi để xem lý do và khiếu nại", "Shop is locked")">
+                                <i class="bi bi-lock-fill" aria-hidden="true"></i>
+                                <span>@L["Nav_SellNow"]</span>
+                                <span class="badge bg-danger ms-1" style="font-size: 10px;">@HienThi.Chon("Đang khóa", "Locked")</span>
+                            </button>
+                        }
+                        else if (hasShop)
                         {
                             <a asp-area="User" asp-controller="Products" asp-action="Create" class="btn-rm-primary rm-header-cta">@L["Nav_SellNow"]</a>
                         }
@@ -454,15 +491,28 @@
                     <div class="rm-dropdown-divider"></div>
                     @if (hasShop)
                     {
-                        <a class="rm-dropdown-item fw-semibold" asp-area="User" asp-controller="Products" asp-action="Index">
-                            <i class="bi bi-shop me-1"></i> @L["Nav_SellerChannel"]
+                        <a class="rm-dropdown-item fw-semibold d-flex align-items-center justify-content-between" asp-area="User" asp-controller="Products" asp-action="Index">
+                            <span><i class="bi bi-shop me-1"></i> @L["Nav_SellerChannel"]</span>
+                            @if (isShopLocked)
+                            {
+                                <span class="badge bg-danger" style="font-size: 10px;">@HienThi.Chon("Đang khóa", "Locked")</span>
+                            }
                         </a>
                         <a class="rm-dropdown-item" asp-area="User" asp-controller="SellerOrders" asp-action="Index">@L["Nav_SellerOrders"]</a>
                         <a class="rm-dropdown-item" asp-area="User" asp-controller="Auctions" asp-action="Index">@L["E_SellerAuctionsNav"]</a>
                         <a class="rm-dropdown-item" asp-area="User" asp-controller="Reviews" asp-action="Shop">@L["Nav_ShopReviews"]</a>
                         <a class="rm-dropdown-item" asp-area="User" asp-controller="Dashboard" asp-action="Index">@L["Layout_ShopStats"]</a>
                         <a class="rm-dropdown-item" asp-area="User" asp-controller="Shop" asp-action="Index">@L["Nav_MyShop"]</a>
-                        <a class="rm-dropdown-item" asp-area="User" asp-controller="Products" asp-action="Create">@L["Layout_PostProduct"]</a>
+                        @if (isShopLocked)
+                        {
+                            <span class="rm-dropdown-item text-muted" style="opacity: 0.55; cursor: not-allowed;" aria-disabled="true">
+                                <i class="bi bi-lock-fill me-1"></i>@L["Layout_PostProduct"]
+                            </span>
+                        }
+                        else
+                        {
+                            <a class="rm-dropdown-item" asp-area="User" asp-controller="Products" asp-action="Create">@L["Layout_PostProduct"]</a>
+                        }
                     }
                     else
                     {

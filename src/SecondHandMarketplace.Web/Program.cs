@@ -33,7 +33,7 @@ namespace SecondHandMarketplace.Web;
 
 public class Program
 {
-    public static void Main(string[] args)
+    public static async Task Main(string[] args)
     {
         var builder = WebApplication.CreateBuilder(args);
         // Avoid a Windows Event Log provider failure taking down startup when the app
@@ -334,18 +334,27 @@ public class Program
         var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
         var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];
         var isGoogleOAuthActive = !string.IsNullOrWhiteSpace(googleClientId) &&
-                                  !googleClientId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
+                                  !googleClientId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase) &&
+                                  !string.IsNullOrWhiteSpace(googleClientSecret) &&
+                                  !googleClientSecret.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
         if (isGoogleOAuthActive)
         {
             authBuilder.AddGoogle(GoogleDefaults.AuthenticationScheme, options =>
             {
                 options.SignInScheme = "ExternalCookie";
                 options.ClientId = googleClientId!;
-                options.ClientSecret = googleClientSecret ?? "";
+                options.ClientSecret = googleClientSecret!;
                 options.SaveTokens = true;
+                options.ClaimActions.MapJsonKey("picture", "picture");
                 options.Events.OnRedirectToAuthorizationEndpoint = context =>
                 {
                     context.Response.Redirect(context.RedirectUri + "&prompt=select_account");
+                    return Task.CompletedTask;
+                };
+                options.Events.OnRemoteFailure = context =>
+                {
+                    context.HandleResponse();
+                    context.Response.Redirect("/Account/Login?oauthError=Google");
                     return Task.CompletedTask;
                 };
             });
@@ -354,14 +363,22 @@ public class Program
         var fbAppId = builder.Configuration["Authentication:Facebook:AppId"];
         var fbAppSecret = builder.Configuration["Authentication:Facebook:AppSecret"];
         var isFbOAuthActive = !string.IsNullOrWhiteSpace(fbAppId) &&
-                              !fbAppId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
+                              !fbAppId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase) &&
+                              !string.IsNullOrWhiteSpace(fbAppSecret) &&
+                              !fbAppSecret.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
         if (isFbOAuthActive)
         {
             authBuilder.AddFacebook(FacebookDefaults.AuthenticationScheme, options =>
             {
                 options.SignInScheme = "ExternalCookie";
                 options.AppId = fbAppId!;
-                options.AppSecret = fbAppSecret ?? "";
+                options.AppSecret = fbAppSecret!;
+                options.Events.OnRemoteFailure = context =>
+                {
+                    context.HandleResponse();
+                    context.Response.Redirect("/Account/Login?oauthError=Facebook");
+                    return Task.CompletedTask;
+                };
             });
         }
 
@@ -461,7 +478,106 @@ public class Program
         });
         app.MapControllerRoute(name: "areas", pattern: "{area:exists}/{controller=Dashboard}/{action=Index}/{id?}").WithStaticAssets();
         app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}").WithStaticAssets();
-        app.Run();
+        await EnsureProductQuantitySchemaAsync(app);
+        await EnsureGapTrucTiepSchemaAsync(app);
+        await app.RunAsync();
+    }
+
+    private static async Task EnsureProductQuantitySchemaAsync(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = @"
+IF OBJECT_ID(N'dbo.SanPham', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.SanPham', N'SoLuong') IS NULL
+BEGIN
+    ALTER TABLE dbo.SanPham
+        ADD SoLuong int NOT NULL
+            CONSTRAINT DF_SanPham_SoLuong DEFAULT (1)
+            CONSTRAINT CK_SanPham_SoLuong CHECK (SoLuong >= 0);
+    EXEC(N'UPDATE dbo.SanPham SET SoLuong = 0 WHERE TrangThai IN (''RESERVED'', ''SOLD'') AND SoLuong = 1;');
+END;
+
+IF OBJECT_ID(N'dbo.GioHang', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.GioHang', N'SoLuong') IS NULL
+BEGIN
+    ALTER TABLE dbo.GioHang
+        ADD SoLuong int NOT NULL
+            CONSTRAINT DF_GioHang_SoLuong DEFAULT (1)
+            CONSTRAINT CK_GioHang_SoLuong CHECK (SoLuong >= 1);
+END;
+
+IF OBJECT_ID(N'dbo.ChiTietDonHang', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.ChiTietDonHang', N'SoLuong') IS NULL
+BEGIN
+    ALTER TABLE dbo.ChiTietDonHang
+        ADD SoLuong int NOT NULL
+            CONSTRAINT DF_ChiTietDonHang_SoLuong DEFAULT (1)
+            CONSTRAINT CK_ChiTietDonHang_SoLuong CHECK (SoLuong >= 1);
+END;";
+            await db.Database.ExecuteSqlRawAsync(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự đồng bộ cột SoLuong khi khởi động.");
+        }
+    }
+
+    private static async Task EnsureGapTrucTiepSchemaAsync(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = @"
+IF OBJECT_ID(N'dbo.DonHangGapTrucTiep', N'U') IS NULL AND OBJECT_ID(N'dbo.DonHang', N'U') IS NOT NULL
+BEGIN
+    CREATE TABLE dbo.DonHangGapTrucTiep
+    (
+        MaDonHang               int           NOT NULL,
+        ThoiGianHenUtc          datetime2(3)  NULL,
+        DiaDiemHen              nvarchar(500) NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_DiaDiemHen DEFAULT N'',
+        GhiChuAnToan            nvarchar(500) NULL,
+        TienCocYeuCau           decimal(18,2) NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_TienCocYeuCau DEFAULT 0,
+        TrangThaiCoc            varchar(25)   NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_TrangThaiCoc DEFAULT 'KHONG_COC',
+        MaXacNhanNguoiMua       varchar(12)   NOT NULL,
+        MaXacNhanNguoiBan       varchar(12)   NOT NULL,
+        NguoiMuaDaDenLuc        datetime2(3)  NULL,
+        NguoiBanDaDenLuc        datetime2(3)  NULL,
+        ThoiGianXacNhanHaiChieu datetime2(3)  NULL,
+        TrangThaiHen            varchar(30)   NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_TrangThaiHen DEFAULT 'CHO_XAC_NHAN',
+        NguoiBaoNoShow          varchar(10)   NULL,
+        LyDoNoShow              nvarchar(500) NULL,
+        BaoCaoNoShowLuc         datetime2(3)  NULL,
+        GhiChuAdmin             nvarchar(500) NULL,
+        NgayTao                 datetime2(3)  NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_NgayTao DEFAULT SYSUTCDATETIME(),
+        NgayCapNhat             datetime2(3)  NOT NULL CONSTRAINT DF_DonHangGapTrucTiep_NgayCapNhat DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT PK_DonHangGapTrucTiep PRIMARY KEY CLUSTERED (MaDonHang),
+        CONSTRAINT FK_DonHangGapTrucTiep_DonHang FOREIGN KEY (MaDonHang)
+            REFERENCES dbo.DonHang(MaDonHang) ON DELETE CASCADE,
+        CONSTRAINT CK_DonHangGapTrucTiep_TienCoc CHECK (TienCocYeuCau >= 0),
+        CONSTRAINT CK_DonHangGapTrucTiep_TrangThaiCoc CHECK (
+            TrangThaiCoc IN ('KHONG_COC', 'CHO_COC', 'DA_COC', 'HOAN_COC', 'TICH_THU_COC_MUA', 'TICH_THU_COC_BAN')
+        ),
+        CONSTRAINT CK_DonHangGapTrucTiep_TrangThaiHen CHECK (
+            TrangThaiHen IN ('CHO_XAC_NHAN', 'DA_CHOT_LICH', 'DANG_DEN_DIEM_HEN', 'DA_GAP_XAC_NHAN', 'NO_SHOW_MUA', 'NO_SHOW_BAN', 'QUA_HAN', 'HUY_HEN')
+        ),
+        CONSTRAINT CK_DonHangGapTrucTiep_NguoiBaoNoShow CHECK (
+            NguoiBaoNoShow IS NULL OR NguoiBaoNoShow IN ('BUYER', 'SELLER', 'ADMIN', 'SYSTEM')
+        )
+    );
+    CREATE INDEX IX_DonHangGapTrucTiep_TrangThaiHen_ThoiGian ON dbo.DonHangGapTrucTiep (TrangThaiHen, ThoiGianHenUtc);
+    CREATE INDEX IX_DonHangGapTrucTiep_TrangThaiCoc ON dbo.DonHangGapTrucTiep (TrangThaiCoc);
+END;";
+            await db.Database.ExecuteSqlRawAsync(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự đồng bộ bảng DonHangGapTrucTiep khi khởi động.");
+        }
     }
 
     private static Task WriteHealthResponseAsync(HttpContext context, HealthReport report) =>

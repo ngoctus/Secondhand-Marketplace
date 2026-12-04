@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using SecondHandMarketplace.Web.Common;
+using SecondHandMarketplace.Web.Models.Entities;
 
 namespace SecondHandMarketplace.Web.Services.Meetup;
 
@@ -14,6 +15,35 @@ public static class MeetupRules
     public const int PhutAnHanNoShow = 30;
     public const int DefaultInspectionMinutes = 15;
     public const int MaxSuggestions = 5;
+
+    public static class HenStatus
+    {
+        public const string NoShowMua = StatusBuyerNoShow;
+        public const string NoShowBan = StatusSellerNoShow;
+        public const string DaGapXacNhan = StatusCompleted;
+        public const string HuyHen = StatusCancelled;
+        public const string QuaHan = StatusExpired;
+    }
+
+    public static class CocStatus
+    {
+        public const string ChoCoc = DepositPending;
+        public const string DaCoc = DepositPaid;
+        public const string HoanCoc = DepositRefunded;
+        public const string TichThuMua = DepositForfeitBuyer;
+        public const string TichThuBan = DepositForfeitSeller;
+        public const string KhongCoc = DepositNone;
+    }
+
+    public static bool LaTrangThaiKetThucHen(string status) => DaKetThuc(status);
+    public static (string Buyer, string Seller) SinhCapMaPin() => (TaoMaPin6So(), TaoMaPin6So());
+    public static string LopTrangThaiCoc(string status) => status switch
+    {
+        DepositPaid or DepositRefunded => "bg-success text-white",
+        DepositPending => "bg-warning text-dark",
+        DepositForfeitBuyer or DepositForfeitSeller => "bg-danger text-white",
+        _ => "bg-light text-secondary border"
+    };
 
     // TrangThaiHen
     public const string StatusWaitingSchedule = "CHO_XAC_NHAN";
@@ -192,3 +222,5 @@ public static class MeetupRules
         _ => s
     };
 }
+
+

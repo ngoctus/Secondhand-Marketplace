@@ -25,6 +25,7 @@ public sealed class MeetupAssuranceVm
     public decimal OrderTotal { get; set; }
     public bool IsBuyer { get; set; }
     public bool IsSeller { get; set; }
+    public string ReturnUrl { get; set; } = string.Empty;
 
     public DateTime? ThoiGianHenUtc { get; set; }
     public string DiaDiemHen { get; set; } = string.Empty;
@@ -87,10 +88,13 @@ public sealed class AdminMeetupRowVm
 {
     public int MaDonHang { get; set; }
     public string MaDon { get; set; } = string.Empty;
-    public string BuyerName { get; set; } = string.Empty;
-    public string ShopName { get; set; } = string.Empty;
-    public decimal OrderTotal { get; set; }
     public string OrderStatus { get; set; } = string.Empty;
+    public string PaymentStatus { get; set; } = string.Empty;
+    public decimal TongTien { get; set; }
+    public string ShopName { get; set; } = string.Empty;
+    public string SellerName { get; set; } = string.Empty;
+    public string BuyerName { get; set; } = string.Empty;
+    public decimal OrderTotal { get; set; }
     public DateTime? ThoiGianHenUtc { get; set; }
     public string DiaDiemHen { get; set; } = string.Empty;
     public decimal TienCocYeuCau { get; set; }
@@ -107,14 +111,24 @@ public sealed class AdminMeetupRowVm
     public string? BienBanKiemTra { get; set; }
     public string? AnhBanGiao { get; set; }
     public string? GhiChuAdmin { get; set; }
+    public DateTime NgayTao { get; set; }
+
+    public bool CanResolveDeposit => TienCocYeuCau > 0 || TrangThaiHen is "NO_SHOW_MUA" or "NO_SHOW_BAN" or "QUA_HAN";
 }
 
 public sealed class AdminMeetupPageVm
 {
     public string? StatusFilter { get; set; }
     public string? Keyword { get; set; }
+    public string? Q { get => Keyword; set => Keyword = value; }
     public PagedResult<AdminMeetupRowVm> Result { get; set; } = PagedResult<AdminMeetupRowVm>.Empty(1, 15);
     public int NoShowCount { get; set; }
     public int ActiveCount { get; set; }
     public int CompletedCount { get; set; }
+    public int TongLichHen { get; set; }
+    public int SuCoNoShow { get => NoShowCount; set => NoShowCount = value; }
+    public int QuaHanHoacChoCoc { get; set; }
+    public int DangThucHien { get => ActiveCount; set => ActiveCount = value; }
+    public int HoanTatHaiChieu { get => CompletedCount; set => CompletedCount = value; }
+    public IReadOnlyList<AdminMeetupRowVm> Items => Result.Items;
 }

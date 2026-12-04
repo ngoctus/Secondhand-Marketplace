@@ -252,6 +252,12 @@ public sealed class AuctionService(AppDbContext db, IAuctionRealtime realtime) :
         if (vm.ProductId is null || vm.StartPrice is null || vm.Step is null || vm.EndAt is null)
             return (false, "Vui lòng nhập đầy đủ thông tin.", null);
 
+        var shop = await db.CuaHangs.AsNoTracking().FirstOrDefaultAsync(c => c.MaNguoiDung == userId, ct);
+        if (shop is null)
+            return (false, "Bạn cần tạo cửa hàng trước khi dùng tính năng đấu giá.", null);
+        if (!string.Equals(shop.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            return (false, "Cửa hàng đang bị khóa, không thể tạo phiên đấu giá mới.", null);
+
         var now = DateTime.UtcNow;
         var batDau = vm.StartAt.HasValue ? HienThi.TuGioVnSangUtc(vm.StartAt.Value) : now;
         if (batDau < now) batDau = now;                       // chọn giờ bắt đầu đã qua thì bắt đầu ngay

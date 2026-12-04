@@ -175,9 +175,15 @@ public sealed class AccountController(
     }
 
     [HttpGet]
-    public IActionResult Login(string? returnUrl = null)
+    public IActionResult Login(string? returnUrl = null, string? oauthError = null)
     {
         if (User.Identity?.IsAuthenticated == true) return RedirectToAction("Index", "Home");
+        if (!string.IsNullOrWhiteSpace(oauthError))
+        {
+            TempData["Loi"] = HienThi.Chon(
+                $"Đăng nhập bằng {oauthError} đã bị hủy hoặc không thành công. Vui lòng thử lại.",
+                $"Sign in with {oauthError} was cancelled or failed. Please try again.");
+        }
         return View(new LoginVm { ReturnUrl = returnUrl });
     }
 
@@ -339,12 +345,20 @@ public sealed class AccountController(
         }
 
         var googleClientId = configuration["Authentication:Google:ClientId"];
-        var isGoogleConfigured = isGoogle && !string.IsNullOrWhiteSpace(googleClientId) &&
-                                 !googleClientId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
+        var googleClientSecret = configuration["Authentication:Google:ClientSecret"];
+        var isGoogleConfigured = isGoogle &&
+                                 !string.IsNullOrWhiteSpace(googleClientId) &&
+                                 !googleClientId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase) &&
+                                 !string.IsNullOrWhiteSpace(googleClientSecret) &&
+                                 !googleClientSecret.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
 
         var fbAppId = configuration["Authentication:Facebook:AppId"];
-        var isFbConfigured = isFacebook && !string.IsNullOrWhiteSpace(fbAppId) &&
-                             !fbAppId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
+        var fbAppSecret = configuration["Authentication:Facebook:AppSecret"];
+        var isFbConfigured = isFacebook &&
+                             !string.IsNullOrWhiteSpace(fbAppId) &&
+                             !fbAppId.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase) &&
+                             !string.IsNullOrWhiteSpace(fbAppSecret) &&
+                             !fbAppSecret.StartsWith("CHANGE_THIS", StringComparison.OrdinalIgnoreCase);
 
         if (isGoogleConfigured || isFbConfigured)
         {
@@ -690,6 +704,24 @@ public sealed class AccountController(
                 ModelState.AddModelError(string.Empty, "Email hoặc mật khẩu không chính xác.");
                 return View(model);
         }
+    }
+
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> ShopAppeal(CancellationToken cancellationToken)
+    {
+        var userId = User.LayNguoiDungId();
+        if (userId is null) return Challenge();
+
+        var overview = await accountAppealUserService.GetLockedAccountOverviewAsync(userId.Value, cancellationToken);
+        if (overview is null || !overview.DangBiKhoa)
+        {
+            TempData["ThongBao"] = "Tài khoản và cửa hàng của bạn hiện đang hoạt động bình thường.";
+            return RedirectToAction("Index", "Shop", new { area = "User" });
+        }
+
+        var token = TaoTokenMoKhoa(userId.Value);
+        return RedirectToAction(nameof(Locked), new { token });
     }
 
     [AllowAnonymous]

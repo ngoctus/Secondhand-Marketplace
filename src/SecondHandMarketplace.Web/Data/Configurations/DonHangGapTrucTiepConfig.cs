@@ -4,6 +4,7 @@ using SecondHandMarketplace.Web.Models.Entities;
 
 namespace SecondHandMarketplace.Web.Data.Configurations;
 
+/// <summary>Cấu hình EF Core cho bảng phụ 1-1 DonHangGapTrucTiep.</summary>
 public sealed class DonHangGapTrucTiepConfig : IEntityTypeConfiguration<DonHangGapTrucTiep>
 {
     public void Configure(EntityTypeBuilder<DonHangGapTrucTiep> e)

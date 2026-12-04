@@ -1,3 +1,6 @@
+SET XACT_ABORT ON;
+GO
+
 /* =====================================================================
    NGƯỜI 5 — SMART MEET-UP & ESCROW (GẶP MẶT TRỰC TIẾP CÓ BẢO VỆ)
    Bảng phụ 1-1 DonHangGapTrucTiep + bảng đề xuất DonHangGapTrucTiepDeXuat.

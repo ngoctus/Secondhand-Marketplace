@@ -1,5 +1,6 @@
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">@L["Admin_Dashboard"]</a>
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="Orders" asp-action="Index">@L["Admin_Orders"]</a>
+<a class="rm-dropdown-item" asp-area="Admin" asp-controller="Meetups" asp-action="Index">@HienThi.Chon("Giám sát gặp mặt", "Meetup Monitor")</a>
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="Users" asp-action="Index">@L["Admin_Users"]</a>
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="Sellers" asp-action="Index">@L["Admin_Sellers"]</a>
 <a class="rm-dropdown-item" asp-area="Admin" asp-controller="BannedShopOrders" asp-action="Index">@(HienThi.LaTiengAnh ? "Banned Shop Orders" : "Đơn shop bị khóa")</a>

@@ -6,6 +6,7 @@ using SecondHandMarketplace.Web.Models.ViewModels.Orders;
 using SecondHandMarketplace.Web.Services.Accounts;
 using SecondHandMarketplace.Web.Services.Areas;
 using SecondHandMarketplace.Web.Services.Disputes;
+using SecondHandMarketplace.Web.Services.Meetup;
 using SecondHandMarketplace.Web.Services.Orders;
 
 namespace SecondHandMarketplace.Web.Areas.User.Controllers;
@@ -128,6 +129,23 @@ public class OrdersController : UserBaseController
                     : $"{tenXa}, {tenTinh}";
                 ModelState.Remove(nameof(model.DiaChiNhan));
             }
+        }
+        else if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase)
+                 && string.IsNullOrWhiteSpace(model.DiaChiNhan)
+                 && !string.IsNullOrWhiteSpace(model.DiaChiChiTiet))
+        {
+            model.DiaChiNhan = model.DiaChiChiTiet.Trim();
+            ModelState.Remove(nameof(model.DiaChiNhan));
+        }
+
+        if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase)
+            && model.ThoiGianHenGap.HasValue
+            && string.IsNullOrWhiteSpace(model.KhungGioNhan))
+        {
+            var henUtc = HienThi.TuGioVnSangUtc(model.ThoiGianHenGap.Value);
+            var note = string.IsNullOrWhiteSpace(model.GhiChuAnToanHen) ? "" : $" · {model.GhiChuAnToanHen.Trim()}";
+            model.KhungGioNhan = $"{HienThi.NgayGio(henUtc)}{note}";
+            if (model.KhungGioNhan.Length > 200) model.KhungGioNhan = model.KhungGioNhan[..200];
         }
 
         CheckoutViewModel? checkoutData = null;
@@ -385,3 +403,5 @@ public class OrdersController : UserBaseController
         };
     }
 }
+
+

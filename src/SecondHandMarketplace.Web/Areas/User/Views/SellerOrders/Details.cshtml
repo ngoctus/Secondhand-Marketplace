@@ -1,8 +1,17 @@
 @model OrderDetailVm
+@inject SecondHandMarketplace.Web.Services.Shops.IShopService ShopService
+@using SecondHandMarketplace.Web.Security
 @{
     ViewData["Title"] = string.Format(L["SellerOrder_DetailsTitle"].Value, Model.MaDon);
     var tiep = OrderRules.TiepTheoChoNguoiBan(Model.Status);
     var duocHuy = OrderRules.NguoiBanDuocHuy(Model.Status);
+    var currentUserId = User.LayNguoiDungId();
+    var currentShop = currentUserId.HasValue ? await ShopService.GetByOwnerAsync(currentUserId.Value) : null;
+    var isShopLocked = currentShop is not null && string.Equals(currentShop.TrangThai, "LOCKED", StringComparison.OrdinalIgnoreCase);
+}
+@if (isShopLocked)
+{
+    <partial name="_ShopLockedBanner" model="@HienThi.Chon("Các thao tác xác nhận, giao hàng hoặc hủy đơn bán đang tạm khóa trong lúc cửa hàng bị khóa.", "Seller order actions are disabled while your shop is locked.")" />
 }
 <p class="muted mt-3"><a asp-action="Index">@L["SellerOrder_BackToList"]</a></p>
 <div class="page-head">
@@ -77,37 +86,64 @@
                     <div class="rm-khung-tien-note">
                         @L["SellerOrder_PaymentVerifyPrompt"]
                     </div>
-                    <form asp-action="XacNhanNhanTien" method="post" onsubmit="return confirm('@string.Format(L["SellerOrder_ConfirmPaymentBtn"].Value) ?');">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="id" value="@Model.Id" />
-                        <button type="submit" class="btn btn-rm-primary full w-100">
-                            <i class="bi bi-check-circle-fill"></i> @L["SellerOrder_ConfirmPaymentBtn"]
+                    @if (isShopLocked)
+                    {
+                        <button type="button" class="btn btn-secondary full w-100" disabled style="opacity: 0.55; cursor: not-allowed;">
+                            <i class="bi bi-lock-fill"></i> @L["SellerOrder_ConfirmPaymentBtn"]
                         </button>
-                    </form>
+                    }
+                    else
+                    {
+                        <form asp-action="XacNhanNhanTien" method="post" onsubmit="return confirm('@string.Format(L["SellerOrder_ConfirmPaymentBtn"].Value) ?');">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@Model.Id" />
+                            <button type="submit" class="btn btn-rm-primary full w-100">
+                                <i class="bi bi-check-circle-fill"></i> @L["SellerOrder_ConfirmPaymentBtn"]
+                            </button>
+                        </form>
+                    }
                 </div>
             }
 
             @foreach (var s in tiep)
             {
-                <form asp-action="UpdateStatus" method="post" class="mb-2">
-                    <input type="hidden" name="id" value="@Model.Id" />
-                    <input type="hidden" name="status" value="@s" />
-                    <button class="btn btn-rm-primary full w-100" type="submit">@OrderRules.NhanHanhDong(s)</button>
-                </form>
+                @if (isShopLocked)
+                {
+                    <button class="btn btn-secondary full w-100 mb-2" type="button" disabled style="opacity: 0.55; cursor: not-allowed;">
+                        <i class="bi bi-lock-fill me-1"></i>@OrderRules.NhanHanhDong(s)
+                    </button>
+                }
+                else
+                {
+                    <form asp-action="UpdateStatus" method="post" class="mb-2">
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <input type="hidden" name="status" value="@s" />
+                        <button class="btn btn-rm-primary full w-100" type="submit">@OrderRules.NhanHanhDong(s)</button>
+                    </form>
+                }
             }
 
             @if (duocHuy)
             {
                 <hr />
-                <form asp-action="UpdateStatus" method="post" onsubmit="return confirm('@L["SellerOrder_CancelPrompt"].Value');">
-                    <input type="hidden" name="id" value="@Model.Id" />
-                    <input type="hidden" name="status" value="CANCELLED" />
-                    <div class="field mb-3">
-                        <label for="LyDoHuy" class="form-label">@L["SellerOrder_CancelReasonLabel"]</label>
-                        <textarea id="LyDoHuy" name="reason" class="form-control" rows="3" required maxlength="500" placeholder="@L["SellerOrder_CancelReasonPlaceholder"].Value"></textarea>
-                    </div>
-                    <button class="btn btn-outline-danger full w-100" type="submit">@L["SellerOrder_CancelSubmitBtn"]</button>
-                </form>
+                @if (isShopLocked)
+                {
+                    <button class="btn btn-secondary full w-100" type="button" disabled style="opacity: 0.55; cursor: not-allowed;">
+                        <i class="bi bi-lock-fill me-1"></i>@L["SellerOrder_CancelSubmitBtn"]
+                    </button>
+                }
+                else
+                {
+                    <form asp-action="UpdateStatus" method="post" onsubmit="return confirm('@L["SellerOrder_CancelPrompt"].Value');">
+                        <input type="hidden" name="id" value="@Model.Id" />
+                        <input type="hidden" name="status" value="CANCELLED" />
+                        <div class="field mb-3">
+                            <label for="LyDoHuy" class="form-label">@L["SellerOrder_CancelReasonLabel"]</label>
+                            <textarea id="LyDoHuy" name="reason" class="form-control" rows="3" required maxlength="500" placeholder="@L["SellerOrder_CancelReasonPlaceholder"].Value"></textarea>
+                        </div>
+                        <button class="btn btn-outline-danger full w-100" type="submit">@L["SellerOrder_CancelSubmitBtn"]</button>
+                    </form>
+                }
             }
         </div>
     </div>

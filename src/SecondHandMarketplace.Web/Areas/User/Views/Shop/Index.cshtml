@@ -19,6 +19,36 @@
         }
     </div>
 
+    @if (Model.MaCuaHang.HasValue && Model.TrangThai == "LOCKED")
+    {
+        <div class="alert alert-danger border-0 shadow-sm rounded-4 p-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+                <div>
+                    <div class="fw-bold fs-6 text-danger mb-1">
+                        <i class="bi bi-shop-window me-1"></i>
+                        @HienThi.Chon("Cửa hàng của bạn hiện đang bị khóa", "Your shop is currently locked")
+                    </div>
+                    <p class="small mb-2 text-dark">
+                        @HienThi.Chon(
+                            "Cửa hàng và sản phẩm đang tạm ẩn khỏi sàn, các đơn chờ xác nhận đã được xử lý theo quy định. Tài khoản mua hàng của bạn vẫn hoạt động bình thường.",
+                            "Your shop and listings are temporarily hidden. Your buyer account remains active.")
+                    </p>
+                    @if (!string.IsNullOrWhiteSpace(Model.LyDoKhoa))
+                    {
+                        <div class="small bg-white border border-danger-subtle rounded-3 p-2 text-danger">
+                            <strong>@HienThi.Chon("Lý do khóa:", "Reason:")</strong> @Model.LyDoKhoa
+                        </div>
+                    }
+                </div>
+                <a asp-area="" asp-controller="Account" asp-action="ShopAppeal"
+                   class="btn btn-danger btn-sm rounded-pill px-3 fw-semibold text-nowrap">
+                    <i class="bi bi-envelope-exclamation me-1"></i>
+                    @HienThi.Chon("Gửi khiếu nại / Mở khóa shop", "Appeal / Unlock Shop")
+                </a>
+            </div>
+        </div>
+    }
+
     @if (thieuDiaChi)
     {
         <div class="alert alert-warning d-flex align-items-center gap-3 rounded-3">
@@ -143,7 +173,8 @@
                     <span class="st st-@Model.TrangThai.ToLowerInvariant() ms-1">@HienThi.TrangThaiTaiKhoan(Model.TrangThai)</span>
                 </div>
             }
-            <button class="btn-rm-primary ms-auto" type="submit">
+            <button class="btn-rm-primary ms-auto" type="submit" disabled="@(Model.MaCuaHang.HasValue && Model.TrangThai == "LOCKED")"
+                    title="@(Model.MaCuaHang.HasValue && Model.TrangThai == "LOCKED" ? HienThi.Chon("Cửa hàng đang bị khóa, không thể chỉnh sửa thông tin.", "Shop is locked and cannot be edited.") : "")">
                 @(Model.MaCuaHang.HasValue ? L["Shop_UpdateBtn"] : L["Shop_CreateBtn"])
             </button>
         </div>

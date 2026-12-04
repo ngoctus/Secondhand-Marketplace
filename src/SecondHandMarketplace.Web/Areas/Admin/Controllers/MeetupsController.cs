@@ -4,6 +4,7 @@ using SecondHandMarketplace.Web.Services.Meetup;
 
 namespace SecondHandMarketplace.Web.Areas.Admin.Controllers;
 
+/// <summary>Người 5: Giám sát & phân xử tiền cọc Gặp mặt trực tiếp (GAP_TRUC_TIEP) cho Quản trị viên.</summary>
 public sealed class MeetupsController(IMeetupAssuranceService meetupService) : AdminBaseController
 {
     [HttpGet]

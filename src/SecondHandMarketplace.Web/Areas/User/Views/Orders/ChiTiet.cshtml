@@ -289,17 +289,17 @@
         @foreach (var sp in Model.DanhSachSanPham)
         {
             <div class="d-flex align-items-center gap-3 py-2 border-bottom">
-                <img src="@(string.IsNullOrEmpty(sp.AnhDaiDien) ? "https://placehold.co/60x60?text=SP" : sp.AnhDaiDien)"
-                     class="rounded-3 border" style="width: 60px; height: 60px; object-fit: cover;" alt="@sp.TenSanPham" />
+                <img src="@(string.IsNullOrEmpty(sp.AnhDaiDien) ? "/uploads/products/placeholder.svg" : sp.AnhDaiDien)"
+                     class="rounded-3 border" style="width: 60px; height: 60px; object-fit: cover;" alt="@sp.TenSanPham"
+                     onerror="this.src='/uploads/products/placeholder.svg';" />
                 <div class="flex-grow-1 min-w-0">
                     <div class="fw-semibold text-truncate text-dark">
                         <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@sp.MaSanPham" class="text-decoration-none text-dark">
                             @sp.TenSanPham
                         </a>
                     </div>
-                    <div class="text-muted small" style="font-size: 11px;">@HienThi.Chon($"Số lượng: {sp.SoLuong} × {sp.Gia:N0} ₫", $"Qty: {sp.SoLuong} × {sp.Gia:N0} ₫")</div>
+                    <div class="text-muted small" style="font-size: 11px;">@HienThi.Chon($"Số lượng: {sp.SoLuong}", $"Qty: {sp.SoLuong}")</div>
                 </div>
-                <div class="fw-bold text-success text-nowrap">@HienThi.Tien(sp.ThanhTien)</div>
             </div>
         }
 
@@ -342,7 +342,9 @@
                         <div class="text-muted small" style="font-size: 11px;">@HienThi.NgayGioGiay(ls.ThoiGian)</div>
                         @if (!string.IsNullOrEmpty(ls.LyDo))
                         {
-                            <div class="text-secondary small mt-1">@L["OrderDetail_TimelineNote"] @ls.LyDo</div>
+                            <div class="text-secondary mt-1" style="font-family: 'Be Vietnam Pro', sans-serif; font-size: 13px; line-height: 1.5;">
+                                <span class="fw-semibold text-dark">@L["OrderDetail_TimelineNote"]</span> @ls.LyDo
+                            </div>
                         }
                     </div>
                 }

@@ -487,6 +487,7 @@
             const phiVcTxt = document.getElementById('phiVanChuyenTxt');
             const totalTxt = document.getElementById('tongThanhToanTxt');
             const inputPhiVc = document.getElementById('PhiVanChuyen');
+            const meetupBox = document.getElementById('meetupAssuranceBox');
 
             const meetupAssuranceBox = document.getElementById('meetupAssuranceBox');
             if (selectedVal === 'GAP_TRUC_TIEP') {
@@ -496,6 +497,7 @@
                 if (phiVcTxt) phiVcTxt.textContent = freeShippingZeroText;
                 if (totalTxt) totalTxt.textContent = tienHang.toLocaleString('vi-VN') + ' ₫';
                 if (inputPhiVc) inputPhiVc.value = '0';
+                if (meetupBox) meetupBox.style.display = 'block';
             } else {
                 if (meetupAssuranceBox) meetupAssuranceBox.style.display = 'none';
                 if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = deliveryAddressText;
@@ -503,8 +505,18 @@
                 if (phiVcTxt) phiVcTxt.textContent = (originalPhiVc === 0 ? freeShippingText : originalPhiVc.toLocaleString('vi-VN') + ' ₫');
                 if (totalTxt) totalTxt.textContent = (tienHang + originalPhiVc).toLocaleString('vi-VN') + ' ₫';
                 if (inputPhiVc) inputPhiVc.value = originalPhiVc;
+                if (meetupBox) meetupBox.style.display = 'none';
             }
         }
+
+        document.querySelectorAll('[data-safe-spot]').forEach(btn => {
+            btn.addEventListener('click', function () {
+                if (txtDiaChiChiTiet) {
+                    txtDiaChiChiTiet.value = this.dataset.safeSpot || '';
+                    txtDiaChiChiTiet.focus();
+                }
+            });
+        });
 
         document.querySelectorAll('.meetup-preset-btn').forEach(btn => {
             btn.addEventListener('click', () => {

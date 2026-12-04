@@ -507,4 +507,6 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
     }
+
+    partial void ConfigureGapTrucTiep(ModelBuilder modelBuilder);
 }

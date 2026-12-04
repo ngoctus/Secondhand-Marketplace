@@ -10,6 +10,7 @@ using SecondHandMarketplace.Web.Services.Accounts;
 using SecondHandMarketplace.Web.Services.Ai;
 using SecondHandMarketplace.Web.Services.AuditLogs;
 using SecondHandMarketplace.Web.Services.Notifications;
+using SecondHandMarketplace.Web.Services.Shops;
 using SecondHandMarketplace.Web.Services.Storage;
 
 namespace SecondHandMarketplace.Web.Services.Moderation;
@@ -25,7 +26,8 @@ public sealed class ModerationService(
     IWebHostEnvironment? webHostEnvironment = null,
     IConfiguration? configuration = null,
     IAiSettingsService? aiSettings = null,
-    IUploadStorage? uploadStorage = null) : IModerationService
+    IUploadStorage? uploadStorage = null,
+    IShopService? shopService = null) : IModerationService
 {
     private const long MaxImageBytesForAi = 2 * 1024 * 1024; // 2 MB mỗi ảnh đại diện gửi lên LLM
 
@@ -399,9 +401,11 @@ public sealed class ModerationService(
         // (tránh trường hợp duyệt sản phẩm hợp lệ lại vô tình kích hoạt khóa lại).
         var lockedNow = recorded && await EnforceViolationThresholdAsync(turn.SellerId, cancellationToken);
         var count = await GetViolationCountAsync(turn.SellerId, cancellationToken);
-        var status = await db.NguoiDungs.AsNoTracking().Where(u => u.MaNguoiDung == turn.SellerId)
+        var userStatus = await db.NguoiDungs.AsNoTracking().Where(u => u.MaNguoiDung == turn.SellerId)
             .Select(u => u.TrangThai).SingleOrDefaultAsync(cancellationToken);
-        return new AdminDecisionFollowUp(recorded, count, lockedNow, status == "LOCKED");
+        var shopStatus = await db.CuaHangs.AsNoTracking().Where(c => c.MaNguoiDung == turn.SellerId)
+            .Select(c => c.TrangThai).FirstOrDefaultAsync(cancellationToken);
+        return new AdminDecisionFollowUp(recorded, count, lockedNow, shopStatus == "LOCKED" || userStatus == "LOCKED");
     }
 
     public async Task<int> GetViolationCountAsync(int sellerUserId, CancellationToken cancellationToken = default)
@@ -411,11 +415,26 @@ public sealed class ModerationService(
             .Select(u => u.MocTinhViPham)
             .SingleOrDefaultAsync(cancellationToken);
 
-        var query = db.LichSuViPhams.AsNoTracking().Where(v => v.MaNguoiBan == sellerUserId);
-        if (mocTinhViPham is not null)
-            query = query.Where(v => v.ThoiGian > mocTinhViPham.Value);
+        var countKiemDuyet = await db.LichSuViPhams.AsNoTracking()
+            .CountAsync(v => v.MaNguoiBan == sellerUserId && (mocTinhViPham == null || v.ThoiGian > mocTinhViPham.Value), cancellationToken);
 
-        return await query.CountAsync(cancellationToken);
+        var countSpBiBaoCao = await db.BaoCaos.AsNoTracking()
+            .Where(b => b.TrangThai == "RESOLVED"
+                        && b.LoaiDoiTuong == "PRODUCT"
+                        && (mocTinhViPham == null || (b.NgayXuLy != null && b.NgayXuLy > mocTinhViPham.Value))
+                        && db.SanPhams.Any(p => p.MaSanPham == b.MaDoiTuong && p.CuaHang.MaNguoiDung == sellerUserId))
+            .Select(b => b.MaDoiTuong)
+            .Distinct()
+            .CountAsync(cancellationToken);
+
+        var countBaoCaoShop = await db.BaoCaos.AsNoTracking()
+            .Where(b => b.TrangThai == "RESOLVED"
+                        && b.LoaiDoiTuong == "SHOP"
+                        && (mocTinhViPham == null || (b.NgayXuLy != null && b.NgayXuLy > mocTinhViPham.Value))
+                        && db.CuaHangs.Any(c => c.MaCuaHang == b.MaDoiTuong && c.MaNguoiDung == sellerUserId))
+            .CountAsync(cancellationToken);
+
+        return countKiemDuyet + countSpBiBaoCao + countBaoCaoShop;
     }
 
     public async Task<bool> EnforceViolationThresholdAsync(int sellerUserId, CancellationToken cancellationToken = default)
@@ -423,22 +442,53 @@ public sealed class ModerationService(
         var count = await GetViolationCountAsync(sellerUserId, cancellationToken);
         if (count < ModerationPolicy.ViolationLockThreshold) return false;
 
-        var user = await db.NguoiDungs.AsNoTracking()
+        var user = await db.NguoiDungs
             .Where(u => u.MaNguoiDung == sellerUserId)
-            .Select(u => new { u.VaiTro, u.TrangThai })
             .SingleOrDefaultAsync(cancellationToken);
-        if (user is null || user.VaiTro == AppRoles.Admin || user.TrangThai != "ACTIVE") return false;
+        if (user is null || user.VaiTro == AppRoles.Admin) return false;
 
-        var reason = $"Tự động khóa: đạt {count} vi phạm kiểm duyệt (ngưỡng {ModerationPolicy.ViolationLockThreshold}).";
-        var (success, error) = await userAdmin.LockUserAsync(null, sellerUserId, reason, cancellationToken);
-        if (!success)
+        // Hướng B: 3 gậy kiểm duyệt/bán hàng CHỈ khóa CuaHang, giữ nguyên NguoiDung = ACTIVE
+        // để người dùng vẫn đăng nhập theo dõi đơn mua, nhận hoàn tiền và gửi khiếu nại mở khóa shop.
+        var shop = await db.CuaHangs
+            .FirstOrDefaultAsync(c => c.MaNguoiDung == sellerUserId, cancellationToken);
+        if (shop is null || shop.TrangThai != "ACTIVE") return false;
+
+        var reason = $"Tự động khóa cửa hàng: đạt {count} vi phạm kiểm duyệt/báo cáo (ngưỡng {ModerationPolicy.ViolationLockThreshold} gậy).";
+        bool locked;
+        string? error = null;
+
+        if (shopService is not null)
         {
-            logger.LogWarning("Không khóa được người bán {UserId} dù đạt {Count} vi phạm: {Error}", sellerUserId, count, error);
+            (locked, error) = await shopService.LockShopAsync(null, shop.MaCuaHang, reason, cancellationToken);
+        }
+        else
+        {
+            var now = DateTime.UtcNow;
+            shop.TrangThai = "LOCKED";
+            shop.LyDoKhoa = reason;
+            shop.ThoiGianKhoa = now;
+            shop.NgayCapNhat = now;
+            if (string.Equals(user.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                user.SoLanBiKhoa = Math.Max(0, user.SoLanBiKhoa) + 1;
+                user.NgayCapNhat = now;
+            }
+            await db.SaveChangesAsync(cancellationToken);
+            await auditLog.LogAsync(null, "LOCK_SHOP", "CuaHang", shop.MaCuaHang, "SUCCESS", reason);
+            locked = true;
+        }
+
+        if (!locked)
+        {
+            logger.LogWarning("Không khóa được cửa hàng #{ShopId} của người bán {UserId} dù đạt {Count} vi phạm: {Error}",
+                shop.MaCuaHang, sellerUserId, count, error);
             return false;
         }
 
-        await TryNotifyAsync(sellerUserId, NotificationTypes.System, "Tài khoản của bạn đã bị khóa",
-            $"Tài khoản đã bị khóa tự động vì đạt {count} vi phạm kiểm duyệt sản phẩm. Vui lòng liên hệ quản trị viên để được xem xét.",
+        _ = userAdmin; // giữ trường DI tương thích ngược
+        await TryNotifyAsync(sellerUserId, NotificationTypes.System, "Cửa hàng của bạn đã bị khóa",
+            $"Cửa hàng \"{shop.TenShop}\" đã bị khóa tự động vì đạt {count} vi phạm (ngưỡng {ModerationPolicy.ViolationLockThreshold} gậy). " +
+            "Tài khoản mua hàng của bạn vẫn hoạt động bình thường; vui lòng vào mục Cửa hàng của tôi để xem chi tiết và gửi khiếu nại mở khóa.",
             null, cancellationToken);
         return true;
     }

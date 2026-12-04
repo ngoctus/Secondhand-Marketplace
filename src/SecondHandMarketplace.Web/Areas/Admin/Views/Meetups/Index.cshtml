@@ -4,6 +4,7 @@
 @model AdminMeetupPageVm
 @{
     ViewData["Title"] = HienThi.Chon("Giám sát Smart Meet-up & Escrow", "Smart Meet-up & Escrow Oversight");
+    var currentFilter = Model.StatusFilter ?? string.Empty;
 }
 
 <div class="container-fluid py-4">
@@ -21,6 +22,13 @@
                 <div class="small text-muted">@HienThi.Chon("Lịch hẹn đang diễn ra", "Active Meetups")</div>
                 <div class="fs-4 fw-bold text-primary">@Model.ActiveCount</div>
             </div>
+
+<!-- Filter Tabs & Search -->
+<div class="status-tabs">
+    <a class="@(string.IsNullOrEmpty(currentFilter) ? "on" : "")" asp-action="Index" asp-route-q="@Model.Q">@HienThi.Chon("Tất cả", "All") <b>@Model.TongLichHen</b></a>
+    <a class="@(currentFilter == "incidents" ? "on" : "")" asp-action="Index" asp-route-filter="incidents" asp-route-q="@Model.Q">@HienThi.Chon("Sự cố & Chờ phân xử", "Incidents & Disputes") <b>@(Model.SuCoNoShow + Model.QuaHanHoacChoCoc)</b></a>
+    <a class="@(currentFilter == "active" ? "on" : "")" asp-action="Index" asp-route-filter="active" asp-route-q="@Model.Q">@HienThi.Chon("Đang hẹn", "Active") <b>@Model.DangThucHien</b></a>
+    <a class="@(currentFilter == "completed" ? "on" : "")" asp-action="Index" asp-route-filter="completed" asp-route-q="@Model.Q">@HienThi.Chon("Hoàn tất 2 chiều", "Completed") <b>@Model.HoanTatHaiChieu</b></a>
         </div>
         <div class="col-md-4">
             <div class="card border-0 shadow-sm rounded-4 p-3">
@@ -78,6 +86,7 @@
             <tbody>
                 @foreach (var item in Model.Result.Items)
                 {
+                var collapseId = $"adminResolve_{item.MaDonHang}";
                     <tr>
                         <td>
                             <div class="fw-bold">#@item.MaDon</div>

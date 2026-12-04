@@ -81,7 +81,9 @@ public sealed record LockedAccountOverviewDto(
     DateTime? CooldownKetThucUtc,
     int CooldownPhutCauHinh,
     AccountAppealSummaryDto? DonGanNhat,
-    IReadOnlyList<AccountAppealSummaryDto> LichSuDonDotNay)
+    IReadOnlyList<AccountAppealSummaryDto> LichSuDonDotNay,
+    bool ChiKhoaShop = false,
+    string? TenShopBiKhoa = null)
 {
     public bool CoTheGuiDonMoi => DangBiKhoa && !CoDonDangCho && !DangTrongCooldown && SoLuotConLaiChuKy > 0;
 }

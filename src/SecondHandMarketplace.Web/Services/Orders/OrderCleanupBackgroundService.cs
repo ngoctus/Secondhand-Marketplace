@@ -272,7 +272,54 @@ public sealed class OrderCleanupBackgroundService(
             }
         }
 
-        if (soDonHuy > 0 || soDonHoanTat > 0)
+        // =========================================================================
+        // 3. Đánh dấu quá hạn hẹn Gặp mặt trực tiếp (GAP_TRUC_TIEP) quá 30 phút
+        // =========================================================================
+        var mocQuaHan = now.AddMinutes(-30);
+        var henQuaHan = await (from m in db.DonHangGapTrucTieps
+                               join d in db.DonHangs.Include(x => x.CuaHang) on m.MaDonHang equals d.MaDonHang
+                               where m.ThoiGianHenUtc != null
+                                     && m.ThoiGianHenUtc <= mocQuaHan
+                                     && (m.TrangThaiHen == "CHO_XAC_NHAN" || m.TrangThaiHen == "DA_CHOT_LICH" || m.TrangThaiHen == "DANG_DEN_DIEM_HEN")
+                                     && (d.TrangThai == "PENDING" || d.TrangThai == "CONFIRMED" || d.TrangThai == "SHIPPING")
+                               select new { Meetup = m, Don = d })
+            .ToListAsync(ct);
+
+        var soHenQuaHan = 0;
+        foreach (var item in henQuaHan)
+        {
+            item.Meetup.TrangThaiHen = "QUA_HAN";
+            item.Meetup.NgayCapNhat = now;
+
+            db.ThongBaos.Add(new ThongBao
+            {
+                MaNguoiDung = item.Don.MaNguoiDung,
+                Loai = "ORDER",
+                TieuDe = "Lịch hẹn gặp mặt đã quá giờ",
+                NoiDung = $"Lịch hẹn cho đơn #{item.Don.MaDon} đã quá giờ hẹn 30 phút. Vui lòng điểm danh có mặt, nhập PIN 2 chiều nếu đã gặp, hoặc báo cáo bùng kèo nếu đối phương không tới.",
+                MaThamChieu = item.Don.MaDonHang,
+                DaDoc = false,
+                NgayTao = now
+            });
+
+            if (item.Don.CuaHang != null)
+            {
+                db.ThongBaos.Add(new ThongBao
+                {
+                    MaNguoiDung = item.Don.CuaHang.MaNguoiDung,
+                    Loai = "ORDER",
+                    TieuDe = "Lịch hẹn gặp mặt đã quá giờ",
+                    NoiDung = $"Lịch hẹn cho đơn #{item.Don.MaDon} đã quá giờ hẹn 30 phút. Vui lòng kiểm tra điểm danh hoặc xử lý trên chi tiết đơn.",
+                    MaThamChieu = item.Don.MaDonHang,
+                    DaDoc = false,
+                    NgayTao = now
+                });
+            }
+
+            soHenQuaHan++;
+        }
+
+        if (soDonHuy > 0 || soDonHoanTat > 0 || soHenQuaHan > 0)
         {
             await db.SaveChangesAsync(ct);
             if (soDonHuy > 0)
@@ -280,7 +327,7 @@ public sealed class OrderCleanupBackgroundService(
                 var cache = scope.ServiceProvider.GetService<IDistributedCache>();
                 await HomeCacheHelper.XoaCacheTrangChuAsync(cache, ct);
             }
-            log.LogInformation("OrderCleanup: Đã tự động hủy {Cancelled} đơn quá hạn 24h và tự động hoàn tất {Completed} đơn giao quá 5 ngày.", soDonHuy, soDonHoanTat);
+            log.LogInformation("OrderCleanup: Hủy {Cancelled} đơn quá hạn 24h, hoàn tất {Completed} đơn giao quá 5 ngày, đánh dấu quá hạn {OverdueMeetups} lịch hẹn gặp mặt.", soDonHuy, soDonHoanTat, soHenQuaHan);
         }
     }
 }

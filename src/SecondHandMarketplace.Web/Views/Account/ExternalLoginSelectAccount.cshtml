@@ -48,8 +48,9 @@
                             <input type="hidden" name="fullName" value="@acc.HoTen" />
                             <input type="hidden" name="returnUrl" value="@returnUrl" />
                             <button type="submit" class="list-group-item list-group-item-action p-3 d-flex align-items-center gap-3 border-0 border-bottom">
-                                <img src="@(string.IsNullOrWhiteSpace(acc.AnhDaiDien) ? (isGoogle ? "https://lh3.googleusercontent.com/a/default-user=s96-c" : "https://graph.facebook.com/v12.0/me/picture?type=large") : acc.AnhDaiDien)" 
-                                     alt="@acc.HoTen" class="rounded-circle border" style="width: 42px; height: 42px; object-fit: cover;" />
+                                <img src="@(string.IsNullOrWhiteSpace(acc.AnhDaiDien) ? "/uploads/products/placeholder.svg" : acc.AnhDaiDien)" 
+                                     alt="@acc.HoTen" class="rounded-circle border" style="width: 42px; height: 42px; object-fit: cover;"
+                                     onerror="this.src='/uploads/products/placeholder.svg';" />
                                 <div class="text-start flex-grow-1">
                                     <div class="fw-semibold text-dark">@acc.HoTen</div>
                                     <div class="text-muted small">@acc.Email</div>
@@ -105,11 +106,11 @@
                 <div>
                     @if (HienThi.LaTiengAnh)
                     {
-                        <span><strong>Development demo:</strong> This screen simulates choosing a Google account. It does not contact Google and must not be used with real account credentials.</span>
+                        <span><strong>Development demo:</strong> This screen simulates choosing a @provider account. It does not contact @provider and must not be used with real account credentials.</span>
                     }
                     else
                     {
-                        <span><strong>Bản mô phỏng phát triển:</strong> Màn hình này chỉ mô phỏng chọn tài khoản Google, không kết nối tới Google và không được dùng thông tin đăng nhập thật.</span>
+                        <span><strong>Bản mô phỏng phát triển:</strong> Màn hình này chỉ mô phỏng chọn tài khoản @provider, không kết nối tới @provider và không được dùng thông tin đăng nhập thật.</span>
                     }
                 </div>
             </div>

@@ -1,7 +1,13 @@
+using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Models.ViewModels.Meetup;
 
 namespace SecondHandMarketplace.Web.Services.Meetup;
 
+/// <summary>
+/// Nghiệp vụ Cơ chế đảm bảo Gặp mặt trực tiếp (GAP_TRUC_TIEP):
+/// lịch hẹn công cộng, tiền cọc giữ chỗ, điểm danh có mặt, xác nhận mã PIN 2 chiều,
+/// báo cáo bùng kèo (No-Show) và phân xử của Quản trị viên.
+/// </summary>
 public interface IMeetupAssuranceService
 {
     Task EnsureForOrderAsync(int maDonHang, DateTime? thoiGianHenVn = null, string? ghiChuAnToan = null, CancellationToken ct = default);

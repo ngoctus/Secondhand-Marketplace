@@ -254,6 +254,10 @@ public sealed class NotificationService(
             return "/dau-gia";
         }
 
+        // 4b. Khóa / mở khóa cửa hàng -> đi thẳng tới /User/Shop (ưu tiên trước rule "báo cáo" vì lý do khóa có thể chứa chữ "báo cáo")
+        if ((text.Contains("cửa hàng") || text.Contains("shop")) && (text.Contains("khóa") || text.Contains("lock")))
+            return "/User/Shop";
+
         // 5. Báo cáo (vi phạm hoặc báo cáo kỹ thuật)
         if (text.Contains("báo cáo") || text.Contains("kỹ thuật"))
             return "/User/Reports";

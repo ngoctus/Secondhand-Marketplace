@@ -8,6 +8,7 @@ using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Models.ViewModels.Cart;
 using SecondHandMarketplace.Web.Models.ViewModels.Orders;
 using SecondHandMarketplace.Web.Services.Carts;
+using SecondHandMarketplace.Web.Services.Meetup;
 using SecondHandMarketplace.Web.Services.Notifications;
 
 namespace SecondHandMarketplace.Web.Services.Orders;
@@ -18,14 +19,16 @@ public class OrderService : IOrderService
     private readonly ICartService _cartService;
     private readonly INotificationService? _notifications;
     private readonly IDistributedCache? _distributedCache;
+    private readonly IMeetupAssuranceService? _meetupService;
 
     public OrderService(AppDbContext db, ICartService cartService, INotificationService? notifications = null,
-        IDistributedCache? distributedCache = null)
+        IDistributedCache? distributedCache = null, IMeetupAssuranceService? meetupService = null)
     {
         _db = db;
         _cartService = cartService;
         _notifications = notifications;
         _distributedCache = distributedCache;
+        _meetupService = meetupService;
     }
 
     public async Task<CheckoutViewModel> ChuanBiCheckoutTuGioAsync(int maNguoiDung)
@@ -355,6 +358,22 @@ public class OrderService : IOrderService
                 };
             }
 
+            if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+            {
+                var createdOrderIds = await _db.DonHangs.AsNoTracking()
+                    .Where(d => d.MaNguoiDung == maNguoiDung && danhSachMaDon.Contains(d.MaDon))
+                    .Select(d => d.MaDonHang)
+                    .ToListAsync();
+                DateTime? henUtc = model.ThoiGianHenGap.HasValue
+                    ? HienThi.TuGioVnSangUtc(model.ThoiGianHenGap.Value)
+                    : null;
+                var meetupSvc = _meetupService ?? new MeetupAssuranceService(_db, _notifications, null, _distributedCache);
+                foreach (var donId in createdOrderIds)
+                {
+                    await meetupSvc.EnsureForOrderAsync(donId, henUtc, model.GhiChuAnToanHen);
+                }
+            }
+
             var result = new DatHangResultViewModel
             {
                 ThanhCong = true,
@@ -410,6 +429,15 @@ public class OrderService : IOrderService
 
                 var maDonHangMoi = (int)outParam.Value;
                 var don = await _db.DonHangs.FindAsync(maDonHangMoi);
+
+                if (don != null && string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+                {
+                    DateTime? henUtc = model.ThoiGianHenGap.HasValue
+                        ? HienThi.TuGioVnSangUtc(model.ThoiGianHenGap.Value)
+                        : null;
+                    var meetupSvc = _meetupService ?? new MeetupAssuranceService(_db, _notifications, null, _distributedCache);
+                    await meetupSvc.EnsureForOrderAsync(don.MaDonHang, henUtc, model.GhiChuAnToanHen);
+                }
 
                 var result = new DatHangResultViewModel
                 {
@@ -526,6 +554,15 @@ public class OrderService : IOrderService
                 });
 
                 await _db.SaveChangesAsync();
+
+                if (string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+                {
+                    DateTime? henUtc = model.ThoiGianHenGap.HasValue
+                        ? HienThi.TuGioVnSangUtc(model.ThoiGianHenGap.Value)
+                        : null;
+                    var meetupSvc = _meetupService ?? new MeetupAssuranceService(_db, _notifications, null, _distributedCache);
+                    await meetupSvc.EnsureForOrderAsync(don.MaDonHang, henUtc, model.GhiChuAnToanHen);
+                }
 
                 await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache);
 
@@ -718,6 +755,18 @@ public class OrderService : IOrderService
                 await _db.SaveChangesAsync();
             }
 
+            var meetup = await _db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang);
+            if (meetup != null && !MeetupRules.LaTrangThaiKetThucHen(meetup.TrangThaiHen))
+            {
+                meetup.TrangThaiHen = MeetupRules.HenStatus.HuyHen;
+                if (meetup.TrangThaiCoc == MeetupRules.CocStatus.DaCoc)
+                    meetup.TrangThaiCoc = MeetupRules.CocStatus.HoanCoc;
+                else if (meetup.TrangThaiCoc == MeetupRules.CocStatus.ChoCoc)
+                    meetup.TrangThaiCoc = MeetupRules.CocStatus.KhongCoc;
+                meetup.NgayCapNhat = DateTime.UtcNow;
+                await _db.SaveChangesAsync();
+            }
+
             await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache);
             return (true, "Hủy đơn hàng thành công.");
         }
@@ -775,6 +824,20 @@ public class OrderService : IOrderService
                     ThoiGian = DateTime.UtcNow
                 });
 
+                await _db.SaveChangesAsync();
+            }
+
+            var meetup = await _db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == maDonHang);
+            if (meetup != null && !MeetupRules.LaTrangThaiKetThucHen(meetup.TrangThaiHen))
+            {
+                var nowMeetup = DateTime.UtcNow;
+                meetup.TrangThaiHen = MeetupRules.HenStatus.DaGapXacNhan;
+                meetup.ThoiGianXacNhanHaiChieu ??= nowMeetup;
+                if (meetup.TrangThaiCoc == MeetupRules.CocStatus.DaCoc)
+                    meetup.TrangThaiCoc = MeetupRules.CocStatus.HoanCoc;
+                else if (meetup.TrangThaiCoc == MeetupRules.CocStatus.ChoCoc)
+                    meetup.TrangThaiCoc = MeetupRules.CocStatus.KhongCoc;
+                meetup.NgayCapNhat = nowMeetup;
                 await _db.SaveChangesAsync();
             }
 
@@ -1256,3 +1319,5 @@ public class OrderService : IOrderService
         return (hoTen, sdt, diaChi);
     }
 }
+
+

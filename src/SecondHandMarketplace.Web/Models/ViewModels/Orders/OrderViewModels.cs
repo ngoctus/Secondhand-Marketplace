@@ -50,6 +50,7 @@ public class CheckoutViewModel : IValidatableObject
 
 
 
+
     [RegularExpression("^(COD|BANK_TRANSFER)$", ErrorMessage = "Phương thức thanh toán hiện chưa được hỗ trợ.")]
     public string PhuongThucThanhToan { get; set; } = "COD";
 
@@ -71,6 +72,15 @@ public class CheckoutViewModel : IValidatableObject
 
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (string.Equals(HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(DiaChiChiTiet) && !MaTinhThanh.HasValue && string.IsNullOrWhiteSpace(DiaChiNhan))
+            {
+                yield return new ValidationResult("Vui lòng nhập điểm hẹn công cộng hoặc chọn khu vực hẹn gặp.", new[] { nameof(DiaChiChiTiet) });
+            }
+            yield break;
+        }
+
         if (!MaTinhThanh.HasValue && string.IsNullOrWhiteSpace(DiaChiNhan))
         {
             yield return new ValidationResult("Vui lòng chọn Tỉnh/Thành phố nhận hàng.", new[] { nameof(MaTinhThanh) });

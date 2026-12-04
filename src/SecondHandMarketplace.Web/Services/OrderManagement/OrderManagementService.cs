@@ -53,7 +53,9 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
 
         PaymentMethod = d.PhuongThucThanhToan,
 
-        PaymentStatus = d.TrangThaiThanhToan
+        PaymentStatus = d.TrangThaiThanhToan,
+
+        HinhThucNhan = d.HinhThucNhan
 
     });
 
@@ -182,7 +184,20 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
 
 
         if (newStatus == "CANCELLED")
+        {
+            var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == orderId, ct);
+            if (meetup is not null && meetup.TrangThaiHen is not ("DA_GAP_XAC_NHAN" or "NO_SHOW_MUA" or "NO_SHOW_BAN" or "HUY_HEN"))
+            {
+                meetup.TrangThaiHen = "HUY_HEN";
+                if (meetup.TrangThaiCoc == "DA_COC")
+                    meetup.TrangThaiCoc = "HOAN_COC";
+                else if (meetup.TrangThaiCoc == "CHO_COC")
+                    meetup.TrangThaiCoc = "KHONG_COC";
+                meetup.NgayCapNhat = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+            }
             await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, ct);
+        }
 
         await audit.LogAsync(userId, "SELLER_UPDATE_ORDER", "DonHang", orderId, "SUCCESS", reason?.Trim(), newStatus);
 

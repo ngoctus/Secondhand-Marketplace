@@ -396,26 +396,26 @@ public class ReportService : IReportService
                         .Distinct()
                         .CountAsync();
 
-                    var countBaoCaoNguoiDungShop = await _db.BaoCaos
+                    var countBaoCaoShop = await _db.BaoCaos
                         .Where(b => b.TrangThai == "RESOLVED" &&
                                     (mocTinh == null || (b.NgayXuLy != null && b.NgayXuLy > mocTinh.Value)) &&
-                                    ((b.LoaiDoiTuong == "USER" && b.MaDoiTuong == chuShopId) ||
-                                     (b.LoaiDoiTuong == "SHOP" && _db.CuaHangs.Any(c => c.MaCuaHang == b.MaDoiTuong && c.MaNguoiDung == chuShopId))))
+                                    b.LoaiDoiTuong == "SHOP" &&
+                                    _db.CuaHangs.Any(c => c.MaCuaHang == b.MaDoiTuong && c.MaNguoiDung == chuShopId))
                         .CountAsync();
 
-                    var tongViPham = countViPhamKiemDuyet + countSpBiBaoCao + countBaoCaoNguoiDungShop + 1; // +1 cho sản phẩm bị gỡ hiện tại
+                    var tongViPham = countViPhamKiemDuyet + countSpBiBaoCao + countBaoCaoShop + 1; // +1 cho sản phẩm bị gỡ hiện tại
                     if (tongViPham >= 3)
                     {
-                        var lyDoKhoa = $"Tự động khóa: Đạt {tongViPham} lần vi phạm/bị gỡ do báo cáo và kiểm duyệt (ngưỡng 3 gậy).";
-                        var (okUser, _) = await _userAdmin.LockUserAsync(adminId, chuShopId, lyDoKhoa);
+                        var lyDoKhoa = $"Tự động khóa cửa hàng: Đạt {tongViPham} lần vi phạm sản phẩm/shop (ngưỡng 3 gậy).";
+                        // Hướng B: 3 gậy sản phẩm/shop CHỈ khóa CuaHang, giữ tài khoản NguoiDung hoạt động
                         var (okShop, _) = await _shopService.LockShopAsync(adminId, product.MaCuaHang, lyDoKhoa);
-                        if (okUser || okShop)
+                        if (okShop)
                         {
                             try
                             {
                                 await _notifications.CreateAsync(chuShopId, NotificationTypes.System,
-                                    "Tài khoản của bạn đã bị khóa",
-                                    $"Tài khoản và cửa hàng của bạn đã bị khóa tự động vì tích lũy {tongViPham} lần vi phạm (đạt ngưỡng 3 gậy). Vui lòng liên hệ ban quản trị để được hỗ trợ.");
+                                    "Cửa hàng của bạn đã bị khóa",
+                                    $"Cửa hàng '{product.CuaHang.TenShop}' đã bị khóa tự động vì tích lũy {tongViPham} lần vi phạm (đạt ngưỡng 3 gậy). Tài khoản mua hàng của bạn vẫn hoạt động bình thường; vui lòng vào mục Cửa hàng của tôi để xem chi tiết và gửi khiếu nại mở khóa.");
                             }
                             catch { /* Best-effort */ }
                         }

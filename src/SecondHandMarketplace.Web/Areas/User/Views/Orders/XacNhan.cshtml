@@ -136,6 +136,25 @@
         </div>
     }
 
+    @if (orders.Any(d => d.HinhThucNhan == "GAP_TRUC_TIEP"))
+    {
+        <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4" style="border-left: 4px solid var(--color-primary, #68705A) !important;">
+            <div class="d-flex align-items-start gap-3">
+                <div class="bg-success-subtle text-success rounded-circle d-flex align-items-center justify-content-center p-3" style="width: 48px; height: 48px;">
+                    <i class="bi bi-shield-lock-fill fs-4"></i>
+                </div>
+                <div>
+                    <h6 class="fw-bold text-dark mb-1">@HienThi.Chon("Đơn Gặp mặt Trực tiếp đã kích hoạt Cơ chế Bảo đảm", "In-Person Meetup Assurance Activated")</h6>
+                    <p class="text-secondary small mb-0">
+                        @HienThi.Chon(
+                            "Hệ thống đã cấp riêng mã PIN 6 số cho đơn hàng của bạn. Vào mục \"Xem đơn hàng này\" bên dưới để xem mã PIN, điểm danh có mặt tại điểm hẹn và xác nhận 2 chiều với người bán.",
+                            "A unique 6-digit PIN has been issued for your order. Open the order details below to view your PIN, check in at the meetup spot, and complete 2-way confirmation.")
+                    </p>
+                </div>
+            </div>
+        </div>
+    }
+
     <!-- Danh sách các đơn đã đặt -->
     @if (orders.Count > 0)
     {

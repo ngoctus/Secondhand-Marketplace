@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using SecondHandMarketplace.Web.Common;
+using SecondHandMarketplace.Web.Models.ViewModels.Meetup;
 using SecondHandMarketplace.Web.Services.Meetup;
 using SecondHandMarketplace.Web.Services.Storage;
 

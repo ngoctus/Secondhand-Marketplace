@@ -1,12 +1,37 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using SecondHandMarketplace.Web.Common;
 using SecondHandMarketplace.Web.Data;
 using SecondHandMarketplace.Web.Models.Entities;
+using SecondHandMarketplace.Web.Models.ViewModels.Orders;
+using SecondHandMarketplace.Web.Services.BackgroundJobs;
 using SecondHandMarketplace.Web.Services.Meetup;
+using SecondHandMarketplace.Web.Services.Orders;
+using Xunit;
 
 namespace SecondHandMarketplace.Tests;
 
 public class MeetupAssuranceServiceTests
 {
+    private static AppDbContext CreateDb(string name) => NewDb(name);
+
+    private static Task<(NguoiDung Buyer, NguoiDung Seller, CuaHang Shop, SanPham Product, DonHang Order)> SeedMeetupOrderAsync(
+        AppDbContext db, int _, decimal total, string status) => Task.FromResult(SeedOrder(db, total, status));
+
+    private sealed class AlwaysLease : IBackgroundJobLease
+    {
+        public Task<IBackgroundJobLeaseHandle?> TryAcquireAsync(string jobName, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IBackgroundJobLeaseHandle?>(new AlwaysLeaseHandle());
+
+        private sealed class AlwaysLeaseHandle : IBackgroundJobLeaseHandle
+        {
+            public CancellationToken LeaseLost => CancellationToken.None;
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
     private static AppDbContext NewDb(string name) =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(name).Options);
 
@@ -178,6 +203,57 @@ public class MeetupAssuranceServiceTests
         Assert.Equal(MeetupRules.EscrowRefundPending, finalGtt.TrangThaiEscrow);
         Assert.Equal(1, finalSp.SoLuong);
     }
+
+    [Fact]
+    public async Task AdminPhanXuCoc_CapNhatTrangThaiVaGhiNhanAudit()
+    {
+        using var db = CreateDb("Meetup_AdminResolve");
+        var notify = new FakeNotificationService();
+        var audit = new FakeAuditLogService();
+        var (buyer, seller, _, _, don) = await SeedMeetupOrderAsync(db, 6, 1_500_000m, "SHIPPING");
+        var svc = new MeetupAssuranceService(db, notify, audit);
+        await svc.KhoiTaoHoSoGapTrucTiepAsync(don.MaDonHang, DateTime.UtcNow.AddMinutes(-50), "Sanh chung cu");
+        await svc.XacNhanDaNhanCocAsync(seller.MaNguoiDung, don.MaDonHang);
+        await svc.BaoCaoNoShowAsync(seller.MaNguoiDung, don.MaDonHang, "Nguoi mua khong den sau 45 phut cho doi.");
+
+        var dash = await svc.LayDanhSachGiamSatAdminAsync("incidents", don.MaDon);
+        Assert.Single(dash.Items);
+        Assert.Equal(1, dash.SuCoNoShow);
+
+        var (ok, _) = await svc.AdminPhanXuCocAsync(999, don.MaDonHang, MeetupRules.CocStatus.HoanCoc, "Hai ben da thoa thuan lai, cho hoan coc.");
+        Assert.True(ok);
+
+        var updatedMeetup = await db.DonHangGapTrucTieps.FindAsync(don.MaDonHang);
+        Assert.Equal(MeetupRules.CocStatus.HoanCoc, updatedMeetup!.TrangThaiCoc);
+        Assert.Contains(audit.Logs, l => l.Action is "ADMIN_RESOLVE_MEETUP" or "ADMIN_MEETUP_DEPOSIT");
+        Assert.Contains(notify.Notifications, n => n.UserId == buyer.MaNguoiDung);
+        Assert.Contains(notify.Notifications, n => n.UserId == seller.MaNguoiDung);
 }
 
+    [Fact]
+    public async Task OrderCleanupWorker_DanhDauQuaHanLichHenQua30Phut()
+    {
+        var services = new ServiceCollection();
+        services.AddDbContext<AppDbContext>(opt => opt.UseInMemoryDatabase("Meetup_CleanupOverdue"));
+        var spProvider = services.BuildServiceProvider();
+        var scopeFactory = spProvider.GetRequiredService<IServiceScopeFactory>();
+        var db = spProvider.GetRequiredService<AppDbContext>();
 
+        var (buyer, seller, _, _, don) = await SeedMeetupOrderAsync(db, 7, 700_000m, "CONFIRMED");
+        var svc = new MeetupAssuranceService(db);
+        await svc.KhoiTaoHoSoGapTrucTiepAsync(don.MaDonHang, DateTime.UtcNow.AddMinutes(-40), "Cong truong");
+
+        var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var worker = new OrderCleanupBackgroundService(
+            scopeFactory, config, new AlwaysLease(), NullLogger<OrderCleanupBackgroundService>.Instance);
+
+        await worker.QuetDonHangAsync(CancellationToken.None);
+
+        var meetup = await db.DonHangGapTrucTieps.AsNoTracking().FirstAsync(m => m.MaDonHang == don.MaDonHang);
+        Assert.Equal(MeetupRules.HenStatus.QuaHan, meetup.TrangThaiHen);
+
+        var notifs = await db.ThongBaos.Where(t => t.MaThamChieu == don.MaDonHang).ToListAsync();
+        Assert.Contains(notifs, n => n.MaNguoiDung == buyer.MaNguoiDung);
+        Assert.Contains(notifs, n => n.MaNguoiDung == seller.MaNguoiDung);
+    }
+}
