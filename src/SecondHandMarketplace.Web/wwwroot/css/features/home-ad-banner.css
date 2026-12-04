@@ -278,19 +278,13 @@
 }
 
 .rm-deal-body {
-    padding: 14px 16px 16px;
-}
-
-.rm-promo-deal-row {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 12px;
+    padding: 12px 14px 14px;
 }
 
 .rm-promo-deal-item {
     border: 1px solid var(--color-border);
     border-radius: 12px;
-    padding: 10px;
+    padding: 9px;
     text-decoration: none;
     color: var(--color-text-primary);
     display: flex;
@@ -401,9 +395,6 @@
     .rm-ad-shortcuts {
         grid-template-columns: repeat(3, 1fr);
     }
-    .rm-promo-deal-row {
-        grid-template-columns: repeat(3, 1fr);
-    }
 }
 
 @media (max-width: 575px) {
@@ -411,9 +402,6 @@
         grid-template-columns: 1fr;
     }
     .rm-ad-shortcuts {
-        grid-template-columns: repeat(2, 1fr);
-    }
-    .rm-promo-deal-row {
         grid-template-columns: repeat(2, 1fr);
     }
 }

@@ -178,24 +178,26 @@
         </div>
 
         <div class="rm-deal-body">
-            <div class="rm-promo-deal-row">
+            <div class="row row-cols-2 row-cols-sm-3 row-cols-lg-5 g-2 rm-promo-deal-row">
                 @foreach (var item in promoDeals)
                 {
-                    <a asp-controller="Products" asp-action="Details" asp-route-id="@item.Id" class="rm-promo-deal-item">
-                        <div class="rm-promo-deal-media">
-                            <img src="@(string.IsNullOrWhiteSpace(item.ImageUrl) ? "/uploads/products/placeholder.svg" : item.ImageUrl)" alt="@item.Name" loading="lazy" data-fallback />
-                            <span class="rm-promo-deal-ship"><i class="bi bi-truck me-1"></i>Freeship</span>
-                        </div>
-                        <div class="rm-promo-deal-name">@item.Name</div>
-                        <div class="rm-promo-deal-price">@HienThi.Tien(item.Price)</div>
-                        <div class="rm-promo-deal-tags">
-                            <span class="rm-promo-deal-tag">@HienThi.Chon("Voucher kép", "Double Voucher")</span>
-                            <span class="rm-promo-deal-tag is-sage">Escrow</span>
-                        </div>
-                        <div class="rm-promo-deal-shop">
-                            <i class="bi bi-shop me-1"></i>@(string.IsNullOrWhiteSpace(item.ShopName) ? "Re:Market" : item.ShopName)
-                        </div>
-                    </a>
+                    <div class="col">
+                        <a asp-controller="Products" asp-action="Details" asp-route-id="@item.Id" class="rm-promo-deal-item h-100">
+                            <div class="rm-promo-deal-media">
+                                <img src="@(string.IsNullOrWhiteSpace(item.ImageUrl) ? "/uploads/products/placeholder.svg" : item.ImageUrl)" alt="@item.Name" loading="lazy" data-fallback />
+                                <span class="rm-promo-deal-ship"><i class="bi bi-truck me-1"></i>Freeship</span>
+                            </div>
+                            <div class="rm-promo-deal-name">@item.Name</div>
+                            <div class="rm-promo-deal-price">@HienThi.Tien(item.Price)</div>
+                            <div class="rm-promo-deal-tags">
+                                <span class="rm-promo-deal-tag">@HienThi.Chon("Voucher kép", "Double Voucher")</span>
+                                <span class="rm-promo-deal-tag is-sage">Escrow</span>
+                            </div>
+                            <div class="rm-promo-deal-shop">
+                                <i class="bi bi-shop me-1"></i>@(string.IsNullOrWhiteSpace(item.ShopName) ? "Re:Market" : item.ShopName)
+                            </div>
+                        </a>
+                    </div>
                 }
             </div>
         </div>
