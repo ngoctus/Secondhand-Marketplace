@@ -61,15 +61,8 @@
                             var b = activeBanners[i];
                             var href = string.IsNullOrWhiteSpace(b.LienKet) ? Url.Action("Index", "Products") : b.LienKet;
                             <div class="carousel-item @(i == 0 ? "active" : null)">
-                                <a href="@href" class="rm-ad-slide-link">
+                                <a href="@href" class="rm-ad-slide-link" title="@b.TieuDe">
                                     <img src="@b.DuongDanAnh" alt="@b.TieuDe" class="rm-ad-slide-img" />
-                                    <div class="rm-ad-caption-overlay">
-                                        <div class="fw-bold fs-5">@b.TieuDe</div>
-                                        @if (!string.IsNullOrWhiteSpace(b.MoTa))
-                                        {
-                                            <div class="small opacity-90">@b.MoTa</div>
-                                        }
-                                    </div>
                                 </a>
                             </div>
                         }
@@ -176,7 +169,7 @@
                     <span><i class="bi bi-people-fill me-1"></i> @HienThi.Chon("Hỗ trợ gặp mặt trực tiếp", "Safe Meetup Option")</span>
                 </div>
             </div>
-            <a asp-controller="Products" asp-action="Index" class="small fw-bold text-danger text-decoration-none">
+            <a asp-controller="Products" asp-action="Index" class="small fw-bold rm-promo-mall-all text-decoration-none">
                 @HienThi.Chon("Xem tất cả", "View all") <i class="bi bi-chevron-right"></i>
             </a>
         </div>
@@ -188,7 +181,7 @@
                     <div class="small opacity-90">@HienThi.Chon("Kết hợp Voucher Shop & Voucher Sàn — tiết kiệm thêm khi thanh toán.", "Combine Shop & Platform vouchers for extra savings.")</div>
                 </div>
                 <div class="d-flex justify-content-between align-items-center mt-3">
-                    <span class="badge bg-white text-danger px-3 py-2 rounded-pill fw-bold">@HienThi.Chon("Mua ngay", "Shop now")</span>
+                    <span class="badge bg-light text-dark px-3 py-2 rounded-pill fw-bold">@HienThi.Chon("Mua ngay", "Shop now")</span>
                     <span class="small fw-semibold">@(Model.TongSanPham > 0 ? Model.TongSanPham.ToString("N0") + "+" : "100+") @HienThi.Chon("sản phẩm", "items")</span>
                 </div>
             </a>
