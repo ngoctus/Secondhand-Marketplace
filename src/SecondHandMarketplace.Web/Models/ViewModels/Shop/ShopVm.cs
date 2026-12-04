@@ -20,6 +20,8 @@ public sealed class ShopVm
     [StringLength(500, ErrorMessage = "Shop_FieldMaxLength"), Display(Name = "Shop_Logo")]
     public string? Logo { get; set; }
     public string TrangThai { get; set; } = "ACTIVE";
+    public string? LyDoKhoa { get; set; }
+    public DateTime? ThoiGianKhoa { get; set; }
 
     // ---- Địa chỉ / khu vực (bắt buộc; shop cũ có cột NULL vẫn mở được form nhưng phải bổ sung khi lưu) ----
     [Required(ErrorMessage = "Shop_ProvinceRequired")]

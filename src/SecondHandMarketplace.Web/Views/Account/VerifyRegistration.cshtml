@@ -1,6 +1,7 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Account.RegisterVerifyVm
 @{
     ViewData["Title"] = L["Account_Verify_Title"].Value;
+    var resetTimer = TempData["OtpResetTimer"] is not null;
 }
 
 <div class="form-page page rm-auth-page">
@@ -17,6 +18,13 @@
                         <p class="fw-semibold text-primary mb-3">@Model.Email</p>
                     </div>
 
+                    @if (TempData["ThongBao"] is string info)
+                    {
+                        <div class="alert alert-info d-flex align-items-center gap-2 mb-3" role="alert">
+                            <i class="bi bi-envelope-check-fill fs-5 flex-shrink-0"></i>
+                            <div class="small">@info</div>
+                        </div>
+                    }
                     @if (TempData["Loi"] is string error)
                     {
                         <div class="alert alert-danger d-flex align-items-center gap-2 mb-3" role="alert">
@@ -43,11 +51,17 @@
                             <span asp-validation-for="Code" class="text-danger small mt-1 d-block"></span>
                         </div>
 
-                        <div class="form-text text-muted small text-center mb-4">
-                            <i class="bi bi-clock-history me-1"></i> @L["Account_Verify_Hint"]
+                        <div class="text-center mb-4">
+                            <div id="otpExpiryBox" class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill bg-light border small">
+                                <i class="bi bi-clock-history text-primary" id="otpExpiryIcon"></i>
+                                <span id="otpExpiryText">
+                                    @HienThi.Chon("Mã OTP hết hạn sau:", "OTP expires in:")
+                                    <strong id="otpExpiryTimer" class="font-monospace text-primary">02:00</strong>
+                                </span>
+                            </div>
                         </div>
 
-                        <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold">
+                        <button type="submit" id="verifySubmitBtn" class="btn btn-primary w-100 py-2 fw-semibold">
                             <i class="bi bi-check2-circle me-1"></i> @L["Account_Verify_Submit"]
                         </button>
                     </form>
@@ -56,8 +70,10 @@
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="Email" value="@Model.Email" />
                         <input type="hidden" name="Token" value="@Model.Token" />
-                        <button type="submit" class="btn btn-link text-decoration-none small text-muted">
-                            <i class="bi bi-arrow-clockwise me-1"></i> @L["Account_ResendOtp"]
+                        <button type="submit" id="resendOtpBtn" class="btn btn-link text-decoration-none small" disabled>
+                            <i class="bi bi-arrow-clockwise me-1"></i>
+                            <span id="resendOtpLabel">@L["Account_ResendOtp"]</span>
+                            <span id="resendOtpCountdown" class="fw-semibold font-monospace">(60s)</span>
                         </button>
                     </form>
 
@@ -75,9 +91,83 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
-        $('form').on('submit', function () {
-            const btn = $(this).find('button[type="submit"]');
-            btn.prop('disabled', true);
-        });
+        (function () {
+            const OTP_TTL_SEC = 120;
+            const RESEND_COOLDOWN_SEC = 60;
+            const storageKey = 'rm_otp_timer_reg_' + @Html.Raw(System.Text.Json.JsonSerializer.Serialize((Model.Email ?? "").ToLowerInvariant()));
+            const shouldReset = @(resetTimer ? "true" : "false");
+
+            const expiredMsg = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Mã OTP đã hết hạn. Vui lòng bấm gửi lại mã mới.", "OTP has expired. Please request a new code.")));
+            const expiryPrefix = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Mã OTP hết hạn sau:", "OTP expires in:")));
+
+            const now = Date.now();
+            let state = null;
+            if (!shouldReset) {
+                try { state = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); } catch { state = null; }
+            }
+            if (!state || typeof state.expiresAt !== 'number' || typeof state.resendAt !== 'number') {
+                state = {
+                    expiresAt: now + OTP_TTL_SEC * 1000,
+                    resendAt: now + RESEND_COOLDOWN_SEC * 1000
+                };
+                try { sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch { }
+            }
+
+            const expiryBox = document.getElementById('otpExpiryBox');
+            const expiryIcon = document.getElementById('otpExpiryIcon');
+            const expiryText = document.getElementById('otpExpiryText');
+            const submitBtn = document.getElementById('verifySubmitBtn');
+            const resendBtn = document.getElementById('resendOtpBtn');
+            const resendCountdown = document.getElementById('resendOtpCountdown');
+
+            function fmt(sec) {
+                const m = Math.floor(sec / 60);
+                const s = sec % 60;
+                return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+            }
+
+            function tick() {
+                const t = Date.now();
+                const expLeft = Math.max(0, Math.ceil((state.expiresAt - t) / 1000));
+                const resendLeft = Math.max(0, Math.ceil((state.resendAt - t) / 1000));
+
+                if (expLeft > 0) {
+                    const colorClass = expLeft <= 30 ? 'text-danger' : 'text-primary';
+                    expiryBox.className = 'd-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill border small ' + (expLeft <= 30 ? 'bg-warning-subtle border-warning-subtle' : 'bg-light');
+                    expiryIcon.className = 'bi bi-clock-history ' + colorClass;
+                    expiryText.innerHTML = expiryPrefix + ' <strong class="font-monospace ' + colorClass + '">' + fmt(expLeft) + '</strong>';
+                    submitBtn.disabled = false;
+                } else {
+                    expiryBox.className = 'd-inline-flex align-items-center gap-2 px-3 py-2 rounded-pill border small bg-danger-subtle border-danger-subtle text-danger';
+                    expiryIcon.className = 'bi bi-exclamation-circle-fill text-danger';
+                    expiryText.textContent = expiredMsg;
+                    submitBtn.disabled = true;
+                }
+
+                if (resendLeft > 0) {
+                    resendBtn.disabled = true;
+                    resendBtn.classList.add('text-muted');
+                    resendCountdown.textContent = '(' + resendLeft + 's)';
+                    resendCountdown.classList.remove('d-none');
+                } else {
+                    resendBtn.disabled = false;
+                    resendBtn.classList.remove('text-muted');
+                    resendCountdown.textContent = '';
+                    resendCountdown.classList.add('d-none');
+                }
+            }
+
+            tick();
+            setInterval(tick, 1000);
+
+            $('#verifyForm').on('submit', function () {
+                if ($(this).valid()) {
+                    submitBtn.disabled = true;
+                }
+            });
+            $('#resendForm').on('submit', function () {
+                resendBtn.disabled = true;
+            });
+        })();
     </script>
 }

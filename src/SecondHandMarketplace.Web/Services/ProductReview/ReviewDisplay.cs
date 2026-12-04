@@ -12,20 +12,20 @@ public static class ReviewDisplay
         return (analysisStatus, level) switch
         {
             (null, _) or (ModerationPolicy.AnalysisMissing, _) =>
-                (Pick("Chưa có phân tích", "Not analyzed"), "bg-secondary"),
+                (Pick("Chưa có phân tích", "Not analyzed"), "rm-pill rm-pill-neutral"),
             (ModerationPolicy.AnalysisQueued, _) =>
-                (Pick("Đang chờ phân tích", "Queued for analysis"), "bg-warning text-dark"),
+                (Pick("Đang chờ phân tích", "Queued for analysis"), "rm-pill rm-pill-warn"),
             (ModerationPolicy.AnalysisFailed, _) =>
-                (Pick("Phân tích thất bại", "Analysis failed"), "bg-danger"),
+                (Pick("Phân tích thất bại", "Analysis failed"), "rm-pill rm-pill-danger"),
             (ModerationPolicy.AnalysisDone, null) =>
-                (Pick("Chưa quét từ khóa (cần phân tích lại)", "Not keyword-scanned (reanalyze needed)"), "bg-warning text-dark"),
+                (Pick("Chưa quét từ khóa (cần phân tích lại)", "Not keyword-scanned (reanalyze needed)"), "rm-pill rm-pill-warn"),
             (ModerationPolicy.AnalysisDone, ModerationPolicy.LevelNone) =>
-                (Pick("Không có cảnh báo từ khóa", "No keyword warnings"), "bg-success"),
+                (Pick("Không có cảnh báo từ khóa", "No keyword warnings"), "rm-pill rm-pill-success"),
             (ModerationPolicy.AnalysisDone, ModerationPolicy.LevelLow) =>
-                (Pick("Cảnh báo từ khóa LOW", "LOW keyword warning"), "bg-warning text-dark"),
+                (Pick("Cảnh báo từ khóa mức Thấp", "LOW keyword warning"), "rm-pill rm-pill-warn"),
             (ModerationPolicy.AnalysisDone, ModerationPolicy.LevelHigh) =>
-                (Pick("Cảnh báo từ khóa HIGH", "HIGH keyword warning"), "bg-danger"),
-            _ => (analysisStatus ?? "", "bg-secondary")
+                (Pick("Cảnh báo từ khóa mức Cao", "HIGH keyword warning"), "rm-pill rm-pill-danger"),
+            _ => (analysisStatus ?? "", "rm-pill rm-pill-neutral")
         };
     }
 
@@ -43,18 +43,18 @@ public static class ReviewDisplay
             return Describe(analysisStatus, keywordLevel, forceVietnamese);
 
         if (keywordLevel == ModerationPolicy.LevelHigh)
-            return (Pick("Làn Đỏ — Tự từ chối HIGH", "Red Lane — Auto-Rejected (HIGH)"), "bg-danger");
+            return (Pick("Làn Đỏ — Tự từ chối (Cao)", "Red Lane — Auto-Rejected (HIGH)"), "rm-pill rm-pill-danger");
 
         if (ModerationPolicy.IsGreenLane(analysisStatus, keywordLevel, riskLevel, recommendation, modelVersion))
-            return (Pick("Làn Xanh — An toàn", "Green Lane — Safe"), "bg-success");
+            return (Pick("Làn Xanh — An toàn", "Green Lane — Safe"), "rm-pill rm-pill-success");
 
         if (ModerationPolicy.IsFallbackModel(modelVersion))
-            return (Pick("Làn Vàng — Fallback từ khóa", "Yellow Lane — Keyword Fallback"), "bg-warning text-dark");
+            return (Pick("Làn Vàng — Fallback từ khóa", "Yellow Lane — Keyword Fallback"), "rm-pill rm-pill-warn");
 
         if (riskLevel == ModerationPolicy.RiskHigh || recommendation == ModerationPolicy.AdviceReject)
-            return (Pick("Làn Vàng — AI cảnh báo cao", "Yellow Lane — High AI Alert"), "bg-danger");
+            return (Pick("Làn Vàng — AI cảnh báo cao", "Yellow Lane — High AI Alert"), "rm-pill rm-pill-danger");
 
-        return (Pick("Làn Vàng — Cần xem kỹ", "Yellow Lane — Needs Review"), "bg-warning text-dark");
+        return (Pick("Làn Vàng — Cần xem kỹ", "Yellow Lane — Needs Review"), "rm-pill rm-pill-warn");
     }
 
     public static string? DescribeApproveBlocked(ModerationReview? review)
@@ -71,18 +71,18 @@ public static class ReviewDisplay
 
     public static (string Text, string BadgeClass) DescribeRisk(string? riskLevel) => riskLevel switch
     {
-        ModerationPolicy.RiskLow => (HienThi.Chon("Rủi ro thấp (LOW)", "Low Risk (LOW)"), "bg-success"),
-        ModerationPolicy.RiskMedium => (HienThi.Chon("Rủi ro trung bình (MEDIUM)", "Medium Risk (MEDIUM)"), "bg-warning text-dark"),
-        ModerationPolicy.RiskHigh => (HienThi.Chon("Rủi ro cao (HIGH)", "High Risk (HIGH)"), "bg-danger"),
-        _ => (HienThi.Chon("Chưa đánh giá", "Not assessed"), "bg-secondary")
+        ModerationPolicy.RiskLow => (HienThi.Chon("Rủi ro thấp", "Low Risk (LOW)"), "rm-pill rm-pill-success"),
+        ModerationPolicy.RiskMedium => (HienThi.Chon("Rủi ro trung bình", "Medium Risk (MEDIUM)"), "rm-pill rm-pill-warn"),
+        ModerationPolicy.RiskHigh => (HienThi.Chon("Rủi ro cao", "High Risk (HIGH)"), "rm-pill rm-pill-danger"),
+        _ => (HienThi.Chon("Chưa đánh giá", "Not assessed"), "rm-pill rm-pill-neutral")
     };
 
     public static (string Text, string BadgeClass) DescribeRecommendation(string? recommendation) => recommendation switch
     {
-        ModerationPolicy.AdviceApprove => (HienThi.Chon("AI đề xuất: Duyệt", "AI Suggests: Approve"), "bg-success"),
-        ModerationPolicy.AdviceNeedsReview => (HienThi.Chon("AI đề xuất: Cần xem kỹ", "AI Suggests: Needs Review"), "bg-warning text-dark"),
-        ModerationPolicy.AdviceReject => (HienThi.Chon("AI đề xuất: Nên từ chối", "AI Suggests: Reject"), "bg-danger"),
-        _ => (HienThi.Chon("Chưa có đề xuất", "No recommendation"), "bg-secondary")
+        ModerationPolicy.AdviceApprove => (HienThi.Chon("AI đề xuất: Duyệt", "AI Suggests: Approve"), "rm-pill rm-pill-success"),
+        ModerationPolicy.AdviceNeedsReview => (HienThi.Chon("AI đề xuất: Cần xem kỹ", "AI Suggests: Needs Review"), "rm-pill rm-pill-warn"),
+        ModerationPolicy.AdviceReject => (HienThi.Chon("AI đề xuất: Nên từ chối", "AI Suggests: Reject"), "rm-pill rm-pill-danger"),
+        _ => (HienThi.Chon("Chưa có đề xuất", "No recommendation"), "rm-pill rm-pill-neutral")
     };
 
     public static string DescribeAiSignalGroup(string? group) => group?.Trim().ToUpperInvariant() switch

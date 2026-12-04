@@ -61,11 +61,21 @@ public class ProductSearchVm
 
 public sealed record PriceRangeOption(long? Min, long? Max, string Label);
 
+public sealed record MatchedShopCardVm(
+    int Id,
+    string Name,
+    string? LogoUrl,
+    string? AreaText,
+    int ActiveProductCount,
+    decimal? AverageRating = null,
+    int ReviewCount = 0);
+
 /// <summary>Kết quả tìm kiếm kèm bộ lọc đang áp dụng để view giữ đúng trạng thái checkbox/radio.</summary>
 public sealed class ProductSearchResultVm
 {
     public required ProductSearchVm Filter { get; init; }
     public required PagedResult<ProductCardVm> Result { get; init; }
+    public IReadOnlyList<MatchedShopCardVm> CuaHangKhop { get; init; } = [];
 
     public IReadOnlyList<DanhMuc> DanhSachDanhMuc { get; init; } = [];
     public IReadOnlyList<TinhTrangSanPham> DanhSachTinhTrang { get; init; } = [];

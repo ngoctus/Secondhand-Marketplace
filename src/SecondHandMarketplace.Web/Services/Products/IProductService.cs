@@ -8,6 +8,14 @@ public interface IProductService
     /// <summary>Tìm sản phẩm công khai (ACTIVE, chưa xóa, shop và chủ shop đang ACTIVE), có sắp xếp và phân trang.</summary>
     Task<PagedResult<ProductCardVm>> SearchAsync(ProductSearchVm filter);
 
+    /// <summary>Tìm danh sách cửa hàng công khai (shop &amp; chủ shop đang ACTIVE) khớp từ khóa để hiển thị mục Cửa hàng liên quan.</summary>
+    Task<List<MatchedShopCardVm>> SearchActiveShopsAsync(
+        string? keyword,
+        int? maTinhThanh = null,
+        int? maPhuongXa = null,
+        int maxResults = 6,
+        CancellationToken cancellationToken = default) => Task.FromResult(new List<MatchedShopCardVm>());
+
     /// <summary>Chi tiết sản phẩm công khai (ACTIVE / RESERVED / SOLD). Không có hoặc không được xem thì trả về null.</summary>
     Task<ProductDetailVm?> GetDetailAsync(int id);
 

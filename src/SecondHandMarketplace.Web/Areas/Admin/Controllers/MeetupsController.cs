@@ -8,29 +8,23 @@ namespace SecondHandMarketplace.Web.Areas.Admin.Controllers;
 public sealed class MeetupsController(IMeetupAssuranceService meetupService) : AdminBaseController
 {
     [HttpGet]
-    public async Task<IActionResult> Index(string? filter = null, string? q = null, CancellationToken ct = default)
+    public async Task<IActionResult> Index(string? status, string? q, int page = 1, int pageSize = 10, CancellationToken ct = default)
     {
-        var vm = await meetupService.LayDanhSachGiamSatAdminAsync(filter, q, ct);
+        pageSize = pageSize is 6 or 10 or 20 ? pageSize : 10;
+        var vm = await meetupService.SearchAdminAsync(status, q, page, pageSize, ct);
         return View(vm);
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> PhanXuCoc(
-        int maDonHang,
-        string trangThaiCocMoi,
-        string ghiChuAdmin,
-        string? filter = null,
-        string? q = null,
-        CancellationToken ct = default)
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Resolve(int maDonHang, string trangThaiCoc, string? trangThaiEscrow, string? ghiChuAdmin, CancellationToken ct)
     {
         var adminId = User.LayNguoiDungId();
         if (adminId is null) return Challenge();
 
-        var (ok, msg) = await meetupService.AdminPhanXuCocAsync(adminId.Value, maDonHang, trangThaiCocMoi, ghiChuAdmin, ct);
-        if (ok) this.ThongBaoThanhCong(msg ?? "Đã cập nhật phân xử tiền cọc.");
-        else this.ThongBaoLoi(msg ?? "Không thể cập nhật phân xử.");
+        var (ok, err) = await meetupService.AdminResolveAsync(maDonHang, adminId.Value, trangThaiCoc, trangThaiEscrow, ghiChuAdmin, ct);
+        if (ok) this.ThongBaoThanhCong(HienThi.Chon("Đã cập nhật phân xử cọc / Escrow hẹn gặp.", "Meetup deposit & escrow resolution updated."));
+        else this.ThongBaoLoi(err ?? HienThi.Chon("Không thể cập nhật.", "Update failed."));
 
-        return RedirectToAction(nameof(Index), new { filter, q });
+        return RedirectToAction(nameof(Index));
     }
 }

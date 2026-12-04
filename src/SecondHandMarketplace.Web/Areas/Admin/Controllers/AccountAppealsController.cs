@@ -17,25 +17,28 @@ public sealed class AccountAppealsController(IAccountAppealAdminService appeals)
         string? loaiYeuCau = null,
         string? tuKhoa = null,
         int page = 1,
+        int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
-        var filter = new AdminAccountAppealFilter(trangThai, loaiYeuCau, tuKhoa, page);
+        pageSize = pageSize is 6 or 10 or 20 ? pageSize : 10;
+        var filter = new AdminAccountAppealFilter(trangThai, loaiYeuCau, tuKhoa, page, pageSize);
         var model = await appeals.GetAdminListAsync(filter, cancellationToken);
         return View(model);
     }
 
     [HttpGet]
-    public async Task<IActionResult> Details(int id, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Details(int id, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         if (id <= 0) return NotFound();
         var detail = await appeals.GetAdminDetailAsync(id, cancellationToken);
         if (detail is null) return NotFound();
+        ViewBag.ReturnUrl = SafeReturnUrl(returnUrl);
         return View(detail);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Approve(int id, string? ghiChuAdmin, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Approve(int id, string? ghiChuAdmin, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         var adminId = ParseCurrentUserId();
         if (adminId is null) return Forbid();
@@ -46,12 +49,12 @@ public sealed class AccountAppealsController(IAccountAppealAdminService appeals)
         else
             this.ThongBaoLoi(result.Error ?? "Không thể duyệt đơn khiếu nại.");
 
-        return RedirectToAction(nameof(Details), new { id });
+        return RedirectToAction(nameof(Details), new { id, returnUrl = SafeReturnUrl(returnUrl) });
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Reject(int id, string? ghiChuAdmin, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Reject(int id, string? ghiChuAdmin, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         var adminId = ParseCurrentUserId();
         if (adminId is null) return Forbid();
@@ -62,12 +65,13 @@ public sealed class AccountAppealsController(IAccountAppealAdminService appeals)
         else
             this.ThongBaoLoi(result.Error ?? "Không thể từ chối đơn khiếu nại.");
 
-        return RedirectToAction(nameof(Details), new { id });
+        return RedirectToAction(nameof(Details), new { id, returnUrl = SafeReturnUrl(returnUrl) });
     }
 
     [HttpGet]
-    public async Task<IActionResult> Settings(CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Settings(string? returnUrl = null, CancellationToken cancellationToken = default)
     {
+        ViewBag.ReturnUrl = SafeReturnUrl(returnUrl);
         var current = await appeals.GetSettingsAsync(cancellationToken);
         var vm = new AccountAppealSettingsVm
         {
@@ -133,6 +137,9 @@ public sealed class AccountAppealsController(IAccountAppealAdminService appeals)
         var amount = Math.Max(0m, vm.PhiMoKhoaLan2);
         vm.PreviewQrDataUrl = VietQrGenerator.GenerateMockQrDataUrl(bankCode, accountNo, amount, transferContent);
     }
+
+    private string? SafeReturnUrl(string? returnUrl) =>
+        !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
 
     private int? ParseCurrentUserId() => User.LayNguoiDungId();
 }

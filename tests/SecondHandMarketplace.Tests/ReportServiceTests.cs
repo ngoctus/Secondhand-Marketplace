@@ -359,9 +359,8 @@ public class ReportServiceTests
         var (thanhCong, _) = await service.XuLyBaoCaoAdminAsync(3, 999, "RESOLVE", "Gỡ hàng cấm lần 3");
         Assert.True(thanhCong);
 
-        // Người bán và shop đã bị tự động khóa do đạt 3 gậy!
-        Assert.Single(fakeUserAdmin.LockedUsers);
-        Assert.Equal(sellerId, fakeUserAdmin.LockedUsers[0].UserId);
+        // Hướng B: 3 gậy sản phẩm/shop CHỈ tự động khóa Shop, giữ tài khoản người dùng hoạt động
+        Assert.Empty(fakeUserAdmin.LockedUsers);
         Assert.Single(fakeShop.LockedShops);
         Assert.Equal(shopId, fakeShop.LockedShops[0].ShopId);
     }

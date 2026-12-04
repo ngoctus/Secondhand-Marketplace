@@ -37,6 +37,42 @@ public sealed class CategoryCountVm
     public int Count { get; set; }
 }
 
+public sealed class DailyActivityPointVm
+{
+    public string IsoDate { get; set; } = "";
+    public string DateLabel { get; set; } = "";
+    public string FullDateLabel { get; set; } = "";
+    public int DayNumber { get; set; }
+    public int Orders { get; set; }
+    public decimal Revenue { get; set; }
+    public string RevenueFormatted { get; set; } = "";
+    public decimal Profit { get; set; }
+}
+
+public sealed class ActivityMatrixVm
+{
+    public string RangeLabel { get; set; } = "";
+    public int TotalOrders { get; set; }
+    public int MaxOrders { get; set; }
+    public int? SelectedYear { get; set; }
+    public int? SelectedMonth { get; set; }
+    public List<DailyActivityPointVm> Days { get; set; } = new();
+}
+
+public sealed class DailyOrderPreviewVm
+{
+    public int Id { get; set; }
+    public string MaDon { get; set; } = "";
+    public string FirstItem { get; set; } = "";
+    public string BuyerName { get; set; } = "";
+    public decimal Total { get; set; }
+    public string TotalFormatted { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string StatusLabel { get; set; } = "";
+    public string StatusCss { get; set; } = "";
+    public string CreatedAtLabel { get; set; } = "";
+}
+
 public sealed class AdminDashboardVm
 {
     public int TongNguoiDung { get; set; }
@@ -64,4 +100,12 @@ public sealed class AdminDashboardVm
     public Dictionary<string, int> DonTheoTrangThai { get; set; } = new();
     public List<CategoryCountVm> TopDanhMuc { get; set; } = new();
     public List<Orders.OrderRowVm> DonMoiNhat { get; set; } = new();
+
+    // Chỉ số bổ sung cho biểu đồ Mẫu A (Phễu, Cơ cấu kênh, Ma trận 28 ngày, Chuỗi 14 ngày)
+    public int DonThanhToanOnline { get; set; }
+    public decimal DoanhThuOnline { get; set; }
+    public decimal DoanhThuCod { get; set; }
+    public decimal DoanhThuGapMat { get; set; }
+    public int HoanTienChoXuLy { get; set; }
+    public List<DailyActivityPointVm> HoatDong28Ngay { get; set; } = new();
 }

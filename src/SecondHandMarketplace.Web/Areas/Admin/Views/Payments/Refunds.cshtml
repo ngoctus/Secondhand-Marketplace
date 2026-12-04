@@ -1,0 +1,206 @@
+@model List<SecondHandMarketplace.Web.Models.Entities.YeuCauHoanTien>
+@{
+    ViewData["Title"] = HienThi.Chon("Quản lý Hoàn tiền", "Refund Queue");
+    var statusFilter = ViewBag.StatusFilter as string;
+    var qrUrls = ViewBag.VietQrUrls as Dictionary<int, string> ?? new();
+    var rawReturnUrl = ViewBag.ReturnUrl as string;
+    if (string.IsNullOrWhiteSpace(rawReturnUrl))
+    {
+        rawReturnUrl = Context.Request.Query["returnUrl"].ToString();
+    }
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    ViewData["HasBackLink"] = safeReturnUrl is not null;
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
+
+    string BuildUrl(string? nextStatus = null) =>
+        Url.Action("Refunds", new { status = nextStatus, returnUrl = safeReturnUrl }) ?? "#";
+}
+
+<div data-rm-ajax-root data-rm-ajax-path="@Url.Action("Refunds")">
+    @if (safeReturnUrl is not null)
+    {
+        <div>
+            <a href="@safeReturnUrl" class="admin-back-link">
+                <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                <span>@HienThi.Chon("Quay lại trang trước", "Back to previous page")</span>
+            </a>
+        </div>
+    }
+
+    <div class="page-head">
+        <div>
+            <h2>@HienThi.Chon("Quản lý Hoàn tiền (Chiều Chi hoàn)", "Refund Queue")</h2>
+            <p class="muted">@HienThi.Chon("Thực thi API hoàn tiền VNPay, thử lại khi lỗi hoặc chi hoàn thủ công qua VietQR có mã đối soát.", "Execute payment gateway refunds, retry failed transfers, or confirm manual VietQR payouts.")</p>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2" data-rm-ajax-slot="header-actions">
+        </div>
+    </div>
+
+    <!-- Thanh chuyển 2 chiều Thu / Chi -->
+    <nav class="admin-status-tabs" aria-label="@HienThi.Chon("Chuyển phân hệ thanh toán", "Payment sections")">
+        <a class="admin-status-tab" asp-area="Admin" asp-controller="Payments" asp-action="Index" asp-route-returnUrl="@safeReturnUrl">
+            <i class="bi bi-bank2" aria-hidden="true"></i>
+            <span>@HienThi.Chon("Giao dịch Thu (VNPay / PayOS)", "Incoming Gateway (VNPay / PayOS)")</span>
+        </a>
+        <a class="admin-status-tab is-active" href="@BuildUrl()">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+            <span>@HienThi.Chon("Duyệt hoàn tiền (Chi)", "Refund Queue (Outgoing)")</span>
+        </a>
+    </nav>
+
+    <!-- Tạo phiếu hoàn tiền nhanh -->
+    <div class="admin-detail-card mb-4 admin-reveal-section" data-rm-reveal="up">
+        <div class="admin-detail-card-head">
+            <h3><i class="bi bi-plus-circle me-1" aria-hidden="true"></i>@HienThi.Chon("Tạo phiếu hoàn tiền nhanh (phối hợp Ban shop / Trả hàng)", "Quick refund request")</h3>
+        </div>
+        <form asp-area="Admin" asp-controller="Payments" asp-action="CreateRefund" method="post" class="row g-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">@HienThi.Chon("Mã đơn (ID)", "Order ID")</label>
+                <input type="number" name="orderId" class="form-control form-control-sm" required min="1" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">@HienThi.Chon("Số tiền hoàn", "Refund amount")</label>
+                <input type="number" name="refundAmount" class="form-control form-control-sm" required min="1000" step="1000" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label small fw-semibold">@HienThi.Chon("Lý do hoàn", "Reason")</label>
+                <input type="text" name="reason" class="form-control form-control-sm" required placeholder="@HienThi.Chon("VD: Ban shop / Hoàn trả hàng", "e.g., Shop banned / Return")" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">@HienThi.Chon("NH nhận (VietQR)", "Bank code")</label>
+                <input type="text" name="bankName" class="form-control form-control-sm" placeholder="VD: MB, VCB" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small fw-semibold">@HienThi.Chon("STK nhận", "Bank account")</label>
+                <input type="text" name="bankAccountNumber" class="form-control form-control-sm" placeholder="@HienThi.Chon("Số tài khoản", "Account no.")" />
+            </div>
+            <div class="col-md-1">
+                <button type="submit" class="btn-rm-primary btn-sm w-100">@HienThi.Chon("Tạo", "Add")</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Tab lọc trạng thái -->
+    <nav class="admin-status-tabs" data-rm-ajax-slot="tabs" aria-label="@HienThi.Chon("Lọc trạng thái hoàn tiền", "Filter refund status")">
+        @foreach (var tab in new[] { ("", HienThi.Chon("Tất cả", "All")), ("PENDING", HienThi.Chon("Chờ chi hoàn", "Pending")), ("FAILED", HienThi.Chon("Lỗi cần xử lý", "Failed")), ("COMPLETED", HienThi.Chon("Đã hoàn xong", "Completed")) })
+        {
+            var isActive = string.Equals(statusFilter ?? string.Empty, tab.Item1, StringComparison.OrdinalIgnoreCase);
+            <a href="@BuildUrl(string.IsNullOrEmpty(tab.Item1) ? null : tab.Item1)"
+               class="admin-status-tab @(isActive ? "is-active" : "")">
+                <span>@tab.Item2</span>
+            </a>
+        }
+    </nav>
+
+    <div data-rm-ajax-slot="table">
+        @if (!Model.Any())
+        {
+            <div class="admin-detail-card p-5 text-center text-muted">
+                <i class="bi bi-inbox fs-4 d-block mb-2" aria-hidden="true"></i>
+                @HienThi.Chon("Không có yêu cầu hoàn tiền nào.", "No refund requests found.")
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var r in Model)
+                {
+                    var statusPill = r.TrangThai switch
+                    {
+                        "COMPLETED" => "rm-pill rm-pill-success",
+                        "PENDING" or "PROCESSING" => "rm-pill rm-pill-warn",
+                        _ => "rm-pill rm-pill-danger"
+                    };
+                    <div class="admin-detail-card">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 pb-3 border-bottom">
+                            <div>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="fw-bold admin-tabular">#HT-@r.MaHoanTien</span>
+                                    <span class="admin-muted">&middot;</span>
+                                    <a asp-area="Admin" asp-controller="Orders" asp-action="Details"
+                                       asp-route-id="@r.MaDonHang" asp-route-returnUrl="@currentUrl"
+                                       class="admin-text-link admin-tabular">@HienThi.Chon("Đơn", "Order") #@r.DonHang.MaDon</a>
+                                    <span class="rm-pill rm-pill-neutral">@r.PhuongThucHoan</span>
+                                </div>
+                                <div class="small admin-muted mt-1">
+                                    @HienThi.Chon("Người mua:", "Buyer:") <strong>@r.DonHang.NguoiDung.HoTen</strong> &middot; @HienThi.Chon("Lý do:", "Reason:") @r.LyDoHoan
+                                </div>
+                            </div>
+                            <div class="text-end">
+                                <div class="fs-5 fw-bold text-danger admin-tabular mb-1">@r.SoTienHoan.ToString("N0")₫</div>
+                                <span class="@statusPill">@r.TrangThai</span>
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(r.LoiGanNhat))
+                        {
+                            <div class="admin-inline-note is-danger mt-3">
+                                <i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>
+                                <strong>@HienThi.Chon($"Lỗi chi hoàn (đã thử {r.SoLanThuLai} lần):", $"Payout error ({r.SoLanThuLai} attempt(s)):")</strong> @r.LoiGanNhat
+                            </div>
+                        }
+
+                        @if (r.TrangThai == "COMPLETED")
+                        {
+                            <div class="admin-inline-note is-success mt-3">
+                                <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+                                @HienThi.Chon("Đã hoàn thành lúc", "Completed at") <span class="admin-tabular">@(r.ThoiGianHoan.HasValue ? HienThi.NgayGio(r.ThoiGianHoan.Value) : "—")</span>
+                                &middot; @HienThi.Chon("Mã đối soát:", "Reference:") <strong class="admin-tabular">@r.MaGiaoDichHoan</strong>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                                <div class="d-flex flex-wrap gap-2">
+                                    @if (r.GiaoDichGoc is not null)
+                                    {
+                                        <form asp-area="Admin" asp-controller="Payments" asp-action="ExecuteRefund" asp-route-id="@r.MaHoanTien" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                            <button type="submit" class="btn-rm-primary btn-sm">
+                                                <i class="bi bi-lightning-charge" aria-hidden="true"></i>
+                                                <span>@(r.TrangThai == "FAILED" ? HienThi.Chon("Thử gọi lại API Hoàn tiền", "Retry Gateway Refund") : HienThi.Chon($"Gọi API Hoàn tiền ({r.GiaoDichGoc.NhaCungCap})", $"Refund via {r.GiaoDichGoc.NhaCungCap}"))</span>
+                                            </button>
+                                        </form>
+                                    }
+                                    @if (qrUrls.TryGetValue(r.MaHoanTien, out var qrUrl))
+                                    {
+                                        <button type="button" class="btn-rm-outline btn-sm"
+                                                data-bs-toggle="collapse" data-bs-target="#qrRefund_@r.MaHoanTien">
+                                            <i class="bi bi-qr-code" aria-hidden="true"></i>
+                                            <span>@HienThi.Chon("Hiện mã VietQR hoàn tiền", "Show Refund VietQR")</span>
+                                        </button>
+                                    }
+                                </div>
+
+                                <form asp-area="Admin" asp-controller="Payments" asp-action="ConfirmManualRefund" asp-route-id="@r.MaHoanTien" method="post"
+                                      class="d-flex flex-wrap align-items-center gap-2">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                    <input type="text" name="bankTransferRef" class="form-control form-control-sm" style="width: 215px;"
+                                           placeholder="@HienThi.Chon("Mã GD chuyển khoản hoàn...", "Transfer reference...")" required />
+                                    <button type="submit" class="btn-rm-outline btn-sm">
+                                        @HienThi.Chon("Xác nhận hoàn tay", "Confirm manual payout")
+                                    </button>
+                                </form>
+                            </div>
+
+                            @if (qrUrls.TryGetValue(r.MaHoanTien, out var qrImg))
+                            {
+                                <div class="collapse mt-3" id="qrRefund_@r.MaHoanTien">
+                                    <div class="admin-qr-frame">
+                                        <div class="small fw-semibold mb-2">
+                                            @HienThi.Chon("VietQR hoàn tiền cho", "VietQR refund for") @r.TenChuTaiKhoan (@r.NganHangNhan - <span class="admin-tabular">@r.SoTaiKhoanNhan</span>)
+                                        </div>
+                                        <img src="@qrImg" alt="@HienThi.Chon("VietQR hoàn tiền", "Refund VietQR")" class="img-fluid rounded" style="max-height: 220px;" />
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>

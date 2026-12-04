@@ -2,70 +2,129 @@
 @{
     ViewData["Title"] = L["Admin_Categories_Title"].Value;
 }
-<div class="container-fluid py-4">
-    <h2 class="h4 fw-bold mb-4">@L["Admin_Categories_Title"]</h2>
 
-    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
-        <h5 class="fw-bold mb-3">@L["Admin_Categories_SectionCat"]</h5>
-        <form asp-action="SaveCategory" method="post" class="row g-2 mb-3 align-items-center">
+<div class="page-head">
+    <div>
+        <h2>@L["Admin_Categories_Title"]</h2>
+        <p class="muted">@HienThi.Chon("Quản lý danh mục sản phẩm hiển thị trên sàn và danh sách tình trạng món đồ.", "Manage product categories and item condition labels shown across the marketplace.")</p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="rm-pill rm-pill-sage admin-tabular">@HienThi.Chon($"{Model.Categories.Count} danh mục", $"{Model.Categories.Count} categories")</span>
+        <span class="rm-pill rm-pill-neutral admin-tabular">@HienThi.Chon($"{Model.Conditions.Count} tình trạng", $"{Model.Conditions.Count} conditions")</span>
+    </div>
+</div>
+
+<!-- Danh mục sản phẩm -->
+<div class="admin-detail-card mb-4 admin-reveal-section" data-rm-reveal="up">
+    <div class="admin-detail-card-head">
+        <h3><i class="bi bi-grid me-1" aria-hidden="true"></i>@L["Admin_Categories_SectionCat"]</h3>
+    </div>
+
+    <div class="admin-detail-subcard mb-4">
+        <form asp-action="SaveCategory" method="post" class="row g-2 align-items-center">
             <div class="col-md-5">
                 <input name="name" class="form-control" placeholder="@L["Admin_Categories_NamePlaceholder"]" required maxlength="100" />
             </div>
             <div class="col-md-2">
-                <input name="order" type="number" class="form-control" value="0" />
+                <input name="order" type="number" class="form-control admin-tabular" value="0" aria-label="@L["Admin_Categories_ColOrder"]" />
             </div>
-            <div class="col-md-2 form-check ms-2">
-                <input name="visible" type="checkbox" value="true" checked class="form-check-input" id="chkCatVis" />
+            <div class="col-md-2 d-flex align-items-center gap-2 ps-md-3">
+                <input name="visible" type="checkbox" value="true" checked class="form-check-input mt-0" id="chkCatVis" />
                 <input type="hidden" name="visible" value="false" />
-                <label class="form-check-label" for="chkCatVis">@L["Admin_Categories_ColVisible"]</label>
+                <label class="form-check-label small fw-medium" for="chkCatVis">@L["Admin_Categories_ColVisible"]</label>
             </div>
-            <div class="col-auto">
-                <button class="btn btn-primary">@L["Admin_Categories_AddCat"]</button>
+            <div class="col-auto ms-md-auto">
+                <button class="btn-rm-primary btn-sm" type="submit">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>@L["Admin_Categories_AddCat"]</span>
+                </button>
             </div>
         </form>
+    </div>
 
+    <div class="admin-ledger-panel">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+            <table class="table table-hover align-middle mb-0 admin-table-stagger">
+                <thead>
                     <tr>
                         <th>@L["Admin_Categories_ColName"]</th>
                         <th style="width: 110px;">@L["Admin_Categories_ColOrder"]</th>
-                        <th style="width: 140px;">@L["Admin_Categories_ColVisible"]</th>
-                        <th style="width: 160px;" class="text-end">@L["Common_Actions"]</th>
+                        <th style="width: 145px;">@L["Admin_Categories_ColVisible"]</th>
+                        <th style="width: 130px;" class="text-end">@L["Common_Actions"]</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var c in Model.Categories)
                     {
+                        var catFormId = $"catForm-{c.MaDanhMuc}";
+                        var deleteCatConfirmJs = System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Xóa hoặc ẩn danh mục này?", "Delete or hide this category?"));
                         <tr>
-                            <td colspan="3">
-                                <form asp-action="SaveCategory" method="post" class="d-flex gap-2 align-items-center">
+                            <td>
+                                <form id="@catFormId" asp-action="SaveCategory" method="post" class="d-none">
                                     <input type="hidden" name="id" value="@c.MaDanhMuc" />
-                                    <input name="name" value="@c.Ten" class="form-control" />
-                                    <input name="order" type="number" value="@c.ThuTuHienThi" class="form-control" style="max-width:100px" />
-                                    <select name="visible" class="form-select" style="max-width:130px">
-                                        <option value="true" selected="@c.DangHienThi">@L["Common_Show"]</option>
-                                        <option value="false" selected="@(!c.DangHienThi)">@L["Common_Hide"]</option>
-                                    </select>
-                                    <button class="btn btn-sm btn-outline-primary text-nowrap">@L["Btn_SaveShort"]</button>
                                 </form>
+                                <input form="@catFormId" name="name" value="@c.Ten" class="form-control form-control-sm" required maxlength="100"
+                                       aria-label="@L["Admin_Categories_ColName"]" />
                             </td>
-                            <td class="text-end">
-                                <form asp-action="DeleteCategory" method="post" class="d-inline">
-                                    <input type="hidden" name="id" value="@c.MaDanhMuc" />
-                                    <button class="btn btn-sm btn-outline-danger" onclick="return confirm('@HienThi.Chon("Xóa hoặc ẩn danh mục này?", "Delete or hide this category?")')">@L["Btn_Delete"]</button>
-                                </form>
+                            <td>
+                                <input form="@catFormId" name="order" type="number" value="@c.ThuTuHienThi"
+                                       class="form-control form-control-sm admin-tabular" aria-label="@L["Admin_Categories_ColOrder"]" />
                             </td>
+                            <td>
+                                <select form="@catFormId" name="visible" class="form-select form-select-sm" aria-label="@L["Admin_Categories_ColVisible"]">
+                                    <option value="true" selected="@c.DangHienThi">@L["Common_Show"]</option>
+                                    <option value="false" selected="@(!c.DangHienThi)">@L["Common_Hide"]</option>
+                                </select>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <div class="admin-action-group">
+                                    <button form="@catFormId" class="btn-rm-outline btn-sm text-nowrap" type="submit">
+                                        <i class="bi bi-check2" aria-hidden="true"></i>
+                                        <span>@L["Btn_SaveShort"]</span>
+                                    </button>
+                                    <div class="dropdown">
+                                        <button type="button" class="admin-kebab-btn" data-bs-toggle="dropdown"
+                                                data-bs-popper-config='{"strategy":"fixed"}' data-bs-auto-close="true"
+                                                aria-label="@HienThi.Chon("Thêm thao tác", "More actions")">
+                                            <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end admin-kebab-menu">
+                                            <li>
+                                                <form asp-action="DeleteCategory" method="post" class="m-0"
+                                                      onsubmit="return confirm(@deleteCatConfirmJs);">
+                                                    <input type="hidden" name="id" value="@c.MaDanhMuc" />
+                                                    <button class="dropdown-item is-danger" type="submit">
+                                                        <i class="bi bi-trash3" aria-hidden="true"></i>
+                                                        <span>@L["Btn_Delete"]</span>
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    @if (!Model.Categories.Any())
+                    {
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-4">@HienThi.Chon("Chưa có danh mục nào.", "No categories yet.")</td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
     </div>
+</div>
 
-    <div class="card border-0 shadow-sm rounded-4 p-4">
-        <h5 class="fw-bold mb-3">@L["Admin_Categories_SectionCond"]</h5>
-        <form asp-action="SaveCondition" method="post" class="row g-2 mb-3 align-items-center">
+<!-- Tình trạng sản phẩm -->
+<div class="admin-detail-card admin-reveal-section" data-rm-reveal="up">
+    <div class="admin-detail-card-head">
+        <h3><i class="bi bi-tags me-1" aria-hidden="true"></i>@L["Admin_Categories_SectionCond"]</h3>
+    </div>
+
+    <div class="admin-detail-subcard mb-4">
+        <form asp-action="SaveCondition" method="post" class="row g-2 align-items-center">
             <div class="col-md-2">
                 <input name="code" class="form-control" placeholder="@L["Admin_Categories_ColCode"] (NEW)" required maxlength="30" />
             </div>
@@ -76,44 +135,94 @@
                 <input name="description" class="form-control" placeholder="@L["Admin_Categories_ColDesc"]" maxlength="500" />
             </div>
             <div class="col-md-1">
-                <input name="order" type="number" class="form-control" value="0" />
+                <input name="order" type="number" class="form-control admin-tabular" value="0" aria-label="@L["Admin_Categories_ColOrder"]" />
             </div>
-            <div class="col-auto">
-                <button class="btn btn-primary">@L["Btn_Add"]</button>
+            <div class="col-auto ms-md-auto">
+                <button class="btn-rm-primary btn-sm" type="submit">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>@L["Btn_Add"]</span>
+                </button>
             </div>
         </form>
+    </div>
 
+    <div class="admin-ledger-panel">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
+            <table class="table table-hover align-middle mb-0 admin-table-stagger">
+                <thead>
                     <tr>
-                        <th>@L["Admin_Categories_ColCode"]</th>
-                        <th>@L["Admin_Categories_ColName"]</th>
+                        <th style="width: 120px;">@L["Admin_Categories_ColCode"]</th>
+                        <th style="width: 210px;">@L["Admin_Categories_ColName"]</th>
                         <th>@L["Admin_Categories_ColDesc"]</th>
-                        <th>@L["Admin_Categories_ColOrder"]</th>
-                        <th>@L["Admin_Categories_ColInUse"]</th>
-                        <th class="text-end">@L["Common_Actions"]</th>
+                        <th style="width: 96px;">@L["Admin_Categories_ColOrder"]</th>
+                        <th style="width: 120px;">@L["Admin_Categories_ColInUse"]</th>
+                        <th style="width: 130px;" class="text-end">@L["Common_Actions"]</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var c in Model.Conditions)
                     {
+                        var condFormId = $"condForm-{c.MaTinhTrang}";
+                        var deleteCondConfirmJs = System.Text.Json.JsonSerializer.Serialize(HienThi.Chon("Xóa hoặc ẩn tình trạng này?", "Delete or hide this condition?"));
                         <tr>
-                            <td colspan="6">
-                                <form asp-action="SaveCondition" method="post" class="d-flex gap-2 align-items-center">
+                            <td>
+                                <form id="@condFormId" asp-action="SaveCondition" method="post" class="d-none">
                                     <input type="hidden" name="id" value="@c.MaTinhTrang" />
-                                    <input name="code" value="@c.Ma" class="form-control" style="max-width:120px" />
-                                    <input name="name" value="@c.Ten" class="form-control" style="max-width:180px" />
-                                    <input name="description" value="@c.MoTa" class="form-control" />
-                                    <input name="order" type="number" value="@c.ThuTuHienThi" class="form-control" style="max-width:90px" />
-                                    <select name="active" class="form-select" style="max-width:120px">
-                                        <option value="true" selected="@c.DangSuDung">@L["Common_Yes"]</option>
-                                        <option value="false" selected="@(!c.DangSuDung)">@L["Common_No"]</option>
-                                    </select>
-                                    <button class="btn btn-sm btn-outline-primary text-nowrap">@L["Btn_SaveShort"]</button>
-                                    <button formaction="@Url.Action("DeleteCondition")" name="id" value="@c.MaTinhTrang" class="btn btn-sm btn-outline-danger text-nowrap" formmethod="post" onclick="return confirm('@HienThi.Chon("Xóa hoặc ẩn tình trạng này?", "Delete or hide this condition?")')">@L["Btn_Delete"]</button>
                                 </form>
+                                <input form="@condFormId" name="code" value="@c.Ma" class="form-control form-control-sm admin-tabular" required maxlength="30"
+                                       aria-label="@L["Admin_Categories_ColCode"]" />
                             </td>
+                            <td>
+                                <input form="@condFormId" name="name" value="@c.Ten" class="form-control form-control-sm" required maxlength="100"
+                                       aria-label="@L["Admin_Categories_ColName"]" />
+                            </td>
+                            <td>
+                                <input form="@condFormId" name="description" value="@c.MoTa" class="form-control form-control-sm" maxlength="500"
+                                       aria-label="@L["Admin_Categories_ColDesc"]" />
+                            </td>
+                            <td>
+                                <input form="@condFormId" name="order" type="number" value="@c.ThuTuHienThi"
+                                       class="form-control form-control-sm admin-tabular" aria-label="@L["Admin_Categories_ColOrder"]" />
+                            </td>
+                            <td>
+                                <select form="@condFormId" name="active" class="form-select form-select-sm" aria-label="@L["Admin_Categories_ColInUse"]">
+                                    <option value="true" selected="@c.DangSuDung">@L["Common_Yes"]</option>
+                                    <option value="false" selected="@(!c.DangSuDung)">@L["Common_No"]</option>
+                                </select>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <div class="admin-action-group">
+                                    <button form="@condFormId" class="btn-rm-outline btn-sm text-nowrap" type="submit">
+                                        <i class="bi bi-check2" aria-hidden="true"></i>
+                                        <span>@L["Btn_SaveShort"]</span>
+                                    </button>
+                                    <div class="dropdown">
+                                        <button type="button" class="admin-kebab-btn" data-bs-toggle="dropdown"
+                                                data-bs-popper-config='{"strategy":"fixed"}' data-bs-auto-close="true"
+                                                aria-label="@HienThi.Chon("Thêm thao tác", "More actions")">
+                                            <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end admin-kebab-menu">
+                                            <li>
+                                                <form asp-action="DeleteCondition" method="post" class="m-0"
+                                                      onsubmit="return confirm(@deleteCondConfirmJs);">
+                                                    <input type="hidden" name="id" value="@c.MaTinhTrang" />
+                                                    <button class="dropdown-item is-danger" type="submit">
+                                                        <i class="bi bi-trash3" aria-hidden="true"></i>
+                                                        <span>@L["Btn_Delete"]</span>
+                                                    </button>
+                                                </form>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    @if (!Model.Conditions.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-4">@HienThi.Chon("Chưa có tình trạng nào.", "No conditions yet.")</td>
                         </tr>
                     }
                 </tbody>

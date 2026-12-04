@@ -44,7 +44,10 @@
                         <label class="btn-rm-outline rm-avatar-upload-btn" for="avatarFileInput">
                             @L["Profile_ChooseAvatar"]
                         </label>
-                        <input asp-for="AvatarFile" id="avatarFileInput" type="file" accept=".jpg,.jpeg,.png,.webp" class="visually-hidden" />
+                        <input asp-for="AvatarFile" id="avatarFileInput" type="file" accept=".jpg,.jpeg,.png,.webp" class="visually-hidden"
+                               data-rm-image-editor data-editor-aspect="1:1" data-editor-max-width="800" />
+                        <link rel="stylesheet" href="~/css/features/image-upload-editor.css" asp-append-version="true" />
+                        <script src="~/js/image-upload-editor.js" asp-append-version="true"></script>
                         <span asp-validation-for="AvatarFile" class="text-danger small d-block mt-1"></span>
                     </div>
                 </div>
@@ -96,7 +99,7 @@
 
                     <div class="mt-3">
                         <label asp-for="DiaChiChiTiet" class="form-label fw-semibold small">@L["Profile_StreetDetail"]</label>
-                        <input asp-for="DiaChiChiTiet" class="form-control" maxlength="300" placeholder="@L["Profile_StreetPlaceholder"]" />
+                        <input asp-for="DiaChiChiTiet" class="form-control" maxlength="300" placeholder="@L["Profile_StreetPlaceholder"]" data-gmaps-address="true" autocomplete="off" />
                         <span asp-validation-for="DiaChiChiTiet" class="text-danger small"></span>
                         <button type="button" class="btn-rm-outline btn-sm mt-2" data-profile-locate data-location-reverse-url="/api/maps/reverse" data-location-detail="DiaChiChiTiet" data-location-province="kv-MaTinhThanh" data-location-ward="kv-MaPhuongXa">
                             <i class="bi bi-crosshair me-1" aria-hidden="true"></i>Lấy vị trí hiện tại
@@ -159,11 +162,7 @@
                         </div>
                         <div class="col-12">
                             <label class="form-label small fw-semibold mb-1" for="backupDetail">@L["Profile_StreetDetail"] <span class="text-danger">*</span></label>
-                            <input id="backupDetail" name="DiaChiChiTiet" class="form-control form-control-sm" maxlength="300" placeholder="@L["Profile_StreetPlaceholder"]" required />
-                            <button type="button" class="btn-rm-outline btn-sm mt-2" data-profile-locate data-location-reverse-url="/api/maps/reverse" data-location-detail="backupDetail" data-location-province="kv-BackupMaTinhThanh" data-location-ward="kv-BackupMaPhuongXa">
-                                <i class="bi bi-crosshair me-1" aria-hidden="true"></i>Lấy vị trí hiện tại
-                            </button>
-                            <small class="d-block text-muted mt-1" data-profile-location-status aria-live="polite"></small>
+                            <input id="backupDetail" name="DiaChiChiTiet" class="form-control form-control-sm" maxlength="300" placeholder="@L["Profile_StreetPlaceholder"]" data-gmaps-address="true" autocomplete="off" required />
                         </div>
                         <div class="col-12 d-flex align-items-center justify-content-between flex-wrap gap-2 mt-2">
                             <label class="form-check-label small d-inline-flex align-items-center gap-2">

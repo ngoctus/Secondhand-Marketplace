@@ -1,0 +1,143 @@
+@model List<SecondHandMarketplace.Web.Models.Entities.YeuCauGiaiNgan>
+@{
+    ViewData["Title"] = "Quản lý Giải ngân cho Người bán";
+    var statusFilter = ViewBag.StatusFilter as string;
+    var qrUrls = ViewBag.VietQrUrls as Dictionary<int, string> ?? new();
+}
+
+<link rel="stylesheet" href="~/css/features/payment-gateway.css" asp-append-version="true" />
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="h4 fw-bold mb-1"><i class="bi bi-cash-coin text-success me-2"></i>Quản lý Giải ngân Người bán (Seller Payout)</h1>
+        <p class="text-muted small mb-0">Đối soát và xác nhận chuyển khoản tiền hàng cho Shop sau khi đơn thanh toán Online/Escrow hoàn tất.</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-area="Admin" asp-controller="Payments" asp-action="Index" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i>Giao dịch cổng NH
+        </a>
+        <a asp-area="Admin" asp-controller="Payments" asp-action="Refunds" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Hoàn tiền Người mua
+        </a>
+    </div>
+</div>
+
+<partial name="_ThongBao" />
+
+<form method="get" class="card border-0 shadow-sm rounded-4 p-3 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold">Trạng thái giải ngân</label>
+            <select name="status" class="form-select form-select-sm">
+                <option value="">Tất cả</option>
+                @foreach (var s in new[] { "PENDING", "COMPLETED", "CANCELLED" })
+                {
+                    <option value="@s" selected="@(statusFilter == s)">@s</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary btn-sm px-3">Lọc</button>
+            <a asp-action="Payouts" class="btn btn-outline-secondary btn-sm px-3">Đặt lại</a>
+        </div>
+    </div>
+</form>
+
+<div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light small text-uppercase text-muted">
+                <tr>
+                    <th>#</th>
+                    <th>Đơn hàng / Cửa hàng</th>
+                    <th>Số tiền giải ngân</th>
+                    <th>Tài khoản nhận của Shop</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Thao tác đối soát</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">Chưa có yêu cầu giải ngân nào.</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var p in Model)
+                    {
+                        qrUrls.TryGetValue(p.MaGiaiNgan, out var qrUrl);
+                        <tr>
+                            <td class="fw-semibold">#@p.MaGiaiNgan</td>
+                            <td>
+                                <div class="fw-semibold text-dark">@p.DonHang.MaDon</div>
+                                <div class="small text-muted">@p.CuaHang.TenShop</div>
+                                <div class="small text-muted">Tạo: @HienThi.NgayGio(p.NgayTao)</div>
+                            </td>
+                            <td>
+                                <div class="fw-bold text-success">@HienThi.Tien(p.SoTienGiaiNgan)</div>
+                                @if (p.PhiSan > 0)
+                                {
+                                    <div class="small text-muted">Tổng: @HienThi.Tien(p.SoTienHang) · Phí: @HienThi.Tien(p.PhiSan)</div>
+                                }
+                            </td>
+                            <td class="small">
+                                @if (!string.IsNullOrWhiteSpace(p.SoTaiKhoanNhan))
+                                {
+                                    <div><strong>@p.NganHangNhan</strong></div>
+                                    <div class="font-monospace">@p.SoTaiKhoanNhan</div>
+                                    <div class="text-muted">@p.TenChuTaiKhoan</div>
+                                }
+                                else
+                                {
+                                    <span class="text-danger">Shop chưa cập nhật STK nhận tiền</span>
+                                }
+                            </td>
+                            <td>
+                                @if (p.TrangThai == "COMPLETED")
+                                {
+                                    <span class="badge bg-success">ĐÃ GIẢI NGÂN</span>
+                                    <div class="small text-muted mt-1">Mã GD: <span class="font-monospace">@p.MaGiaoDichChi</span></div>
+                                }
+                                else if (p.TrangThai == "CANCELLED")
+                                {
+                                    <span class="badge bg-secondary">ĐÃ HỦY</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-warning text-dark">CHỜ GIẢI NGÂN</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (p.TrangThai == "PENDING")
+                                {
+                                    <div class="d-flex flex-column align-items-end gap-2">
+                                        @if (!string.IsNullOrEmpty(qrUrl))
+                                        {
+                                            <a href="@qrUrl" target="_blank" class="btn btn-outline-primary btn-sm">
+                                                <i class="bi bi-qr-code me-1"></i>Xem QR chuyển Shop
+                                            </a>
+                                        }
+                                        <form asp-action="ConfirmPayout" method="post" class="d-flex gap-1 justify-content-end">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@p.MaGiaiNgan" />
+                                            <input type="text" name="bankTransferRef" class="form-control form-control-sm" style="max-width: 150px;"
+                                                   placeholder="Mã GD chi..." required maxlength="100" />
+                                            <button type="submit" class="btn btn-success btn-sm">Xác nhận</button>
+                                        </form>
+                                    </div>
+                                }
+                                else if (p.ThoiGianGiaiNgan.HasValue)
+                                {
+                                    <span class="small text-muted">@HienThi.NgayGio(p.ThoiGianGiaiNgan.Value)</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+

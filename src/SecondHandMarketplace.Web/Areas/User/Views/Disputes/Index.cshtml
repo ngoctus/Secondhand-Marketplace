@@ -49,16 +49,21 @@
                     <tbody>
                         @foreach (var item in Model)
                         {
-                            var badgeClass = item.TrangThai switch
-                            {
-                                "OPEN" => "bg-warning text-dark",
-                                "PROCESSING" => "bg-info text-dark",
-                                "RESOLVED" => "bg-success text-white",
-                                "REJECTED" => "bg-secondary text-white",
-                                _ => "bg-light text-dark"
-                            };
+                            var isRefundPending = item.TrangThai == "RESOLVED" && item.TrangThaiThanhToan == "REFUND_DUE";
+                            var badgeClass = isRefundPending
+                                ? "bg-warning text-dark"
+                                : item.TrangThai switch
+                                {
+                                    "OPEN" => "bg-warning text-dark",
+                                    "PROCESSING" => "bg-info text-dark",
+                                    "RESOLVED" => "bg-success text-white",
+                                    "REJECTED" => "bg-secondary text-white",
+                                    _ => "bg-light text-dark"
+                                };
 
-                            var statusText = HienThi.TrangThaiTranhChap(item.TrangThai);
+                            var statusText = isRefundPending
+                                ? HienThi.Chon("Chờ hoàn tiền", "Pending Refund")
+                                : HienThi.TrangThaiTranhChap(item.TrangThai);
                             var isBuyer = item.MaNguoiTao == userId;
 
                             <tr>

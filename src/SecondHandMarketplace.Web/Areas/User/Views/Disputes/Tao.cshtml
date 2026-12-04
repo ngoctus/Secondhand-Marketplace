@@ -55,7 +55,9 @@
             <div class="mb-4">
                 <label class="form-label fw-semibold text-dark">@L["Dispute_CreateEvidenceLabel"]</label>
                 <div class="mb-2">
-                    <input asp-for="FileDinhKem" type="file" class="form-control rounded-3" accept="image/png,image/jpeg,image/webp" />
+                    <input asp-for="FileDinhKem" type="file" class="form-control rounded-3" accept="image/png,image/jpeg,image/webp" data-rm-image-editor data-editor-aspect="free" data-editor-max-width="1600" />
+<link rel="stylesheet" href="~/css/features/image-upload-editor.css" asp-append-version="true" />
+<script src="~/js/image-upload-editor.js" asp-append-version="true"></script>
                     <span asp-validation-for="FileDinhKem" class="text-danger small"></span>
                 </div>
                 <div class="form-text small mb-2">@L["Dispute_CreateOrUrl"]</div>

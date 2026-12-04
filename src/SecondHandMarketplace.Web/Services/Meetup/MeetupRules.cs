@@ -5,197 +5,222 @@ using SecondHandMarketplace.Web.Models.Entities;
 namespace SecondHandMarketplace.Web.Services.Meetup;
 
 /// <summary>
-/// Quy tắc nghiệp vụ cho cơ chế bảo đảm Gặp mặt trực tiếp (GAP_TRUC_TIEP):
-/// - Tính mức cọc giữ chỗ theo giá trị đơn hàng.
-/// - Sinh mã PIN 6 số bí mật cho 2 bên.
-/// - Kiểm tra điều kiện ân hạn 30 phút (hoặc 2 giờ) trước khi báo bùng kèo (No-Show).
-/// - Cung cấp nhãn hiển thị đa ngôn ngữ (VI | EN) và danh sách điểm hẹn công cộng an toàn.
+/// Quy tắc thuần cho Smart Meet-up &amp; Escrow (giao dịch trực tiếp có bảo vệ).
 /// </summary>
 public static class MeetupRules
 {
-    public static class CocStatus
-    {
-        public const string KhongCoc = "KHONG_COC";
-        public const string ChoCoc = "CHO_COC";
-        public const string DaCoc = "DA_COC";
-        public const string HoanCoc = "HOAN_COC";
-        public const string TichThuCocMua = "TICH_THU_COC_MUA";
-        public const string TichThuCocBan = "TICH_THU_COC_BAN";
-    }
-
-    public static class HenStatus
-    {
-        public const string ChoXacNhan = "CHO_XAC_NHAN";
-        public const string DaChotLich = "DA_CHOT_LICH";
-        public const string DangDenDiemHen = "DANG_DEN_DIEM_HEN";
-        public const string DaGapXacNhan = "DA_GAP_XAC_NHAN";
-        public const string NoShowMua = "NO_SHOW_MUA";
-        public const string NoShowBan = "NO_SHOW_BAN";
-        public const string QuaHan = "QUA_HAN";
-        public const string HuyHen = "HUY_HEN";
-    }
-
-    public const decimal NguongMienCoc = 500_000m;
+    public const decimal NguongBatBuocCoc = 500_000m;
     public const decimal CocToiThieu = 50_000m;
     public const decimal CocToiDa = 500_000m;
     public const int PhutAnHanNoShow = 30;
-    public const int GioAnHanKhongCoLich = 2;
+    public const int DefaultInspectionMinutes = 15;
+    public const int MaxSuggestions = 5;
 
-    /// <summary>
-    /// Tính mức cọc giữ chỗ đề xuất:
-    /// - Đơn dưới 500.000đ: miễn cọc (0đ).
-    /// - Đơn từ 500.000đ trở lên: 10% giá trị đơn hàng (làm tròn nghìn), tối thiểu 50.000đ, tối đa 500.000đ.
-    /// </summary>
-    public static decimal TinhTienCocDeXuat(decimal tongTien)
+    public static class HenStatus
     {
-        if (tongTien < NguongMienCoc) return 0m;
-        var muoiPhanTram = Math.Round(tongTien * 0.10m / 1000m, MidpointRounding.AwayFromZero) * 1000m;
-        return Math.Clamp(muoiPhanTram, CocToiThieu, CocToiDa);
+        public const string NoShowMua = StatusBuyerNoShow;
+        public const string NoShowBan = StatusSellerNoShow;
+        public const string DaGapXacNhan = StatusCompleted;
+        public const string HuyHen = StatusCancelled;
+        public const string QuaHan = StatusExpired;
     }
 
-    /// <summary>Sinh mã PIN 6 số ngẫu nhiên an toàn về mặt mật mã.</summary>
-    public static string SinhMaPin6So() =>
-        RandomNumberGenerator.GetInt32(100_000, 1_000_000).ToString();
-
-    /// <summary>Sinh cặp mã PIN 6 số khác nhau cho Người mua và Người bán.</summary>
-    public static (string PinNguoiMua, string PinNguoiBan) SinhCapMaPin()
+    public static class CocStatus
     {
-        var pinMua = SinhMaPin6So();
-        var pinBan = SinhMaPin6So();
-        while (pinBan == pinMua)
-        {
-            pinBan = SinhMaPin6So();
-        }
-        return (pinMua, pinBan);
+        public const string ChoCoc = DepositPending;
+        public const string DaCoc = DepositPaid;
+        public const string HoanCoc = DepositRefunded;
+        public const string TichThuMua = DepositForfeitBuyer;
+        public const string TichThuBan = DepositForfeitSeller;
+        public const string KhongCoc = DepositNone;
     }
 
-    public static bool LaTrangThaiAdminChotCocHopLe(string? status) =>
-        status is CocStatus.HoanCoc or CocStatus.TichThuCocMua or CocStatus.TichThuCocBan;
-
-    public static bool LaTrangThaiKetThucHen(string? status) =>
-        status is HenStatus.DaGapXacNhan or HenStatus.NoShowMua or HenStatus.NoShowBan or HenStatus.HuyHen;
-
-    /// <summary>
-    /// Tính thời điểm bắt đầu được phép báo cáo bùng kèo (UTC).
-    /// </summary>
-    public static DateTime TinhMocChoPhepBaoNoShowUtc(DonHang don, DonHangGapTrucTiep meetup)
+    public static bool LaTrangThaiKetThucHen(string status) => DaKetThuc(status);
+    public static (string Buyer, string Seller) SinhCapMaPin() => (TaoMaPin6So(), TaoMaPin6So());
+    public static string LopTrangThaiCoc(string status) => status switch
     {
-        if (meetup.ThoiGianHenUtc.HasValue)
-            return meetup.ThoiGianHenUtc.Value.AddMinutes(PhutAnHanNoShow);
+        DepositPaid or DepositRefunded => "bg-success text-white",
+        DepositPending => "bg-warning text-dark",
+        DepositForfeitBuyer or DepositForfeitSeller => "bg-danger text-white",
+        _ => "bg-light text-secondary border"
+    };
 
-        if (don.ThoiGianBatDauGiao.HasValue)
-            return don.ThoiGianBatDauGiao.Value.AddHours(GioAnHanKhongCoLich);
+    // TrangThaiHen
+    public const string StatusWaitingSchedule = "CHO_XAC_NHAN";
+    public const string StatusScheduled = "DA_CHOT_LICH";
+    public const string StatusArriving = "DANG_DEN_DIEM_HEN";
+    public const string StatusInspecting = "DANG_KIEM_TRA";
+    public const string StatusCompleted = "DA_GAP_XAC_NHAN";
+    public const string StatusQualityRejected = "TU_CHOI_CHAT_LUONG";
+    public const string StatusBuyerNoShow = "NO_SHOW_MUA";
+    public const string StatusSellerNoShow = "NO_SHOW_BAN";
+    public const string StatusExpired = "QUA_HAN";
+    public const string StatusCancelled = "HUY_HEN";
 
-        return don.NgayCapNhat.AddHours(GioAnHanKhongCoLich);
+    // TrangThaiCoc
+    public const string DepositNone = "KHONG_COC";
+    public const string DepositPending = "CHO_COC";
+    public const string DepositPaid = "DA_COC";
+    public const string DepositRefunded = "HOAN_COC";
+    public const string DepositForfeitBuyer = "TICH_THU_COC_MUA";
+    public const string DepositForfeitSeller = "TICH_THU_COC_BAN";
+
+    // PhanLoaiKhoangCach (Smart Transaction Protection)
+    public const string DistanceDirectMeetup = "DIRECT_MEETUP";       // 0–15 km
+    public const string DistanceFlexibleMeetup = "FLEXIBLE_MEETUP";   // 15–50 km
+    public const string DistanceSecureDelivery = "SECURE_DELIVERY";   // > 50 km
+
+    // TrangThaiEscrow
+    public const string EscrowUnpaid = "CHUA_THANH_TOAN";
+    public const string EscrowHeld = "DANG_GIU_ESCROW";
+    public const string EscrowReleasePending = "CHO_GIAI_NGAN";
+    public const string EscrowReleased = "DA_GIAI_NGAN";
+    public const string EscrowRefundPending = "CHO_HOAN_TIEN";
+    public const string EscrowRefunded = "DA_HOAN_TIEN";
+    public const string EscrowDisputed = "TAM_GIU_TRANH_CHAP";
+
+    // Phương tiện
+    public const string TransportMotorbike = "XE_MAY";
+    public const string TransportCar = "O_TO";
+    public const string TransportWalk = "DI_BO";
+    public const string TransportBus = "XE_BUYT";
+
+    public static readonly IReadOnlyList<string> SafePlaceSuggestionsVi =
+    [
+        "Cổng trường ĐH / Khu vực có bảo vệ & camera",
+        "Quán cà phê đông người (Highlands / Phúc Long / The Coffee House)",
+        "Sảnh trung tâm thương mại / Siêu thị lớn",
+        "Sảnh chung cư có lễ tân & camera an ninh"
+    ];
+
+    public static readonly IReadOnlyList<string> SafePlaceSuggestionsEn =
+    [
+        "University main gate / Guarded area with CCTV",
+        "Busy coffee shop (Highlands / Phuc Long / The Coffee House)",
+        "Shopping mall / Supermarket main lobby",
+        "Apartment lobby with reception & security cameras"
+    ];
+
+    public static IReadOnlyList<string> GetSafePlaceSuggestions() =>
+        HienThi.LaTiengAnh ? SafePlaceSuggestionsEn : SafePlaceSuggestionsVi;
+
+    public static decimal TinhTienCocDeXuat(decimal tongTienDonHang)
+    {
+        if (tongTienDonHang < NguongBatBuocCoc) return 0m;
+        var raw = Math.Round(tongTienDonHang * 0.10m / 1000m, MidpointRounding.AwayFromZero) * 1000m;
+        return Math.Clamp(raw, CocToiThieu, CocToiDa);
     }
 
-    /// <summary>
-    /// Kiểm tra điều kiện báo cáo bùng kèo (No-Show) tại thời điểm hiện tại.
-    /// </summary>
-    public static bool CoTheBaoCaoNoShow(
-        DonHang don,
-        DonHangGapTrucTiep meetup,
-        bool laNguoiMua,
-        DateTime nowUtc,
-        out DateTime? mocChoPhepUtc,
-        out string? lyDoChuaDuDieuKien)
+    public static string TaoMaPin6So() =>
+        RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+
+    public static bool DaKetThuc(string trangThaiHen) =>
+        trangThaiHen is StatusCompleted or StatusQualityRejected or StatusBuyerNoShow or StatusSellerNoShow or StatusExpired or StatusCancelled;
+
+    /// <summary>Phân loại phương thức theo khoảng cách dựa trên Tỉnh/Thành &amp; Phường/Xã hoặc khu vực gần đúng.</summary>
+    public static string PhanLoaiKhoangCach(string? khuVucMua, int? tinhMua, int? xaMua, int? tinhBan, int? xaBan)
     {
-        mocChoPhepUtc = null;
-        lyDoChuaDuDieuKien = null;
-
-        if (don.TrangThai is not ("CONFIRMED" or "SHIPPING"))
+        if (tinhMua.HasValue && tinhBan.HasValue)
         {
-            lyDoChuaDuDieuKien = HienThi.Chon(
-                "Chỉ có thể báo cáo bùng kèo khi đơn đang ở trạng thái Đã đồng ý hẹn hoặc Đã hẹn gặp.",
-                "No-show can only be reported when the meetup is confirmed or scheduled.");
-            return false;
+            if (tinhMua.Value != tinhBan.Value)
+                return DistanceSecureDelivery;
+            if (xaMua.HasValue && xaBan.HasValue && xaMua.Value == xaBan.Value)
+                return DistanceDirectMeetup;
+            return DistanceFlexibleMeetup;
         }
-
-        if (LaTrangThaiKetThucHen(meetup.TrangThaiHen))
-        {
-            lyDoChuaDuDieuKien = HienThi.Chon(
-                "Lịch hẹn này đã kết thúc hoặc đã được xử lý trước đó.",
-                "This meetup has already ended or been resolved.");
-            return false;
-        }
-
-        var doiPhuongDaDen = laNguoiMua
-            ? meetup.NguoiBanDaDenLuc.HasValue
-            : meetup.NguoiMuaDaDenLuc.HasValue;
-
-        if (doiPhuongDaDen)
-        {
-            lyDoChuaDuDieuKien = HienThi.Chon(
-                "Đối phương đã điểm danh có mặt tại điểm hẹn, không thể báo cáo bùng kèo. Hãy trao đổi mã PIN hoặc mở tranh chấp nếu phát sinh vấn đề.",
-                "The other party has already checked in at the meetup spot, so No-Show cannot be reported.");
-            return false;
-        }
-
-        var moc = TinhMocChoPhepBaoNoShowUtc(don, meetup);
-        mocChoPhepUtc = moc;
-
-        if (nowUtc < moc)
-        {
-            lyDoChuaDuDieuKien = HienThi.Chon(
-                $"Chưa đủ thời gian ân hạn. Bạn có thể báo cáo bùng kèo từ {HienThi.NgayGio(moc)} (sau giờ hẹn {PhutAnHanNoShow} phút).",
-                $"Within grace period. You can report a no-show from {HienThi.NgayGio(moc)} ({PhutAnHanNoShow} mins after meetup time).");
-            return false;
-        }
-
-        return true;
+        return string.IsNullOrWhiteSpace(khuVucMua) ? DistanceDirectMeetup : DistanceFlexibleMeetup;
     }
 
-    public static IReadOnlyList<string> LayDiemHenAnToanGoiY() => new[]
+    /// <summary>Tìm khung giờ giao nhau dạng HH:mm-HH:mm giữa Buyer và Seller.</summary>
+    public static string TimKhungGioGiaoNhau(string? slotMua, string? slotBan)
     {
-        HienThi.Chon("Cổng chính trường đại học (có bảo vệ & camera)", "Main university gate (security & CCTV)"),
-        HienThi.Chon("Quán cà phê đông người / Highlands / Phúc Long gần khu vực", "Busy public coffee shop nearby"),
-        HienThi.Chon("Sảnh tầng trệt Trung tâm thương mại (có bảo vệ)", "Shopping mall ground-floor lobby (with security)"),
-        HienThi.Chon("Sảnh lễ tân chung cư / Khu dân cư có camera", "Apartment reception lobby (with reception & CCTV)")
+        if (TryParseSlot(slotMua, out var s1, out var e1) && TryParseSlot(slotBan, out var s2, out var e2))
+        {
+            var start = s1 > s2 ? s1 : s2;
+            var end = e1 < e2 ? e1 : e2;
+            if (end > start)
+                return $"{start:hh\\:mm}-{end:hh\\:mm}";
+        }
+        if (!string.IsNullOrWhiteSpace(slotMua)) return slotMua.Trim();
+        if (!string.IsNullOrWhiteSpace(slotBan)) return slotBan.Trim();
+        return "09:00-18:00";
+    }
+
+    private static bool TryParseSlot(string? raw, out TimeSpan start, out TimeSpan end)
+    {
+        start = TimeSpan.Zero;
+        end = TimeSpan.Zero;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var parts = raw.Split('-', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 2) return false;
+        return TimeSpan.TryParse(parts[0], out start) && TimeSpan.TryParse(parts[1], out end) && end > start;
+    }
+
+    public static int UocTinhPhutDiChuyen(int km, string? phuongTien)
+    {
+        var speedKmH = phuongTien switch
+        {
+            TransportWalk => 4.5,
+            TransportBus => 16.0,
+            TransportCar => 30.0,
+            _ => 26.0
+        };
+        return Math.Max(3, (int)Math.Ceiling(Math.Max(0.5, km) / speedKmH * 60.0));
+    }
+
+    public static string TenPhanLoaiKhoangCach(string s) => s switch
+    {
+        DistanceDirectMeetup => HienThi.Chon("Gặp gần nhau (0–15 km • Điểm công cộng)", "Nearby Meetup (0–15 km • Public Spot)"),
+        DistanceFlexibleMeetup => HienThi.Chon("Hẹn điểm trung gian (15–50 km • Linh hoạt)", "Flexible Midpoint (15–50 km)"),
+        DistanceSecureDelivery => HienThi.Chon("Khoảng cách xa (> 50 km • Khuyên dùng Giao hàng)", "Long Distance (> 50 km • Delivery Advised)"),
+        _ => s
     };
 
-    public static string TenTrangThaiHen(string? status) => status switch
+    public static string TenTrangThaiEscrow(string s) => s switch
     {
-        HenStatus.ChoXacNhan => HienThi.Chon("Chờ chốt lịch hẹn", "Awaiting Schedule"),
-        HenStatus.DaChotLich => HienThi.Chon("Đã chốt lịch & điểm hẹn", "Schedule Confirmed"),
-        HenStatus.DangDenDiemHen => HienThi.Chon("Đang có mặt tại điểm hẹn", "Checked In at Spot"),
-        HenStatus.DaGapXacNhan => HienThi.Chon("Đã gặp & xác nhận 2 chiều", "2-Way PIN Confirmed"),
-        HenStatus.NoShowMua => HienThi.Chon("Người mua bùng kèo (No-Show)", "Buyer No-Show"),
-        HenStatus.NoShowBan => HienThi.Chon("Người bán bùng kèo (No-Show)", "Seller No-Show"),
-        HenStatus.QuaHan => HienThi.Chon("Quá giờ hẹn", "Overdue Meetup"),
-        HenStatus.HuyHen => HienThi.Chon("Đã hủy lịch hẹn", "Meetup Cancelled"),
-        _ => status ?? "—"
+        EscrowUnpaid => HienThi.Chon("Thanh toán trực tiếp khi gặp (Chưa giữ tiền qua Sàn)", "Pay at Meetup (Not Pre-held)"),
+        EscrowHeld => HienThi.Chon("Tiền đang được Sàn giữ hộ an toàn", "Payment Safely Held by Platform"),
+        EscrowReleasePending => HienThi.Chon("Đã xong • Chờ chuyển tiền cho Người bán", "Completed • Payout Pending"),
+        EscrowReleased => HienThi.Chon("Đã hoàn tất thanh toán cho Người bán", "Payment Completed to Seller"),
+        EscrowRefundPending => HienThi.Chon("Đang xử lý hoàn tiền lại cho Người mua", "Refund in Progress for Buyer"),
+        EscrowRefunded => HienThi.Chon("Đã hoàn tiền về cho Người mua", "Refunded to Buyer"),
+        EscrowDisputed => HienThi.Chon("Đang tạm giữ để xử lý khiếu nại", "On Hold for Dispute Review"),
+        _ => s
     };
 
-    public static string LopTrangThaiHen(string? status) => status switch
+    public static string TenPhuongTien(string? s) => s switch
     {
-        HenStatus.ChoXacNhan => "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
-        HenStatus.DaChotLich => "bg-info-subtle text-info-emphasis border border-info-subtle",
-        HenStatus.DangDenDiemHen => "bg-primary-subtle text-primary-emphasis border border-primary-subtle",
-        HenStatus.DaGapXacNhan => "bg-success-subtle text-success-emphasis border border-success-subtle",
-        HenStatus.NoShowMua or HenStatus.NoShowBan => "bg-danger-subtle text-danger-emphasis border border-danger-subtle",
-        HenStatus.QuaHan => "bg-warning text-dark",
-        HenStatus.HuyHen => "bg-secondary-subtle text-secondary border border-secondary-subtle",
-        _ => "bg-light text-dark border"
+        TransportCar => HienThi.Chon("Ô tô", "Car"),
+        TransportWalk => HienThi.Chon("Đi bộ", "Walking"),
+        TransportBus => HienThi.Chon("Xe buýt / Metro", "Bus / Metro"),
+        _ => HienThi.Chon("Xe máy", "Motorbike")
     };
 
-    public static string TenTrangThaiCoc(string? status) => status switch
+    public static string TenTrangThaiHen(string s) => s switch
     {
-        CocStatus.KhongCoc => HienThi.Chon("Miễn cọc (< 500.000đ)", "No Deposit (< 500k)"),
-        CocStatus.ChoCoc => HienThi.Chon("Chờ xác nhận cọc giữ chỗ", "Awaiting Deposit"),
-        CocStatus.DaCoc => HienThi.Chon("Đã đặt cọc giữ chỗ", "Deposit Paid"),
-        CocStatus.HoanCoc => HienThi.Chon("Đã giải phóng / Hoàn cọc", "Deposit Released / Refunded"),
-        CocStatus.TichThuCocMua => HienThi.Chon("Chờ phân xử: Người mua bùng kèo", "Disputed Deposit: Buyer No-Show"),
-        CocStatus.TichThuCocBan => HienThi.Chon("Chờ phân xử: Người bán bùng kèo", "Disputed Deposit: Seller No-Show"),
-        _ => status ?? "—"
+        StatusWaitingSchedule => HienThi.Chon("Chờ chốt lịch hẹn", "Pending Schedule"),
+        StatusScheduled => HienThi.Chon("Đã chốt lịch hẹn (2 bên đồng ý)", "Scheduled (Both Agreed)"),
+        StatusArriving => HienThi.Chon("Đang có mặt tại điểm hẹn", "At Meetup Point"),
+        StatusInspecting => HienThi.Chon("Đang kiểm tra sản phẩm tại chỗ", "Inspecting Product"),
+        StatusCompleted => HienThi.Chon("Đã gặp & Xác nhận 2 chiều", "Verified & Completed"),
+        StatusQualityRejected => HienThi.Chon("Từ chối nhận do không đạt chất lượng", "Rejected at Handover"),
+        StatusBuyerNoShow => HienThi.Chon("Người mua bùng kèo", "Buyer No-Show"),
+        StatusSellerNoShow => HienThi.Chon("Người bán bùng kèo", "Seller No-Show"),
+        StatusExpired => HienThi.Chon("Quá hạn lịch hẹn", "Schedule Expired"),
+        StatusCancelled => HienThi.Chon("Đã hủy hẹn", "Meetup Cancelled"),
+        _ => s
     };
 
-    public static string LopTrangThaiCoc(string? status) => status switch
+    public static string TenTrangThaiCoc(string s) => s switch
     {
-        CocStatus.KhongCoc => "bg-light text-secondary border",
-        CocStatus.ChoCoc => "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
-        CocStatus.DaCoc => "bg-info-subtle text-info-emphasis border border-info-subtle",
-        CocStatus.HoanCoc => "bg-success-subtle text-success-emphasis border border-success-subtle",
-        CocStatus.TichThuCocMua or CocStatus.TichThuCocBan => "bg-danger-subtle text-danger-emphasis border border-danger-subtle",
-        _ => "bg-light text-dark border"
+        DepositNone => HienThi.Chon("Không yêu cầu cọc", "No Deposit Required"),
+        DepositPending => HienThi.Chon("Chờ đặt cọc giữ chỗ", "Awaiting Deposit"),
+        DepositPaid => HienThi.Chon("Đã giữ tiền cọc bảo đảm", "Deposit Held"),
+        DepositRefunded => HienThi.Chon("Đã hoàn/giải phóng cọc", "Deposit Released/Refunded"),
+        DepositForfeitBuyer => HienThi.Chon("Tịch thu cọc do người mua bùng kèo", "Buyer Deposit Forfeited"),
+        DepositForfeitSeller => HienThi.Chon("Phạt cọc do người bán bùng kèo", "Seller Deposit Forfeited"),
+        _ => s
     };
 }
+
+

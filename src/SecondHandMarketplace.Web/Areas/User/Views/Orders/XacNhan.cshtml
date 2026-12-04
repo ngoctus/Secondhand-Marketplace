@@ -59,50 +59,23 @@
         {
             <div class="card border-0 shadow-sm rounded-4 bg-white p-4 mb-4">
                 <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
-                    <i class="bi bi-qr-code-scan fs-4 text-primary"></i>
+                    <i class="bi bi-credit-card-2-front fs-4 text-primary"></i>
                     <div>
-                        <h5 class="fw-bold text-dark mb-0">@L["OrderConfirm_VietQrHeader"]</h5>
-                        <div class="text-muted small">@L["OrderConfirm_VietQrSubtitle"]</div>
+                        <h5 class="fw-bold text-dark mb-0">@HienThi.Chon("Hoàn tất thanh toán qua VNPay", "Complete Payment via VNPay")</h5>
+                        <div class="text-muted small">@HienThi.Chon("Các đơn hàng đang được giữ chỗ trong 15 phút. Chọn từng đơn để thanh toán an toàn qua cổng VNPay Escrow.", "Orders are reserved for 15 minutes. Select each order to pay securely via VNPay Escrow.")</div>
                     </div>
                 </div>
 
                 @foreach (var don in unpaidBankOrders)
                 {
-                    <div class="border rounded-3 p-3 mb-3">
-                        <div class="d-flex justify-content-between flex-wrap gap-2 mb-3">
-                            <strong>@string.Format(L["OrderConfirm_OrderShopLabel"].Value, don.MaDon, don.TenShop)</strong>
-                            <strong class="text-success">@don.TongTien.ToString("N0") ₫</strong>
+                    <div class="border rounded-3 p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div>
+                            <div class="fw-bold text-dark">@string.Format(L["OrderConfirm_OrderShopLabel"].Value, don.MaDon, don.TenShop)</div>
+                            <div class="text-success fw-bold mt-1">@HienThi.Tien(don.TongTien)</div>
                         </div>
-                        @if (don.ThanhToanShop?.CoTheChuyenKhoan == true)
-                        {
-                            <partial name="_VietQRCard" model='new SecondHandMarketplace.Web.Models.ViewModels.Orders.VietQrViewModel {
-                                SoTien = don.TongTien,
-                                NoiDung = "REMARKET " + don.MaDon,
-                                NganHang = don.ThanhToanShop.NganHang!,
-                                MaNganHang = don.ThanhToanShop.MaNganHang!,
-                                SoTaiKhoan = don.ThanhToanShop.SoTaiKhoan!,
-                                ChuTaiKhoan = don.ThanhToanShop.TenChuTaiKhoan!,
-                                MaDonHang = don.MaDonHang,
-                                MaDon = don.MaDon,
-                                ChoPhepXacNhan = true,
-                                ReturnUrl = Context.Request.Path + Context.Request.QueryString
-                            }' />
-                        }
-                        else
-                        {
-                            <partial name="_VietQRCard" model='new SecondHandMarketplace.Web.Models.ViewModels.Orders.VietQrViewModel {
-                                SoTien = don.TongTien,
-                                NoiDung = "REMARKET " + don.MaDon,
-                                NganHang = "VietinBank",
-                                MaNganHang = "970415",
-                                SoTaiKhoan = "119002953584",
-                                ChuTaiKhoan = "PHAN HIEU TRUONG DH GTVT TAI TPHCM",
-                                MaDonHang = don.MaDonHang,
-                                MaDon = don.MaDon,
-                                ChoPhepXacNhan = true,
-                                ReturnUrl = Context.Request.Path + Context.Request.QueryString
-                            }' />
-                        }
+                        <a href="/User/Payments/Checkout?orderId=@don.MaDonHang" class="btn btn-primary rounded-pill px-4 fw-semibold">
+                            <i class="bi bi-credit-card-2-front me-1"></i> @HienThi.Chon("Thanh toán qua VNPay", "Pay with VNPay")
+                        </a>
                     </div>
                 }
             </div>
@@ -177,7 +150,7 @@
                                 <span class="badge @(don.TrangThaiThanhToan == "PAID" ? "bg-success" : don.TrangThaiThanhToan == "REFUNDED" ? "bg-info text-dark" : "bg-warning text-dark") rounded-pill px-2 py-1 small">
                                     @HienThi.TrangThaiThanhToan(don.TrangThaiThanhToan)
                                 </span>
-                                <span class="fw-bold text-success">@don.TongTien.ToString("N0") ₫</span>
+                                <span class="fw-bold text-success">@HienThi.Tien(don.TongTien)</span>
                             </div>
                         </div>
 
@@ -195,7 +168,7 @@
                                             @sp.TenSanPham
                                         </div>
                                         <div class="small text-muted font-monospace text-nowrap">
-                                            @sp.Gia.ToString("N0") ₫
+                                            @HienThi.Tien(sp.Gia)
                                         </div>
                                     </div>
                                 }

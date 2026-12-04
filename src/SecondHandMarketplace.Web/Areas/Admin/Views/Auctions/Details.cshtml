@@ -1,9 +1,32 @@
 @model AuctionDetailVm
 @{
     ViewData["Title"] = string.Format(L["E_AuctionSessionTitle"].Value, Model.Id);
+    ViewData["HasBackLink"] = true;
     var open = Model.Status is "RUNNING" or "SCHEDULED" or "ENDING";
+    var rawReturnUrl = ViewBag.ReturnUrl as string;
+    if (string.IsNullOrWhiteSpace(rawReturnUrl))
+    {
+        rawReturnUrl = Context.Request.Query["returnUrl"].ToString();
+    }
+    var safeReturnUrl = !string.IsNullOrWhiteSpace(rawReturnUrl) && Url.IsLocalUrl(rawReturnUrl) ? rawReturnUrl : null;
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
 }
-<p class="muted mt-3"><a class="text-decoration-none" asp-action="Index">← @L["E_AuctionSessionsList"]</a></p>
+<div>
+    @if (safeReturnUrl is not null)
+    {
+        <a class="admin-back-link" href="@safeReturnUrl">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@HienThi.NhanQuayLaiAdmin(safeReturnUrl)</span>
+        </a>
+    }
+    else
+    {
+        <a class="admin-back-link" asp-action="Index">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>@L["E_AuctionSessionsList"]</span>
+        </a>
+    }
+</div>
 <div class="page-head">
     <div><h2>@string.Format(L["E_AuctionSessionTitle"].Value, Model.Id) · @Model.ProductName</h2><p class="muted">@L["E_AuctionShopPrefix", Model.ShopName]</p></div>
     <span class="@HienThi.LopTrangThai(Model.Status)">@HienThi.TrangThaiPhien(Model.Status)</span>
@@ -23,7 +46,7 @@
     @if (Model.Status == "ENDED" && Model.WinnerName is not null)
     {
         <p class="mt-2 mb-0">@L["E_AuctionWinnerAdmin", Model.WinnerName, HienThi.Tien(Model.WinningPrice ?? 0)]
-            @if (Model.OrderId.HasValue) { <text> · </text><a asp-controller="Orders" asp-action="Details" asp-route-id="@Model.OrderId">@L["E_AuctionViewOrder"]</a> }
+            @if (Model.OrderId.HasValue) { <text> · </text><a asp-controller="Orders" asp-action="Details" asp-route-id="@Model.OrderId" asp-route-returnUrl="@currentUrl">@L["E_AuctionViewOrder"]</a> }
         </p>
     }
     @if (Model.Status == "CANCELLED")

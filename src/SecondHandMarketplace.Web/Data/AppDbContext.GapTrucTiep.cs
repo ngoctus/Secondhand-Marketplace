@@ -7,9 +7,5 @@ namespace SecondHandMarketplace.Web.Data;
 public partial class AppDbContext
 {
     public DbSet<DonHangGapTrucTiep> DonHangGapTrucTieps => Set<DonHangGapTrucTiep>();
-
-    partial void ConfigureGapTrucTiep(ModelBuilder modelBuilder)
-    {
-        modelBuilder.ApplyConfiguration(new DonHangGapTrucTiepConfig());
-    }
+    public DbSet<DonHangGapTrucTiepDeXuat> DonHangGapTrucTiepDeXuats => Set<DonHangGapTrucTiepDeXuat>();
 }

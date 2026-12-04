@@ -27,7 +27,11 @@ public sealed class PasswordResetService(
         var now = DateTime.UtcNow;
         var latest = await db.PasswordResetOtps.Where(x => x.Email == email)
             .OrderByDescending(x => x.CreatedAtUtc).FirstOrDefaultAsync(cancellationToken);
-        if (latest is not null && latest.CreatedAtUtc > now.AddMinutes(-1)) return true;
+        if (latest is not null && latest.CreatedAtUtc > now.AddSeconds(-55))
+        {
+            logger.LogInformation("[OTP-RESET] Cooldown 55s đang hiệu lực cho {Email}, bỏ qua gửi trùng.", email);
+            return true;
+        }
 
         foreach (var old in await db.PasswordResetOtps.Where(x => x.Email == email && x.UsedAtUtc == null).ToListAsync(cancellationToken))
             old.UsedAtUtc = now;
@@ -38,7 +42,7 @@ public sealed class PasswordResetService(
             Email = email,
             CodeProtected = _protector.Protect(code),
             CreatedAtUtc = now,
-            ExpiresAtUtc = now.AddMinutes(10)
+            ExpiresAtUtc = now.AddMinutes(2)
         };
         db.PasswordResetOtps.Add(otp);
         await db.SaveChangesAsync(cancellationToken);
@@ -48,7 +52,7 @@ public sealed class PasswordResetService(
             var safeCode = System.Net.WebUtility.HtmlEncode(code);
             logger.LogInformation("[OTP-RESET] Đã gửi mã xác nhận đặt lại mật khẩu cho {Email}", email);
             await emailSender.SendAsync(email, "Mã xác nhận đổi / đặt lại mật khẩu Re:Market",
-                $"<p>Bạn vừa yêu cầu xác thực OTP để đổi hoặc đặt lại mật khẩu Re:Market.</p><p>Mã xác nhận của bạn là: <strong style='font-size:24px;letter-spacing:4px'>{safeCode}</strong></p><p>Mã có hiệu lực trong 10 phút. Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>", cancellationToken);
+                $"<p>Bạn vừa yêu cầu xác thực OTP để đổi hoặc đặt lại mật khẩu Re:Market.</p><p>Mã xác nhận của bạn là: <strong style='font-size:24px;letter-spacing:4px'>{safeCode}</strong></p><p>Mã có hiệu lực trong 2 phút. Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>", cancellationToken);
             return true;
         }
         catch (OperationCanceledException oce)

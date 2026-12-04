@@ -11,5 +11,6 @@ public interface IDisputeService
     Task<TranhChapDetailViewModel?> LayChiTietTranhChapAsync(int maTranhChap);
     Task<List<TranhChapDetailViewModel>> LayDanhSachTranhChapNguoiDungAsync(int maNguoiDung);
     Task<AdminDisputeListViewModel> LayDanhSachTranhChapAdminAsync(string? trangThai, int page = 1, int pageSize = 10);
+    Task<AdminDisputeListViewModel> LayDanhSachTranhChapAdminAsync(string? trangThai, string? q, int page = 1, int pageSize = 10);
     Task<(bool ThanhCong, string? ThongBao)> XuLyTranhChapAdminAsync(int maTranhChap, int adminId, string phanQuyet, string? ghiChu);
 }

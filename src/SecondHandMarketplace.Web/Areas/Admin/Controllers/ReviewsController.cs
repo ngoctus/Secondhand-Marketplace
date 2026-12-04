@@ -30,11 +30,12 @@ public sealed class ReviewsController(
     }
 
     [HttpGet]
-    public async Task<IActionResult> Details(int id, int page = 1, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Details(int id, int page = 1, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         var shop = await LayShopAsync(id, cancellationToken);
         if (shop is null) return NotFound();
 
+        ViewBag.ReturnUrl = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl) ? returnUrl : null;
         var danhGias = await reviews.LayDanhGiaTheoShopAsync(
             id, page, pageSize: 10, chiLayTatCa: true, cancellationToken);
 
