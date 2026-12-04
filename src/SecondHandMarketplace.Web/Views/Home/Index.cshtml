@@ -24,50 +24,181 @@
         => noiDung.Length <= 180 ? noiDung : noiDung.Substring(0, 180).TrimEnd() + "…";
 }
 
-<!-- 1. HERO SECTION (Ảnh 2) -->
-<section class="landing-hero">
-    <div data-rm-reveal="left">
-        <div class="hero-sublabel">@L["Home_Sublabel"]</div>
-        <h1 class="hero-heading">@L["Home_HeroLine1"]<br />@L["Home_HeroLine2"]</h1>
-        <p class="hero-desc">
-            @L["Home_HeroDesc"]
-        </p>
-        <div class="hero-actions">
-            <a asp-controller="Products" asp-action="Index" class="btn-rm-primary rm-cta-pulse">@L["Home_CtaExplore"]</a>
-            @if (User.Identity?.IsAuthenticated == true)
-            {
-                @if (User.IsInRole("USER"))
-                {
-                    <a asp-area="User" asp-controller="Products" asp-action="Create" class="btn-rm-secondary">@L["Home_CtaSell"]</a>
+<link rel="stylesheet" href="~/css/features/home-ad-banner.css" asp-append-version="true" />
+
+@{
+    var activeBanners = Model.Banners;
+    var promoDeals = Model.SanPhamNoiBat
+        .Concat(Model.TabsDanhMuc.SelectMany(t => t.SanPhams))
+        .GroupBy(p => p.Id)
+        .Select(g => g.First())
+        .Take(5)
+        .ToList();
+}
+
+<!-- 1. HERO BANNER QUẢNG CÁO (2/3 Carousel + 1/3 Banner phụ + 5 Quick Icons) -->
+<section class="rm-ad-hero-wrap" aria-label="@HienThi.Chon("Banner quảng cáo nổi bật", "Featured promotions")">
+    <div class="rm-ad-hero-grid">
+        <!-- Carousel chính bên trái (2/3) -->
+        <div class="rm-ad-carousel-box">
+            <div id="rmHomeAdCarousel" class="carousel slide" data-bs-ride="carousel" data-bs-interval="4500">
+                @{
+                    var slideCount = activeBanners.Count > 0 ? activeBanners.Count : 3;
                 }
-            }
-            else
-            {
-                <a asp-area="" asp-controller="Account" asp-action="Login" asp-route-returnUrl="/User/Products/Create" class="btn-rm-secondary">@L["Home_CtaSell"]</a>
-            }
+                <div class="carousel-indicators mb-2">
+                    @for (var i = 0; i < slideCount; i++)
+                    {
+                        <button type="button" data-bs-target="#rmHomeAdCarousel" data-bs-slide-to="@i"
+                                class="@(i == 0 ? "active" : null)" aria-current="@(i == 0 ? "true" : null)"
+                                aria-label="Slide @(i + 1)"></button>
+                    }
+                </div>
+                <div class="carousel-inner">
+                    @if (activeBanners.Count > 0)
+                    {
+                        @for (var i = 0; i < activeBanners.Count; i++)
+                        {
+                            var b = activeBanners[i];
+                            var href = string.IsNullOrWhiteSpace(b.LienKet) ? Url.Action("Index", "Products") : b.LienKet;
+                            <div class="carousel-item @(i == 0 ? "active" : null)">
+                                <a href="@href" class="rm-ad-slide-link" title="@b.TieuDe">
+                                    <img src="@b.DuongDanAnh" alt="@b.TieuDe" class="rm-ad-slide-img" />
+                                </a>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="carousel-item active">
+                            <a asp-controller="Products" asp-action="Index" class="rm-ad-slide-link">
+                                <div class="rm-ad-slide-promo">
+                                    <span class="rm-ad-pill"><i class="bi bi-stars"></i> Re:Market Mega Deal</span>
+                                    <div class="rm-ad-slide-title">@HienThi.Chon("Săn Đồ Cũ Chất Lượng · Áp Kép Voucher Shop & Sàn", "Hunt Quality Pre-Loved Deals · Stack Shop & Platform Vouchers")</div>
+                                    <div class="rm-ad-slide-desc">@HienThi.Chon("Kiểm duyệt AI 100%, giữ tiền Escrow an toàn đến khi bạn nhận hàng ưng ý.", "100% AI-moderated listings with safe Escrow protection until delivery.")</div>
+                                    <span class="rm-ad-slide-cta">@HienThi.Chon("Khám phá ngay", "Explore now") <i class="bi bi-arrow-right"></i></span>
+                                </div>
+                            </a>
+                        </div>
+                        <div class="carousel-item">
+                            <a asp-controller="PublicAuctions" asp-action="Index" class="rm-ad-slide-link">
+                                <div class="rm-ad-slide-promo is-alt">
+                                    <span class="rm-ad-pill"><i class="bi bi-hammer"></i> Live Auction</span>
+                                    <div class="rm-ad-slide-title">@HienThi.Chon("Đấu Giá Đồ Cũ Thời Gian Thực · Chốt Deal Giá Hời", "Real-Time Auctions · Win Rare Items for Less")</div>
+                                    <div class="rm-ad-slide-desc">@HienThi.Chon("Theo dõi từng lượt đặt giá trực tiếp, minh bạch và công bằng cho cả người mua lẫn người bán.", "Live bidding updates, transparent countdowns, and verified sellers.")</div>
+                                    <span class="rm-ad-slide-cta">@HienThi.Chon("Vào phòng đấu giá", "Join auctions") <i class="bi bi-arrow-right"></i></span>
+                                </div>
+                            </a>
+                        </div>
+                        <div class="carousel-item">
+                            <a asp-area="User" asp-controller="Products" asp-action="Create" class="rm-ad-slide-link">
+                                <div class="rm-ad-slide-promo is-warm">
+                                    <span class="rm-ad-pill"><i class="bi bi-shop"></i> Seller Channel</span>
+                                    <div class="rm-ad-slide-title">@HienThi.Chon("Thanh Lý Nhanh Trong 1 Phút · AI Hỗ Trợ Soạn Tin & Video", "Sell in 1 Minute · AI Listing Optimizer & Real Video")</div>
+                                    <div class="rm-ad-slide-desc">@HienThi.Chon("Đăng kèm video thực tế, tự tạo Voucher Shop thu hút khách mua và đối soát ví minh bạch.", "Attach product videos, launch Shop Vouchers, and track your Escrow wallet.")</div>
+                                    <span class="rm-ad-slide-cta">@HienThi.Chon("Đăng bán ngay", "Start selling") <i class="bi bi-arrow-right"></i></span>
+                                </div>
+                            </a>
+                        </div>
+                    }
+                </div>
+                <button class="carousel-control-prev" type="button" data-bs-target="#rmHomeAdCarousel" data-bs-slide="prev" aria-label="Previous">
+                    <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+                </button>
+                <button class="carousel-control-next" type="button" data-bs-target="#rmHomeAdCarousel" data-bs-slide="next" aria-label="Next">
+                    <span class="carousel-control-next-icon" aria-hidden="true"></span>
+                </button>
+            </div>
         </div>
-        <div class="hero-stats">
-            <div class="hero-stat-item">
-                <b data-rm-count="@(Model.TongSanPham > 0 ? Model.TongSanPham : 100)" data-rm-suffix="+">@(Model.TongSanPham > 0 ? Model.TongSanPham.ToString("N0") + "+" : "100+")</b>
-                <span>@L["Home_StatProducts"]</span>
-            </div>
-            <div class="hero-stat-item">
-                <b data-rm-count="@(Model.TongNguoiBan > 0 ? Model.TongNguoiBan : 50)" data-rm-suffix="+">@(Model.TongNguoiBan > 0 ? Model.TongNguoiBan.ToString("N0") + "+" : "50+")</b>
-                <span>@L["Home_StatSellers"]</span>
-            </div>
-            <div class="hero-stat-item">
-                <b data-rm-count="100" data-rm-suffix="%">100%</b>
-                <span>@L["Home_StatModerated"]</span>
-            </div>
+
+        <!-- 2 Banner phụ xếp chồng bên phải (1/3) -->
+        <div class="rm-ad-side-stack">
+            <a asp-controller="Products" asp-action="Index" class="rm-ad-side-card is-voucher">
+                <div>
+                    <span class="rm-ad-side-tag"><i class="bi bi-ticket-perforated me-1"></i> Voucher Kép</span>
+                    <div class="rm-ad-side-title">@HienThi.Chon("Giảm Kép Shop + Sàn", "Double Voucher Savings")</div>
+                    <div class="rm-ad-side-sub">@HienThi.Chon("Áp cùng lúc mã Shop & mã Sàn khi Checkout", "Stack Shop & Platform vouchers at checkout")</div>
+                </div>
+                <div class="small fw-bold">@HienThi.Chon("Săn mã ngay", "Grab deals") <i class="bi bi-chevron-right"></i></div>
+            </a>
+            <a asp-controller="PublicAuctions" asp-action="Index" class="rm-ad-side-card is-auction">
+                <div>
+                    <span class="rm-ad-side-tag"><i class="bi bi-lightning-charge me-1"></i> Deal Hot</span>
+                    <div class="rm-ad-side-title">@HienThi.Chon("Đấu Giá Đồ Hiếm Mỗi Ngày", "Daily Live Auctions")</div>
+                    <div class="rm-ad-side-sub">@HienThi.Chon("Trả giá minh bạch · Bảo vệ người mua Escrow", "Live bidding · Safe Escrow protection")</div>
+                </div>
+                <div class="small fw-bold">@HienThi.Chon("Xem phiên đang mở", "View live auctions") <i class="bi bi-chevron-right"></i></div>
+            </a>
         </div>
     </div>
-    <div class="hero-image-box" data-rm-reveal="pop" data-rm-media>
-        <img src="~/images/hero-marketplace.jpg"
-             alt="@L["Home_HeroImageAlt"]"
-             class="hero-image"
-             asp-append-version="true" />
+
+    <!-- Dải 5 Icon Truy cập nhanh -->
+    <div class="rm-ad-shortcuts">
+        <a asp-controller="Products" asp-action="Index" class="rm-ad-shortcut-item">
+            <span class="rm-ad-shortcut-icon"><i class="bi bi-bag-heart"></i></span>
+            <span>@HienThi.Chon("Khám phá đồ cũ", "Browse Items")</span>
+        </a>
+        <a asp-controller="PublicAuctions" asp-action="Index" class="rm-ad-shortcut-item">
+            <span class="rm-ad-shortcut-icon"><i class="bi bi-hammer"></i></span>
+            <span>@HienThi.Chon("Đấu giá Live", "Live Auctions")</span>
+        </a>
+        <a href="#rm-promo-mall" class="rm-ad-shortcut-item">
+            <span class="rm-ad-shortcut-icon"><i class="bi bi-ticket-perforated"></i></span>
+            <span>@HienThi.Chon("Săn Deal & Voucher", "Deals & Vouchers")</span>
+        </a>
+        <a asp-area="User" asp-controller="Products" asp-action="Create" class="rm-ad-shortcut-item">
+            <span class="rm-ad-shortcut-icon"><i class="bi bi-plus-circle"></i></span>
+            <span>@HienThi.Chon("Đăng bán nhanh", "Sell Now")</span>
+        </a>
+        <a asp-area="User" asp-controller="SellerWallet" asp-action="Index" class="rm-ad-shortcut-item">
+            <span class="rm-ad-shortcut-icon"><i class="bi bi-wallet2"></i></span>
+            <span>@HienThi.Chon("Ví & Voucher Shop", "Shop Wallet")</span>
+        </a>
     </div>
 </section>
+
+<!-- 1a. KHỐI GỢI Ý CHO BẠN HÔM NAY (1 thanh bar trên + 1 hàng 5 sản phẩm dưới) -->
+@if (promoDeals.Count > 0)
+{
+    <section id="rm-promo-mall" class="rm-promo-mall-box" data-rm-reveal>
+        <div class="rm-deal-bar">
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                <span class="rm-deal-bar-title">
+                    <span>@HienThi.Chon("Gợi ý cho bạn hôm nay", "Today's Picks for You")</span>
+                </span>
+                <span class="small opacity-90 d-none d-md-inline">· @HienThi.Chon("Áp kép Voucher Shop & Sàn · Bảo vệ Escrow", "Stack Shop & Platform Vouchers · Escrow Protected")</span>
+            </div>
+            <a asp-controller="Products" asp-action="Index" class="rm-deal-bar-all">
+                @HienThi.Chon("Xem tất cả", "View all")
+            </a>
+        </div>
+
+        <div class="rm-deal-body">
+            <div class="row row-cols-2 row-cols-sm-3 row-cols-lg-5 g-2 rm-promo-deal-row">
+                @foreach (var item in promoDeals)
+                {
+                    var condLabel = HienThi.TenTinhTrang(string.IsNullOrWhiteSpace(item.ConditionName) ? "GOOD" : item.ConditionName);
+                    <div class="col">
+                        <a asp-controller="Products" asp-action="Details" asp-route-id="@item.Id" class="rm-promo-deal-item h-100">
+                            <div class="rm-promo-deal-media">
+                                <img src="@(string.IsNullOrWhiteSpace(item.ImageUrl) ? "/uploads/products/placeholder.svg" : item.ImageUrl)" alt="@item.Name" loading="lazy" data-fallback />
+                                <span class="rm-promo-deal-ship">@condLabel</span>
+                            </div>
+                            <div class="rm-promo-deal-name">@item.Name</div>
+                            <div class="rm-promo-deal-price">@HienThi.Tien(item.Price)</div>
+                            <div class="rm-promo-deal-tags">
+                                <span class="rm-promo-deal-tag">@HienThi.Chon("Voucher kép", "Double Voucher")</span>
+                                <span class="rm-promo-deal-tag is-sage">Escrow</span>
+                            </div>
+                            <div class="rm-promo-deal-shop">
+                                <i class="bi bi-shop me-1"></i>@(string.IsNullOrWhiteSpace(item.ShopName) ? "Re:Market" : item.ShopName)
+                            </div>
+                        </a>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
 
 <!-- 1b. ĐẤU GIÁ NỔI BẬT (thay thế khối banner) -->
 <section class="landing-section rm-home-auction" data-rm-reveal>

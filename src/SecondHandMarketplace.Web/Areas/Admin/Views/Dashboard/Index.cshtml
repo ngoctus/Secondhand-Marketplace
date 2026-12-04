@@ -72,6 +72,14 @@
         <p class="muted">@L["E_AdminDashSubtitle"]</p>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
+        <a class="btn-rm-outline btn-sm text-decoration-none" asp-area="Admin" asp-controller="Commissions" asp-action="Index">
+            <i class="bi bi-percent" aria-hidden="true"></i>
+            <span>@(HienThi.LaTiengAnh ? "Commissions & Escrow" : "Hoa hồng & Sổ cái")</span>
+        </a>
+        <a class="btn-rm-outline btn-sm text-decoration-none" asp-area="Admin" asp-controller="Promotions" asp-action="Index">
+            <i class="bi bi-ticket-perforated" aria-hidden="true"></i>
+            <span>@(HienThi.LaTiengAnh ? "Platform Vouchers" : "Voucher Sàn")</span>
+        </a>
         <a class="btn-rm-outline btn-sm text-decoration-none" asp-action="ExportCsv" title="@L["E_DashboardExportHint"]">
             <i class="bi bi-download" aria-hidden="true"></i>
             <span>@L["E_ExportCsv"]</span>
