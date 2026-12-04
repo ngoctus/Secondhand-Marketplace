@@ -8,6 +8,8 @@ public class DonHangGapTrucTiep
     public int MaDonHang { get; set; }
     public DateTime? ThoiGianHenUtc { get; set; }
     public string DiaDiemHen { get; set; } = string.Empty;
+    public double? ViDoDiemHen { get; set; }
+    public double? KinhDoDiemHen { get; set; }
     public string? GhiChuAnToan { get; set; }
     public decimal TienCocYeuCau { get; set; }
     public string TrangThaiCoc { get; set; } = "KHONG_COC";

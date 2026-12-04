@@ -1,6 +1,8 @@
 @model SecondHandMarketplace.Web.Models.ViewModels.Orders.CheckoutViewModel
+@inject IConfiguration MapConfiguration
 @{
     ViewData["Title"] = L["Checkout_Title"];
+    var mapStyleUrl = MapConfiguration["Maps:StyleUrl"] ?? "https://osrmroute.com/api/basemaps/light";
 }
 
 <div class="container my-4" style="max-width: 1080px;">
@@ -183,6 +185,28 @@
                         </div>
                         <span asp-validation-for="DiaChiChiTiet" class="text-danger small mt-1 d-block"></span>
                         <div class="form-text text-muted" style="font-size: 11px;">@L["Checkout_AddressHint"]</div>
+                        <button type="button" class="btn-rm-outline btn-sm mt-2" data-profile-locate data-location-reverse-url="/api/maps/reverse" data-location-detail="txtDiaChiChiTiet" data-location-province="kv-MaTinhThanh" data-location-ward="kv-MaPhuongXa">
+                            <i class="bi bi-crosshair me-1" aria-hidden="true"></i>Lấy vị trí hiện tại
+                        </button>
+                        <small class="d-block text-muted mt-1" data-profile-location-status aria-live="polite"></small>
+                    </div>
+
+                    <div class="mb-3" id="carrierSelectionBox" style="display: @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? "none" : "block");">
+                        <label asp-for="DonViVanChuyen" class="form-label fw-semibold small text-dark">
+                            @HienThi.Chon("Hãng giao hàng mong muốn", "Preferred delivery carrier") <span class="text-danger">*</span>
+                        </label>
+                        <select asp-for="DonViVanChuyen" id="DonViVanChuyen" class="form-select rounded-3">
+                            <option value="GHN">Giao Hàng Nhanh (GHN)</option>
+                            <option value="GHTK">Giao Hàng Tiết Kiệm (GHTK)</option>
+                            <option value="Viettel Post">Viettel Post</option>
+                            <option value="J&amp;T Express">J&amp;T Express</option>
+                            <option value="SPX Express">SPX Express</option>
+                            <option value="Đơn vị khác">@HienThi.Chon("Đơn vị khác", "Other carrier")</option>
+                        </select>
+                        <span asp-validation-for="DonViVanChuyen" class="text-danger small mt-1 d-block"></span>
+                        <div class="form-text text-muted" style="font-size: 11px;">
+                            @HienThi.Chon("Đây là hãng bạn ưu tiên. Phí được chốt theo ước tính của Re:Market, chưa phải báo giá trực tiếp từ hãng. Nếu shop phải đổi hãng, phí đơn không tự đổi; mọi khoản chênh lệch cần được hai bên thống nhất riêng, không thu thêm qua hệ thống.", "This is your preferred carrier. The order uses Re:Market's estimate, not a live carrier quote. If the seller changes carrier, the order fee stays fixed; agree any price difference separately, outside the platform.")
+                        </div>
                     </div>
 
                     <input type="hidden" asp-for="DiaChiNhan" id="hiddenDiaChiNhan" />
@@ -227,11 +251,11 @@
                             <li>
                                 @if (cocDeXuat > 0)
                                 {
-                                    @Html.Raw(HienThi.Chon($"Đơn từ 500.000đ trở lên áp dụng mức cọc giữ chỗ đề xuất <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) để bảo vệ 2 bên.", $"Orders from 500,000 VND apply a recommended <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) holding deposit."))
+                                    @Html.Raw(HienThi.Chon($"Đơn từ {HienThi.Tien(500_000m)} áp dụng cọc giữ chỗ <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) bảo vệ 2 bên.", $"Orders from {HienThi.Tien(500_000m)} apply a <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) holding deposit."))
                                 }
                                 else
                                 {
-                                    @HienThi.Chon("Đơn dưới 500.000đ: Miễn phí cọc giữ chỗ (0đ).", "Orders under 500,000 VND: No deposit required (0 VND).")
+                                    @HienThi.Chon($"Đơn dưới {HienThi.Tien(500_000m)}: Miễn cọc giữ chỗ.", $"Orders under {HienThi.Tien(500_000m)}: No deposit required.")
                                 }
                             </li>
                         </ul>
@@ -431,9 +455,25 @@
                         <div class="d-flex justify-content-between mb-2 small">
                             <span class="text-muted">@L["Checkout_ShippingFee"]</span>
                             <span class="fw-semibold text-success" id="phiVanChuyenTxt">
-                                @(Model.PhiVanChuyen == 0 ? L["Checkout_FreeShipping"].Value : Model.PhiVanChuyen.ToString("N0") + " ₫")
+                                @(Model.PhiVanChuyen == 0 ? L["Checkout_FreeShipping"].Value : HienThi.Tien(Model.PhiVanChuyen))
                             </span>
                         </div>
+                        <div class="d-flex justify-content-between mb-2 small" id="selectedCarrierSummary">
+                            <span class="text-muted">@HienThi.Chon("Hãng ưu tiên", "Preferred carrier")</span>
+                            <span class="fw-semibold text-dark" id="selectedCarrierTxt">@Model.DonViVanChuyen</span>
+                        </div>
+                        <div id="shippingBreakdown" class="mb-2">
+                            @foreach (var fee in Model.PhiVanChuyenTheoShop)
+                            {
+                                <div class="d-flex justify-content-between text-muted" style="font-size: 11px;">
+                                    <span>@fee.TenShop</span>
+                                    <span>@HienThi.Tien(fee.PhiVanChuyen)</span>
+                                </div>
+                            }
+                        </div>
+                        <p class="small text-muted mb-2" style="font-size: 11px;">
+                            @HienThi.Chon("Phí ước tính riêng cho từng shop theo hãng và địa bàn; chưa phải giá live của hãng. Phí đã chốt không tự đổi nếu shop gửi bằng hãng khác; hai bên cần thống nhất riêng mọi khoản chênh lệch.", "Estimated per shop by carrier and delivery area; not a live carrier quote. The agreed fee stays fixed if the seller ships with another carrier; agree any difference separately.")
+                        </p>
                         <div class="d-flex justify-content-between align-items-baseline pt-2 border-top">
                             <span class="fw-bold text-dark fs-6">@L["Checkout_TotalPayment"]</span>
                             <span class="h4 fw-bold text-success mb-0" id="tongThanhToanTxt">
@@ -574,7 +614,11 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css" />
+    <script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
     <script src="~/js/khu-vuc.js" asp-append-version="true"></script>
+    <script src="~/js/profile-address-location.js" asp-append-version="true"></script>
+    <script src="~/js/smart-meetup-map.js" asp-append-version="true"></script>
     <script>
     document.addEventListener('DOMContentLoaded', function () {
         const paymentRadios = document.querySelectorAll('input[name="PhuongThucThanhToan"]');
@@ -909,40 +953,90 @@
 
             const tienHang = @Model.TienHang.ToString(System.Globalization.CultureInfo.InvariantCulture);
             let currentPhiVc = @Model.PhiVanChuyen.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            const rmCurrency = {
+                symbol: '@SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.Symbol',
+                rate: @SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.RateFromVnd.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                decimals: @SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.DecimalPlaces,
+                symbolAfter: @(SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.SymbolAfterAmount ? "true" : "false")
+            };
+            function formatMoney(vnd) {
+                const converted = (Number(vnd) || 0) * rmCurrency.rate;
+                if (rmCurrency.decimals > 0) {
+                    const num = converted.toLocaleString('en-US', { minimumFractionDigits: rmCurrency.decimals, maximumFractionDigits: rmCurrency.decimals });
+                    return rmCurrency.symbolAfter ? `${num} ${rmCurrency.symbol}` : `${rmCurrency.symbol}${num}`;
+                }
+                return Math.round(converted).toLocaleString('vi-VN') + ' ₫';
+            }
             const phiVcTxt = document.getElementById('phiVanChuyenTxt');
             const totalTxt = document.getElementById('tongThanhToanTxt');
             const inputPhiVc = document.getElementById('PhiVanChuyen');
             const meetupBox = document.getElementById('meetupAssuranceBox');
+            const carrierSelect = document.getElementById('DonViVanChuyen');
+            const carrierBox = document.getElementById('carrierSelectionBox');
+            const carrierSummary = document.getElementById('selectedCarrierSummary');
+            const carrierText = document.getElementById('selectedCarrierTxt');
+            const shippingBreakdown = document.getElementById('shippingBreakdown');
+
+            function renderShippingBreakdown(lines) {
+                if (!shippingBreakdown) return;
+                shippingBreakdown.replaceChildren();
+                (Array.isArray(lines) ? lines : []).forEach(line => {
+                    const row = document.createElement('div');
+                    row.className = 'd-flex justify-content-between text-muted';
+                    row.style.fontSize = '11px';
+                    const shop = document.createElement('span');
+                    shop.textContent = line.tenShop || 'Shop';
+                    const fee = document.createElement('span');
+                    fee.textContent = formatMoney(line.phiVanChuyen);
+                    row.append(shop, fee);
+                    shippingBreakdown.appendChild(row);
+                });
+                if (selectedVal === 'GAP_TRUC_TIEP') shippingBreakdown.style.display = 'none';
+                else shippingBreakdown.style.display = lines && lines.length ? 'block' : 'none';
+            }
 
             function renderTotals(phi) {
                 currentPhiVc = Number(phi) || 0;
                 if (selectedVal === 'GAP_TRUC_TIEP') {
                     if (phiVcTxt) phiVcTxt.textContent = freeShippingZeroText;
-                    if (totalTxt) totalTxt.textContent = tienHang.toLocaleString('vi-VN') + ' ₫';
+                    if (totalTxt) totalTxt.textContent = formatMoney(tienHang);
                     if (inputPhiVc) inputPhiVc.value = '0';
                 } else {
-                    if (phiVcTxt) phiVcTxt.textContent = (currentPhiVc === 0 ? freeShippingText : currentPhiVc.toLocaleString('vi-VN') + ' ₫');
-                    if (totalTxt) totalTxt.textContent = (tienHang + currentPhiVc).toLocaleString('vi-VN') + ' ₫';
+                    if (phiVcTxt) phiVcTxt.textContent = (currentPhiVc === 0 ? freeShippingText : formatMoney(currentPhiVc));
+                    if (totalTxt) totalTxt.textContent = formatMoney(tienHang + currentPhiVc);
                     if (inputPhiVc) inputPhiVc.value = String(currentPhiVc);
                 }
             }
 
             if (selectedVal === 'GAP_TRUC_TIEP') {
                 if (meetupBox) meetupBox.style.display = 'block';
+                if (carrierBox) carrierBox.style.display = 'none';
+                if (carrierSummary) carrierSummary.style.display = 'none';
+                if (shippingBreakdown) shippingBreakdown.style.display = 'none';
                 if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = meetupLocationText;
                 if (txtDiaChiChiTiet) txtDiaChiChiTiet.placeholder = meetupPlaceholderText;
                 renderTotals(0);
             } else {
                 if (meetupBox) meetupBox.style.display = 'none';
+                if (carrierBox) carrierBox.style.display = 'block';
+                if (carrierSummary) carrierSummary.style.display = 'flex';
+                if (shippingBreakdown && shippingBreakdown.childElementCount > 0) shippingBreakdown.style.display = 'block';
+                if (carrierText && carrierSelect) carrierText.textContent = carrierSelect.options[carrierSelect.selectedIndex]?.text || carrierSelect.value;
                 if (lblDiaChiChiTiet) lblDiaChiChiTiet.textContent = deliveryAddressText;
                 if (txtDiaChiChiTiet) txtDiaChiChiTiet.placeholder = addressPlaceholderText;
                 const tinhSelect = document.querySelector('select[name="MaTinhThanh"]');
                 const xaSelect = document.querySelector('select[name="MaPhuongXa"]');
                 const maTinh = tinhSelect ? tinhSelect.value : '';
                 const maXa = xaSelect ? xaSelect.value : '';
-                fetch(`/User/Orders/TinhPhiVanChuyen?maSanPham=@(Model.MaSanPhamMuaNgay?.ToString() ?? "")&soLuong=@Model.SoLuongMuaNgay&maTinhThanh=${encodeURIComponent(maTinh)}&maPhuongXa=${encodeURIComponent(maXa)}&hinhThucNhan=${encodeURIComponent(selectedVal)}`)
+                const carrier = carrierSelect ? carrierSelect.value : 'GHN';
+                fetch(`/User/Orders/TinhPhiVanChuyen?maSanPham=@(Model.MaSanPhamMuaNgay?.ToString() ?? "")&soLuong=@Model.SoLuongMuaNgay&maTinhThanh=${encodeURIComponent(maTinh)}&maPhuongXa=${encodeURIComponent(maXa)}&hinhThucNhan=${encodeURIComponent(selectedVal)}&donViVanChuyen=${encodeURIComponent(carrier)}`)
                     .then(r => r.ok ? r.json() : null)
-                    .then(d => { if (d && typeof d.phiVanChuyen === 'number') renderTotals(d.phiVanChuyen); else renderTotals(currentPhiVc); })
+                    .then(d => {
+                        if (d && typeof d.phiVanChuyen === 'number') {
+                            renderTotals(d.phiVanChuyen);
+                            renderShippingBreakdown(d.phiVanChuyenTheoShop);
+                        } else renderTotals(currentPhiVc);
+                    })
                     .catch(() => renderTotals(currentPhiVc));
             }
         }
@@ -959,6 +1053,8 @@
                 updateDeliveryUI();
             });
         }
+        const carrierSelectEl = document.getElementById('DonViVanChuyen');
+        if (carrierSelectEl) carrierSelectEl.addEventListener('change', updateDeliveryUI);
 
         deliveryRadios.forEach(radio => {
             radio.addEventListener('change', function () {

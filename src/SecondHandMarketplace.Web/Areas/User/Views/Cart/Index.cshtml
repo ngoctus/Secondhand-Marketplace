@@ -22,7 +22,7 @@
     {
         <div class="card text-center p-5 border-0 rounded-4 shadow-sm bg-white my-4 rm-empty-state">
             <div class="card-body">
-                <div class="display-3 text-muted mb-3">&#128722;</div>
+                <div class="rm-empty-icon mx-auto mb-3" aria-hidden="true"><i class="bi bi-cart3"></i></div>
                 <h4 class="fw-bold text-dark mb-2">@L["Cart_EmptyTitle"]</h4>
                 <p class="text-secondary small mb-4">@L["Cart_EmptyDesc"]</p>
                 <a asp-area="" asp-controller="Products" asp-action="Index" class="btn btn-rm-primary px-4 py-2 rounded-pill fw-semibold">
@@ -91,10 +91,10 @@
                                                 </td>
                                                 <td>
                                                     <div class="d-flex align-items-center py-2">
-                                                        <img src="@(string.IsNullOrEmpty(item.AnhDaiDien) ? "https://placehold.co/60x60?text=SP" : item.AnhDaiDien)"
+                                                        <img src="@(string.IsNullOrEmpty(item.AnhDaiDien) ? "/uploads/products/placeholder.svg" : item.AnhDaiDien)"
                                                              alt="@item.TenSanPham" class="rounded-3 me-3 border"
                                                              style="width: 60px; height: 60px; object-fit: cover;"
-                                                             onerror="this.src='https://placehold.co/60x60?text=SP'" />
+                                                             onerror="this.src='/uploads/products/placeholder.svg'" />
                                                         <div>
                                                             <div class="fw-semibold text-truncate" style="max-width: 270px;" title="@item.TenSanPham">
                                                                 <a asp-area="" asp-controller="Products" asp-action="Details" asp-route-id="@item.MaSanPham" 
@@ -197,6 +197,20 @@
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const itemSuffix = '@Html.Raw(L["Cart_ItemCountSuffix"].Value)';
+            const rmCartCurrency = {
+                symbol: '@SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.Symbol',
+                rate: @SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.RateFromVnd.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                decimals: @SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.DecimalPlaces,
+                symbolAfter: @(SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.SymbolAfterAmount ? "true" : "false")
+            };
+            function formatCartMoney(vnd) {
+                const converted = (Number(vnd) || 0) * rmCartCurrency.rate;
+                if (rmCartCurrency.decimals > 0) {
+                    const num = converted.toLocaleString('en-US', { minimumFractionDigits: rmCartCurrency.decimals, maximumFractionDigits: rmCartCurrency.decimals });
+                    return rmCartCurrency.symbolAfter ? `${num} ${rmCartCurrency.symbol}` : `${rmCartCurrency.symbol}${num}`;
+                }
+                return Math.round(converted).toLocaleString('vi-VN') + ' ₫';
+            }
             // Checkbox từng sản phẩm
             const afToken = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
             document.querySelectorAll('.item-checkbox').forEach(function (chk) {
@@ -261,7 +275,7 @@
                     if (chk) chk.setAttribute('data-qty', finalQty);
                     const price = parseFloat(input.getAttribute('data-price') || 0);
                     const lblSub = document.querySelector('.item-subtotal[data-id="' + id + '"]');
-                    if (lblSub) lblSub.innerText = new Intl.NumberFormat('vi-VN').format(price * finalQty) + ' ₫';
+                    if (lblSub) lblSub.innerText = formatCartMoney(price * finalQty);
                     capNhatGiaoDien();
                 }).catch(() => {
                     capNhatGiaoDien();
@@ -303,7 +317,7 @@
                 });
 
                 document.getElementById('lbl-tong-mon').innerText = tongMon + ' ' + itemSuffix;
-                document.getElementById('lbl-tong-tien').innerText = new Intl.NumberFormat('vi-VN').format(tongTien) + ' ₫';
+                document.getElementById('lbl-tong-tien').innerText = formatCartMoney(tongTien);
 
                 const btnCheckout = document.getElementById('btn-checkout');
                 if (btnCheckout) {

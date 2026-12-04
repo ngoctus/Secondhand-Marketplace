@@ -13,6 +13,8 @@ public sealed class DonHangGapTrucTiepConfig : IEntityTypeConfiguration<DonHangG
         e.HasKey(x => x.MaDonHang);
         e.Property(x => x.MaDonHang).ValueGeneratedNever();
         e.Property(x => x.DiaDiemHen).HasMaxLength(500);
+        e.Property(x => x.ViDoDiemHen).HasColumnType("float");
+        e.Property(x => x.KinhDoDiemHen).HasColumnType("float");
         e.Property(x => x.GhiChuAnToan).HasMaxLength(500);
         e.Property(x => x.TienCocYeuCau).HasPrecision(18, 2);
         e.Property(x => x.TrangThaiCoc).IsUnicode(false).HasMaxLength(25);

@@ -101,6 +101,10 @@
                         <label asp-for="DiaChiChiTiet" class="form-label fw-semibold small">@L["Profile_StreetDetail"]</label>
                         <input asp-for="DiaChiChiTiet" class="form-control" maxlength="300" placeholder="@L["Profile_StreetPlaceholder"]" data-gmaps-address="true" autocomplete="off" />
                         <span asp-validation-for="DiaChiChiTiet" class="text-danger small"></span>
+                        <button type="button" class="btn-rm-outline btn-sm mt-2" data-profile-locate data-location-reverse-url="/api/maps/reverse" data-location-detail="DiaChiChiTiet" data-location-province="kv-MaTinhThanh" data-location-ward="kv-MaPhuongXa">
+                            <i class="bi bi-crosshair me-1" aria-hidden="true"></i>Lấy vị trí hiện tại
+                        </button>
+                        <small class="d-block text-muted mt-1" data-profile-location-status aria-live="polite"></small>
                     </div>
                 </div>
 
@@ -258,6 +262,7 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/khu-vuc.js" asp-append-version="true"></script>
+    <script src="~/js/profile-address-location.js" asp-append-version="true"></script>
     <script>
         (() => {
             const input = document.getElementById('avatarFileInput');

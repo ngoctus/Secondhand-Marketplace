@@ -301,7 +301,7 @@
                 @if (Model.HinhThucNhan != "GAP_TRUC_TIEP" && (!string.IsNullOrWhiteSpace(Model.DonViVanChuyen) || !string.IsNullOrWhiteSpace(Model.MaVanDon)))
                 {
                     <div class="mt-2 pt-2 border-top small">
-                        <div><span class="text-muted">@HienThi.Chon("Đơn vị vận chuyển:", "Carrier:")</span> <strong>@(Model.DonViVanChuyen ?? "—")</strong></div>
+                        <div><span class="text-muted">@(string.IsNullOrWhiteSpace(Model.MaVanDon) ? HienThi.Chon("Hãng người mua ưu tiên:", "Buyer preferred carrier:") : HienThi.Chon("Hãng giao hàng thực tế:", "Actual carrier:"))</span> <strong>@(Model.DonViVanChuyen ?? "—")</strong></div>
                         <div><span class="text-muted">@HienThi.Chon("Mã vận đơn:", "Tracking code:")</span> <span class="font-monospace fw-semibold text-primary">@(Model.MaVanDon ?? "—")</span></div>
                         @if (!string.IsNullOrWhiteSpace(Model.GhiChuVanChuyen))
                         {
@@ -404,8 +404,14 @@
                 </div>
                 <div class="d-flex justify-content-between mb-1 small">
                     <span class="text-muted">@L["OrderDetail_ShippingFeeLabel"]</span>
-                    <strong class="text-success">@(Model.PhiVanChuyen == 0 ? L["OrderDetail_FreeShipping"].Value : Model.PhiVanChuyen.ToString("N0") + " ₫")</strong>
+                    <strong class="text-success">@(Model.PhiVanChuyen == 0 ? L["OrderDetail_FreeShipping"].Value : HienThi.Tien(Model.PhiVanChuyen))</strong>
                 </div>
+                @if (Model.HinhThucNhan != "GAP_TRUC_TIEP")
+                {
+                    <p class="small text-muted mb-2" style="font-size: 11px;">
+                        @HienThi.Chon("Mức phí ước tính theo hãng và địa bàn của Re:Market; không phải báo giá trực tiếp từ hãng.", "Re:Market estimate by carrier and area; not a live carrier quote.")
+                    </p>
+                }
                 <div class="d-flex justify-content-between align-items-baseline pt-2 border-top">
                     <span class="fw-bold text-dark">@L["OrderDetail_TotalAmount"]</span>
                     <span class="h5 fw-bold text-success mb-0">@HienThi.Tien(Model.TongTien)</span>

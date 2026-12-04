@@ -44,6 +44,9 @@ public sealed class PaymentGatewayService(
         if (provider is null)
             return new CreatePaymentResult(false, $"Không hỗ trợ cổng thanh toán '{providerCode}'.");
 
+        if (!provider.IsLiveConfigured && (!environment.IsDevelopment() || !options.Value.AllowDevSimulator))
+            return new CreatePaymentResult(false, "Cổng thanh toán chưa được cấu hình. Vui lòng liên hệ quản trị viên.");
+
         var amount = request.CustomAmount is > 0 ? request.CustomAmount.Value : order.TongTien;
         if (amount <= 0)
             return new CreatePaymentResult(false, "Số tiền thanh toán phải lớn hơn 0.");
@@ -145,32 +148,53 @@ public sealed class PaymentGatewayService(
         var parsed = provider.ParseAndVerifyWebhook(queryParams, rawBody, headers);
         var now = DateTime.UtcNow;
 
-        // Idempotency: kiểm tra EventKey đã xử lý chưa
+        if (!parsed.SignatureValid)
+        {
+            // Invalid requests must not claim the provider event key: otherwise an attacker
+            // could poison idempotency and make the real signed callback get skipped.
+            db.NhatKyWebhookThanhToans.Add(new NhatKyWebhookThanhToan
+            {
+                NhaCungCap = provider.ProviderCode,
+                EventKey = $"INVALID:{Guid.NewGuid():N}",
+                MaThamChieu = parsed.TxnRef.Length > 64 ? parsed.TxnRef[..64] : parsed.TxnRef,
+                ChuKyHopLe = false,
+                KetQuaXuLy = "REJECTED: INVALID_SIGNATURE",
+                Payload = parsed.RawPayload,
+                NgayNhan = now
+            });
+            await db.SaveChangesAsync(ct);
+            return new WebhookHandleResult(false, false, "97", "Invalid signature");
+        }
+
+        var eventKey = parsed.EventKey.Length > 150 ? parsed.EventKey[..150] : parsed.EventKey;
         var existingLog = await db.NhatKyWebhookThanhToans
-            .FirstOrDefaultAsync(w => w.NhaCungCap == provider.ProviderCode && w.EventKey == parsed.EventKey, ct);
+            .FirstOrDefaultAsync(w => w.NhaCungCap == provider.ProviderCode && w.EventKey == eventKey, ct);
+        if (existingLog is not null && existingLog.ChuKyHopLe)
+        {
+            var alreadyPaid = await db.GiaoDichNganHangs.AnyAsync(
+                g => g.MaThamChieu == parsed.TxnRef && g.NhaCungCap == provider.ProviderCode && g.TrangThai == "SUCCESS", ct);
+            return new WebhookHandleResult(true, alreadyPaid, "02", "Webhook đã được xử lý trước đó.");
+        }
+
+        // Reclaim keys previously stored by old versions for invalid callbacks.
         if (existingLog is not null)
         {
-            return new WebhookHandleResult(true, true, "02", "Webhook already processed (idempotent)");
+            existingLog.EventKey = $"INVALID:{Guid.NewGuid():N}";
+            existingLog.KetQuaXuLy = "REJECTED: INVALID_SIGNATURE (key released)";
+            await db.SaveChangesAsync(ct);
         }
 
         var log = new NhatKyWebhookThanhToan
         {
             NhaCungCap = provider.ProviderCode,
-            EventKey = parsed.EventKey.Length > 150 ? parsed.EventKey[..150] : parsed.EventKey,
+            EventKey = eventKey,
             MaThamChieu = parsed.TxnRef.Length > 64 ? parsed.TxnRef[..64] : parsed.TxnRef,
-            ChuKyHopLe = parsed.SignatureValid,
+            ChuKyHopLe = true,
             KetQuaXuLy = "PROCESSING",
             Payload = parsed.RawPayload,
             NgayNhan = now
         };
         db.NhatKyWebhookThanhToans.Add(log);
-
-        if (!parsed.SignatureValid)
-        {
-            log.KetQuaXuLy = "REJECTED: INVALID_SIGNATURE";
-            await db.SaveChangesAsync(ct);
-            return new WebhookHandleResult(false, false, "97", "Invalid signature");
-        }
 
         var tx = await db.GiaoDichNganHangs
             .Include(g => g.DonHang)
@@ -184,6 +208,13 @@ public sealed class PaymentGatewayService(
             log.KetQuaXuLy = "REJECTED: ORDER_NOT_FOUND";
             await db.SaveChangesAsync(ct);
             return new WebhookHandleResult(false, false, "01", "Order not found");
+        }
+
+        if (parsed.IsSuccess && parsed.Amount <= 0)
+        {
+            log.KetQuaXuLy = "REJECTED: MISSING_AMOUNT";
+            await db.SaveChangesAsync(ct);
+            return new WebhookHandleResult(false, false, "04", "Missing payment amount", tx.MaDonHang);
         }
 
         if (parsed.Amount > 0 && Math.Abs(parsed.Amount - tx.SoTien) >= 1m)
@@ -267,7 +298,7 @@ public sealed class PaymentGatewayService(
         bool succeed,
         CancellationToken ct = default)
     {
-        if (!options.Value.AllowDevSimulator && !environment.IsDevelopment())
+        if (!options.Value.AllowDevSimulator || !environment.IsDevelopment())
             return new WebhookHandleResult(false, false, "403", "Chế độ mô phỏng thanh toán đang bị tắt.");
 
         var tx = await db.GiaoDichNganHangs
