@@ -404,7 +404,7 @@
                 </div>
                 <div class="d-flex justify-content-between mb-1 small">
                     <span class="text-muted">@L["OrderDetail_ShippingFeeLabel"]</span>
-                    <strong class="text-success">@(Model.PhiVanChuyen == 0 ? L["OrderDetail_FreeShipping"].Value : Model.PhiVanChuyen.ToString("N0") + " ₫")</strong>
+                    <strong class="text-success">@(Model.PhiVanChuyen == 0 ? L["OrderDetail_FreeShipping"].Value : HienThi.Tien(Model.PhiVanChuyen))</strong>
                 </div>
                 @if (Model.HinhThucNhan != "GAP_TRUC_TIEP")
                 {

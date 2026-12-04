@@ -206,7 +206,104 @@ textarea:focus-visible,
     box-shadow: 0 0 0 1px var(--color-primary), 0 6px 16px rgba(104, 112, 90, 0.12);
 }
 
-/* 5. Alerts, Badges & Nav Pills Harmony */
+/* 5. Alerts, Badges, Subpage Surfaces & Nav Pills Harmony */
+.card-header.bg-light,
+.table-light,
+.table > thead.table-light > tr > th {
+    background-color: #F8F5EE !important;
+    border-color: var(--color-border-subtle);
+}
+
+.badge.bg-warning.text-dark {
+    background-color: #F6ECDA !important;
+    color: #633E1B !important;
+    border: 1px solid #DFCAA6;
+}
+
+.badge.bg-info.text-dark {
+    background-color: #E8F0F2 !important;
+    color: #31484E !important;
+    border: 1px solid #C2D6DB;
+}
+
+.panel {
+    border-radius: 16px;
+    border: 1px solid var(--color-border-subtle);
+    box-shadow: var(--rm-shadow-card);
+    background-color: #FFFFFF;
+}
+
+.status-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.status-tabs a {
+    border-radius: 999px;
+    transition: background-color var(--rm-transition-fast), color var(--rm-transition-fast), border-color var(--rm-transition-fast), transform var(--rm-transition-fast);
+}
+
+.status-tabs a:hover:not(.on) {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+}
+
+.rm-order-card-mobile:hover {
+    border-color: #C6D2BC;
+    box-shadow: var(--rm-shadow-card-hover);
+}
+
+/* Checkout 3-step stepper & option cards polish */
+.rm-checkout-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 18px;
+    background: #FFFFFF;
+    border: 1px solid var(--color-border-subtle);
+    border-radius: 16px;
+    box-shadow: var(--rm-shadow-card);
+}
+
+.rm-step-item.is-active .rm-step-dot {
+    background-color: var(--color-primary) !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 0 0 4px rgba(104, 112, 90, 0.16);
+}
+
+.rm-step-item.is-done .rm-step-dot {
+    background-color: var(--color-success) !important;
+    color: #FFFFFF !important;
+}
+
+.delivery-option-card {
+    background: #FFFFFF;
+    border-color: var(--color-border-subtle) !important;
+    transition: border-color var(--rm-transition-fast), background-color var(--rm-transition-fast), box-shadow var(--rm-transition-fast);
+}
+
+.delivery-option-card:hover {
+    border-color: var(--color-primary) !important;
+    background: #FAFBF8;
+}
+
+.delivery-option-card.delivery-active {
+    border-color: var(--color-primary) !important;
+    background: #F3F6EF;
+    box-shadow: 0 0 0 1px var(--color-primary), 0 4px 12px rgba(104, 112, 90, 0.1);
+}
+
+.meetup-suggestion-opt {
+    transition: border-color var(--rm-transition-fast), background-color var(--rm-transition-fast);
+}
+
+.meetup-suggestion-opt:hover {
+    border-color: var(--color-primary) !important;
+}
+
 .alert {
     border-radius: var(--radius-lg);
 }
@@ -262,12 +359,86 @@ textarea:focus-visible,
     transition: background-color var(--rm-transition-fast), color var(--rm-transition-fast);
 }
 
-/* 7. Contrast Safety for Muted Helpers */
+/* 7. Contrast Safety for Muted Helpers & Shared Editorial Empty/Hint Blocks */
 .text-muted {
     color: var(--color-text-muted) !important;
 }
 
-/* 8. Respect prefers-reduced-motion */
+.rm-empty-icon {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background: #F3F6EF;
+    color: var(--color-primary);
+    border: 1px solid #D5E0CB;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+}
+
+.rm-sandbox-hint {
+    background: #F8F5EE;
+    border: 1px solid #E8DEC9;
+    border-radius: 12px;
+    padding: 10px 14px;
+}
+
+.rm-sandbox-hint summary {
+    list-style: none;
+}
+
+.rm-sandbox-hint summary::-webkit-details-marker {
+    display: none;
+}
+
+/* 8. Tasteful Micro-Animations (gated by prefers-reduced-motion: no-preference) */
+@media (prefers-reduced-motion: no-preference) {
+    @keyframes rmSoftFadeUp {
+        from {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .card.shadow-sm,
+    .rm-meetup-card,
+    .rm-pay-card,
+    .rm-rv-card-wrap {
+        animation: rmSoftFadeUp 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        transition: box-shadow var(--rm-transition-base), border-color var(--rm-transition-base), transform var(--rm-transition-base);
+    }
+
+    .btn-primary:hover,
+    .btn-rm-primary:hover,
+    .btn-success:hover {
+        transform: translateY(-1px);
+    }
+
+    .btn:active:not(:disabled) {
+        transform: scale(0.985);
+    }
+
+    .rm-rv-item,
+    .payment-card:not(.opacity-50) {
+        transition: transform var(--rm-transition-fast), box-shadow var(--rm-transition-fast), border-color var(--rm-transition-fast), background-color var(--rm-transition-fast);
+    }
+
+    .rm-rv-item:hover,
+    .payment-card:hover:not(.opacity-50) {
+        transform: translateY(-2px);
+    }
+
+    .alert {
+        animation: rmSoftFadeUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+}
+
+/* 9. Respect prefers-reduced-motion */
 @media (prefers-reduced-motion: reduce) {
     html {
         scroll-behavior: auto;

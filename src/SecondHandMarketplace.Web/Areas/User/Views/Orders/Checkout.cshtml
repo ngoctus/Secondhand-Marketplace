@@ -251,11 +251,11 @@
                             <li>
                                 @if (cocDeXuat > 0)
                                 {
-                                    @Html.Raw(HienThi.Chon($"Đơn từ 500.000đ trở lên áp dụng mức cọc giữ chỗ đề xuất <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) để bảo vệ 2 bên.", $"Orders from 500,000 VND apply a recommended <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) holding deposit."))
+                                    @Html.Raw(HienThi.Chon($"Đơn từ {HienThi.Tien(500_000m)} áp dụng cọc giữ chỗ <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) bảo vệ 2 bên.", $"Orders from {HienThi.Tien(500_000m)} apply a <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) holding deposit."))
                                 }
                                 else
                                 {
-                                    @HienThi.Chon("Đơn dưới 500.000đ: Miễn phí cọc giữ chỗ (0đ).", "Orders under 500,000 VND: No deposit required (0 VND).")
+                                    @HienThi.Chon($"Đơn dưới {HienThi.Tien(500_000m)}: Miễn cọc giữ chỗ.", $"Orders under {HienThi.Tien(500_000m)}: No deposit required.")
                                 }
                             </li>
                         </ul>
@@ -455,7 +455,7 @@
                         <div class="d-flex justify-content-between mb-2 small">
                             <span class="text-muted">@L["Checkout_ShippingFee"]</span>
                             <span class="fw-semibold text-success" id="phiVanChuyenTxt">
-                                @(Model.PhiVanChuyen == 0 ? L["Checkout_FreeShipping"].Value : Model.PhiVanChuyen.ToString("N0") + " ₫")
+                                @(Model.PhiVanChuyen == 0 ? L["Checkout_FreeShipping"].Value : HienThi.Tien(Model.PhiVanChuyen))
                             </span>
                         </div>
                         <div class="d-flex justify-content-between mb-2 small" id="selectedCarrierSummary">
@@ -953,6 +953,20 @@
 
             const tienHang = @Model.TienHang.ToString(System.Globalization.CultureInfo.InvariantCulture);
             let currentPhiVc = @Model.PhiVanChuyen.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            const rmCurrency = {
+                symbol: '@SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.Symbol',
+                rate: @SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.RateFromVnd.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                decimals: @SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.DecimalPlaces,
+                symbolAfter: @(SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.SymbolAfterAmount ? "true" : "false")
+            };
+            function formatMoney(vnd) {
+                const converted = (Number(vnd) || 0) * rmCurrency.rate;
+                if (rmCurrency.decimals > 0) {
+                    const num = converted.toLocaleString('en-US', { minimumFractionDigits: rmCurrency.decimals, maximumFractionDigits: rmCurrency.decimals });
+                    return rmCurrency.symbolAfter ? `${num} ${rmCurrency.symbol}` : `${rmCurrency.symbol}${num}`;
+                }
+                return Math.round(converted).toLocaleString('vi-VN') + ' ₫';
+            }
             const phiVcTxt = document.getElementById('phiVanChuyenTxt');
             const totalTxt = document.getElementById('tongThanhToanTxt');
             const inputPhiVc = document.getElementById('PhiVanChuyen');
@@ -973,7 +987,7 @@
                     const shop = document.createElement('span');
                     shop.textContent = line.tenShop || 'Shop';
                     const fee = document.createElement('span');
-                    fee.textContent = (Number(line.phiVanChuyen) || 0).toLocaleString('vi-VN') + ' ₫';
+                    fee.textContent = formatMoney(line.phiVanChuyen);
                     row.append(shop, fee);
                     shippingBreakdown.appendChild(row);
                 });
@@ -985,11 +999,11 @@
                 currentPhiVc = Number(phi) || 0;
                 if (selectedVal === 'GAP_TRUC_TIEP') {
                     if (phiVcTxt) phiVcTxt.textContent = freeShippingZeroText;
-                    if (totalTxt) totalTxt.textContent = tienHang.toLocaleString('vi-VN') + ' ₫';
+                    if (totalTxt) totalTxt.textContent = formatMoney(tienHang);
                     if (inputPhiVc) inputPhiVc.value = '0';
                 } else {
-                    if (phiVcTxt) phiVcTxt.textContent = (currentPhiVc === 0 ? freeShippingText : currentPhiVc.toLocaleString('vi-VN') + ' ₫');
-                    if (totalTxt) totalTxt.textContent = (tienHang + currentPhiVc).toLocaleString('vi-VN') + ' ₫';
+                    if (phiVcTxt) phiVcTxt.textContent = (currentPhiVc === 0 ? freeShippingText : formatMoney(currentPhiVc));
+                    if (totalTxt) totalTxt.textContent = formatMoney(tienHang + currentPhiVc);
                     if (inputPhiVc) inputPhiVc.value = String(currentPhiVc);
                 }
             }
