@@ -220,82 +220,65 @@
     color: var(--color-primary-active);
 }
 
-/* Khối Săn Deal: Chú thích deal 1 dải nhỏ nằm trên + Sản phẩm 1 hàng ngang */
+/* Khối Săn Deal kiểu Flash Sale (1 thanh header bar trên + 1 hàng 5 card sản phẩm dưới) */
 .rm-promo-mall-box {
     background: var(--color-surface);
     border: 1px solid var(--color-border-subtle);
     border-radius: 16px;
-    padding: 16px 18px;
+    overflow: hidden;
     margin-bottom: 24px;
 }
 
-.rm-promo-mall-head {
+.rm-deal-bar {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    padding-bottom: 12px;
-    margin-bottom: 12px;
-    border-bottom: 1px solid var(--color-border-subtle);
+    padding: 11px 18px;
+    background: linear-gradient(90deg, var(--color-primary-active) 0%, var(--color-text-secondary) 100%);
+    color: var(--color-surface-white);
 }
 
-.rm-promo-mall-brand {
+.rm-deal-bar-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 16px;
     font-weight: 700;
-    font-size: 15px;
-    color: var(--color-text-primary);
     letter-spacing: 0.01em;
 }
 
-.rm-promo-mall-perks {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px;
+.rm-deal-countdown {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 13px;
-    color: var(--color-text-secondary);
+    opacity: 0.95;
 }
 
-.rm-promo-mall-perks i {
-    color: var(--color-success);
+.rm-deal-timer-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    background: rgba(41, 35, 29, 0.35);
+    padding: 2px 8px;
+    border-radius: 6px;
 }
 
-.rm-promo-mall-all {
+.rm-deal-bar-all {
     font-size: 13px;
     font-weight: 600;
-    color: var(--color-primary-active);
+    color: var(--color-surface-white);
     text-decoration: none;
 }
 
-.rm-promo-mall-all:hover {
-    color: var(--color-primary);
+.rm-deal-bar-all:hover {
+    color: var(--color-bg);
     text-decoration: underline;
 }
 
-/* Dải chú thích deal nhỏ nằm ngang phía trên danh sách */
-.rm-promo-note-strip {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 9px 14px;
-    margin-bottom: 14px;
-    border-radius: 8px;
-    background: var(--color-primary-subtle);
-    border: 1px solid var(--color-border-subtle);
-    font-size: 13px;
-    color: var(--color-text-primary);
-}
-
-.rm-promo-note-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 10px;
-    border-radius: 999px;
-    background: var(--color-primary);
-    color: var(--color-surface-white);
-    font-size: 12px;
-    font-weight: 600;
+.rm-deal-body {
+    padding: 14px 16px 16px;
 }
 
 .rm-promo-deal-row {
@@ -312,8 +295,7 @@
     color: var(--color-text-primary);
     display: flex;
     flex-direction: column;
-    align-items: center;
-    text-align: center;
+    text-align: left;
     background: var(--color-surface-white);
     transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
@@ -325,29 +307,83 @@
     color: var(--color-text-primary);
 }
 
-.rm-promo-deal-item img {
+.rm-promo-deal-media {
+    position: relative;
     width: 100%;
-    height: 112px;
-    object-fit: cover;
+    height: 155px;
     border-radius: 8px;
-    margin-bottom: 8px;
+    overflow: hidden;
+    margin-bottom: 9px;
+    background: var(--color-bg);
+}
+
+.rm-promo-deal-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.rm-promo-deal-ship {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--color-success);
+    color: var(--color-surface-white);
 }
 
 .rm-promo-deal-name {
     font-size: 13px;
     font-weight: 600;
     line-height: 1.35;
+    min-height: 36px;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    margin-bottom: 4px;
+    margin-bottom: 5px;
 }
 
 .rm-promo-deal-price {
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 700;
     color: var(--color-text-secondary);
+    margin-bottom: 6px;
+}
+
+.rm-promo-deal-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 7px;
+}
+
+.rm-promo-deal-tag {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: var(--color-warning-bg);
+    color: var(--color-text-secondary);
+    border: 1px solid var(--color-border-subtle);
+}
+
+.rm-promo-deal-tag.is-sage {
+    background: var(--color-primary-subtle);
+    color: var(--color-primary-active);
+}
+
+.rm-promo-deal-shop {
+    margin-top: auto;
+    font-size: 12px;
+    color: var(--color-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 @media (max-width: 991px) {
