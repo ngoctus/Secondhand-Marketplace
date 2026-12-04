@@ -23,7 +23,8 @@
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/features/meetup.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/animations.css" asp-append-version="true" />
-    <script src="~/js/animations.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="~/css/features/ui-polish.css" asp-append-version="true" />
+    <script src="~/js/animations.js" asp-append-version="true" defer></script>
     @* B-05: toàn bộ <style> của khung Admin đã dời vào wwwroot/css/site.css (mục 13) để dùng token màu của sàn. *@
 </head>
 <body class="rm-body">
@@ -45,6 +46,12 @@
                 </a>
                 <a class="admin-nav-item" asp-area="Admin" asp-controller="Orders" asp-action="Index">
                     <i class="bi bi-box-seam"></i> <span>@L["Admin_Orders"]</span>
+                </a>
+                <a class="admin-nav-item" asp-area="Admin" asp-controller="Commissions" asp-action="Index">
+                    <i class="bi bi-percent"></i> <span>@(HienThi.LaTiengAnh ? "Commissions & Escrow" : "Hoa hồng & Sổ cái")</span>
+                </a>
+                <a class="admin-nav-item" asp-area="Admin" asp-controller="Promotions" asp-action="Index">
+                    <i class="bi bi-ticket-perforated"></i> <span>@(HienThi.LaTiengAnh ? "Platform Vouchers" : "Voucher Sàn")</span>
                 </a>
                 <a class="admin-nav-item" asp-area="Admin" asp-controller="Payments" asp-action="Index">
                     <i class="bi bi-bank2"></i> <span>@HienThi.Chon("Cổng ngân hàng (Thu)", "Bank Gateway (In)")</span>
@@ -188,7 +195,7 @@
     @* B-05: dung _I18nScript (render tu dian JSON + site.js) de toast/confirm trong Admin cung theo ngon ngu, khong fallback tieng Viet. *@
     <partial name="_I18nScript" />
     <script>
-        // Tự động đánh dấu active link menu admin dựa trên URL hiện tại
+        // Tự động đánh dấu active link menu admin dựa trên URL hiện tại (ưu tiên prefix dài nhất)
         document.addEventListener('DOMContentLoaded', () => {
             const currentPath = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
             let bestLink = null;

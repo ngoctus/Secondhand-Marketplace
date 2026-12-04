@@ -44,7 +44,11 @@
                         opt.textContent = it.ten;
                         xa.appendChild(opt);
                     });
-                    if (xaCho) { xa.value = xaCho; xaCho = null; }
+                    if (xaCho) {
+                        xa.value = xaCho;
+                        xaCho = null;
+                        xa.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
                 })
                 .catch(function () {
                     if (current !== token) return;
@@ -64,10 +68,14 @@
                 if (tinh.value === maTinh) {
                     // Đang tải danh sách xã: chỉ đổi đích đến, không ghi đè placeholder.
                     if (dangTai) xaCho = maXa || null;
-                    else xa.value = maXa || '';
+                    else {
+                        xa.value = maXa || '';
+                        xa.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
                     return;
                 }
                 tinh.value = maTinh;
+                tinh.dispatchEvent(new Event('change', { bubbles: true }));
                 taiXa(maTinh, maXa);
             }
         });

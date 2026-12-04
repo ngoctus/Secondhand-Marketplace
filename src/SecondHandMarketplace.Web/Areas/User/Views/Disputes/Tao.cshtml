@@ -14,7 +14,7 @@
 
     <div class="card border-0 shadow-sm rounded-4 bg-white p-4 p-md-5">
         <div class="text-center mb-4">
-            <div class="display-5 text-warning mb-2">🛡️</div>
+            <div class="rm-empty-icon mx-auto mb-2" style="width: 54px; height: 54px; font-size: 22px;" aria-hidden="true"><i class="bi bi-shield-exclamation"></i></div>
             <h2 class="h4 fw-bold text-dark">@L["Dispute_CreateHeading"]</h2>
             <p class="text-muted small">@L["Dispute_CreateSubtitle"]</p>
         </div>
@@ -33,7 +33,7 @@
                 </div>
                 <div class="col-12 pt-2 border-top mt-2">
                     <span class="text-muted">@L["Checkout_TotalPayment"]</span>
-                    <strong class="text-success ms-1">@Model.TongTien.ToString("N0") ₫</strong>
+                    <strong class="text-success ms-1">@HienThi.Tien(Model.TongTien)</strong>
                 </div>
             </div>
         </div>

@@ -256,7 +256,7 @@ public sealed class MeetupAssuranceService(
             LyDoNoShow = gtt.LyDoNoShow,
             BaoCaoNoShowLuc = gtt.BaoCaoNoShowLuc,
             GhiChuAdmin = gtt.GhiChuAdmin,
-            CanEditSchedule = notFinished && don.TrangThai is "PENDING" or "CONFIRMED",
+            CanEditSchedule = notFinished && !IsScheduleLocked(don, gtt),
             CanMarkArrived = notFinished && don.TrangThai is "CONFIRMED" or "SHIPPING" && !myArrived,
             ShowOtpSection = notFinished && myArrived && don.TrangThai is "CONFIRMED" or "SHIPPING" or "DELIVERED",
             CanPayEscrowAtMeetup = notFinished && isBuyer && don.TrangThai is "CONFIRMED" or "SHIPPING" or "DELIVERED" && gtt.NguoiMuaDaDenLuc.HasValue && don.TrangThaiThanhToan != "PAID",
@@ -290,13 +290,13 @@ public sealed class MeetupAssuranceService(
         if (!string.Equals(don.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
             return (false, HienThi.Chon("Đơn hàng này không phải hình thức gặp mặt trực tiếp.", "This order is not an in-person meetup order."));
 
-        if (don.TrangThai is not ("PENDING" or "CONFIRMED"))
-            return (false, HienThi.Chon("Chỉ có thể đổi lịch/điểm hẹn khi đơn đang Chờ xác nhận hoặc Đã xác nhận.", "Schedule can only be updated while Pending or Confirmed."));
+        if (don.TrangThai != "PENDING")
+            return (false, HienThi.Chon("Lịch hẹn gặp mặt đã được xác nhận, không thể đổi vị trí hoặc lịch hẹn.", "Meetup has already been confirmed; location and schedule can no longer be changed."));
 
         await EnsureForOrderAsync(maDonHang, ct: ct);
         var gtt = await db.DonHangGapTrucTieps.FirstAsync(x => x.MaDonHang == maDonHang, ct);
-        if (MeetupRules.DaKetThuc(gtt.TrangThaiHen))
-            return (false, HienThi.Chon("Lịch hẹn đã kết thúc.", "Meetup has already ended."));
+        if (MeetupRules.DaKetThuc(gtt.TrangThaiHen) || IsScheduleLocked(don, gtt))
+            return (false, HienThi.Chon("Lịch hẹn gặp mặt đã được xác nhận hoặc đã kết thúc, không thể đổi vị trí.", "Meetup has already been confirmed or ended; location cannot be changed."));
 
         DateTime? thoiGianHenUtc = null;
         if (thoiGianHenVn.HasValue)
@@ -336,11 +336,13 @@ public sealed class MeetupAssuranceService(
         if (!isBuyer && !isSeller)
             return (false, HienThi.Chon("Bạn không có quyền thao tác đơn này.", "Unauthorized."));
 
-        if (don.TrangThai is not ("PENDING" or "CONFIRMED"))
-            return (false, HienThi.Chon("Không thể tạo lại gợi ý khi đơn đã bắt đầu giao dịch.", "Cannot regenerate suggestions after meetup starts."));
+        if (don.TrangThai != "PENDING")
+            return (false, HienThi.Chon("Lịch hẹn gặp mặt đã được xác nhận, không thể tìm lại hoặc đổi vị trí.", "Meetup has already been confirmed; location cannot be changed."));
 
         await EnsureForOrderAsync(maDonHang, ct: ct);
         var gtt = await db.DonHangGapTrucTieps.Include(x => x.DeXuats).FirstAsync(x => x.MaDonHang == maDonHang, ct);
+        if (MeetupRules.DaKetThuc(gtt.TrangThaiHen) || IsScheduleLocked(don, gtt))
+            return (false, HienThi.Chon("Lịch hẹn gặp mặt đã được xác nhận, không thể đổi vị trí.", "Meetup has already been confirmed; location cannot be changed."));
 
         var cleanArea = string.IsNullOrWhiteSpace(khuVuc) ? null : khuVuc.Trim();
         var cleanSlot = string.IsNullOrWhiteSpace(khungGioRanh) ? "09:00-18:00" : khungGioRanh.Trim();
@@ -395,6 +397,9 @@ public sealed class MeetupAssuranceService(
         var gtt = await db.DonHangGapTrucTieps.Include(x => x.DeXuats).FirstOrDefaultAsync(x => x.MaDonHang == maDonHang, ct);
         if (gtt is null || MeetupRules.DaKetThuc(gtt.TrangThaiHen))
             return (false, HienThi.Chon("Lịch hẹn không tồn tại hoặc đã kết thúc.", "Meetup not found or ended."));
+
+        if (IsScheduleLocked(don, gtt))
+            return (false, HienThi.Chon("Lịch hẹn gặp mặt đã được xác nhận, không thể đổi vị trí.", "Meetup has already been confirmed; location can no longer be changed."));
 
         var chosen = gtt.DeXuats.FirstOrDefault(d => d.Id == suggestionId);
         if (chosen is null)
@@ -1255,6 +1260,13 @@ public sealed class MeetupAssuranceService(
             // Best-effort refund request creation
         }
     }
+
+    private static bool IsScheduleLocked(DonHang don, DonHangGapTrucTiep gtt) =>
+        !string.Equals(don.TrangThai, "PENDING", StringComparison.OrdinalIgnoreCase)
+        || (gtt.NguoiMuaDongYLich && gtt.NguoiBanDongYLich)
+        || !string.Equals(gtt.TrangThaiHen, MeetupRules.StatusWaitingSchedule, StringComparison.OrdinalIgnoreCase)
+        || gtt.NguoiMuaDaDenLuc.HasValue
+        || gtt.NguoiBanDaDenLuc.HasValue;
 
     private async Task NotifySafeAsync(int userId, int refId, string title, string content, CancellationToken ct)
     {

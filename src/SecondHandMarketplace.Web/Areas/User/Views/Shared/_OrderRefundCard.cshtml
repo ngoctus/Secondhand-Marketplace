@@ -29,11 +29,11 @@
     <div class="row g-3 small mb-3">
         <div class="col-md-4">
             <span class="text-muted d-block">@HienThi.Chon("Số tiền hoàn", "Refund Amount")</span>
-            <strong class="fs-6 text-danger">@r.SoTienHoan.ToString("N0")₫</strong>
+            <strong class="fs-6 text-danger">@HienThi.Tien(r.SoTienHoan)</strong>
         </div>
         <div class="col-md-4">
             <span class="text-muted d-block">@HienThi.Chon("Phương thức hoàn", "Refund Method")</span>
-            <strong>@(r.PhuongThucHoan == "GATEWAY_API" ? "Cổng thanh toán (API)" : "Chuyển khoản VietQR")</strong>
+            <strong>@(r.PhuongThucHoan == "GATEWAY_API" ? HienThi.Chon("Hoàn tự động qua VNPay", "Automatic VNPay Refund") : HienThi.Chon("Chuyển khoản ngân hàng", "Bank Transfer"))</strong>
         </div>
         <div class="col-md-4">
             <span class="text-muted d-block">@HienThi.Chon("Tài khoản nhận hoàn", "Destination Account")</span>

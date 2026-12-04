@@ -12,7 +12,7 @@ using SkiaSharp;
 
 namespace SecondHandMarketplace.Web.Areas.User.Controllers;
 
-/// <summary>B1 – Người bán: đăng bán, sửa, ẩn, gửi duyệt sản phẩm (kèm ảnh).</summary>
+/// <summary>B1 – Người bán: đăng bán, sửa, ẩn, gửi duyệt sản phẩm (kèm ảnh &amp; video thực tế).</summary>
 public class ProductsController : UserBaseController
 {
     private static readonly string[] DinhDangAnhChoPhep = [".jpg", ".jpeg", ".png", ".webp", ".gif"];

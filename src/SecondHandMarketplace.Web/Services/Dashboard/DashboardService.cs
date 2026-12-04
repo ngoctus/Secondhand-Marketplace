@@ -5,6 +5,7 @@ using SecondHandMarketplace.Web.Common;
 using SecondHandMarketplace.Web.Data;
 using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Models.ViewModels.Dashboard;
+using SecondHandMarketplace.Web.Services.Commissions;
 using SecondHandMarketplace.Web.Services.OrderManagement;
 
 namespace SecondHandMarketplace.Web.Services.Dashboard;
@@ -109,16 +110,39 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
         var dauThangVn = new DateTime(nowVn.Year, nowVn.Month, 1);
         var dauThangUtc = HienThi.TuGioVnSangUtc(dauThangVn);
 
-        var donThang = await db.DonHangs.AsNoTracking()
-            .Where(d => d.TrangThai == "COMPLETED" && d.TrangThaiThanhToan == "PAID" && (d.ThoiGianHoanTat ?? d.NgayTao) >= dauThangUtc)
-            .Select(d => d.TongTien)
+        var tyLePhiSanPhanTram = await db.CauHinhHoaHongs.AsNoTracking()
+            .Where(x => x.DangHieuLuc && x.PhamVi == "PLATFORM")
+            .OrderByDescending(x => x.NgayCapNhat)
+            .Select(x => (decimal?)x.TyLePhanTram)
+            .FirstOrDefaultAsync(ct) ?? CommissionLedgerService.TyLeHoaHongMacDinh;
+        var tyLePhiSan = tyLePhiSanPhanTram / 100m;
+
+        var donHoanTatRows = await db.DonHangs.AsNoTracking()
+            .Where(d => d.TrangThai == "COMPLETED" && d.TrangThaiThanhToan == "PAID")
+            .Select(d => new
+            {
+                d.MaDonHang,
+                d.TongTien,
+                CompletedAt = d.ThoiGianHoanTat ?? d.NgayTao
+            })
             .ToListAsync(ct);
 
-        var doanhThuThang = donThang.Sum();
+        var soCaiLoiNhuanMap = await db.DonHangSoCais.AsNoTracking()
+            .ToDictionaryAsync(s => s.MaDonHang, s => s.LoiNhuanRongSan, ct);
+
+        var donThang = donHoanTatRows.Where(d => d.CompletedAt >= dauThangUtc).ToList();
+        var doanhThuThang = donThang.Sum(d => d.TongTien);
         var donHoanTatThang = donThang.Count;
-        const decimal tyLePhiSan = 0.05m; // Lợi nhuận sàn 5% trên doanh thu đơn hoàn tất
-        var loiNhuanThang = Math.Round(doanhThuThang * tyLePhiSan, 0);
-        var tongLoiNhuan = Math.Round(tk.DoanhThu * tyLePhiSan, 0);
+
+        decimal TinhLoiNhuanDon(int maDonHang, decimal tongTien) =>
+            soCaiLoiNhuanMap.TryGetValue(maDonHang, out var net)
+                ? net
+                : Math.Round(tongTien * tyLePhiSan, 0, MidpointRounding.AwayFromZero);
+
+        var loiNhuanThang = donThang.Sum(d => TinhLoiNhuanDon(d.MaDonHang, d.TongTien));
+        var tongLoiNhuan = donHoanTatRows.Count > 0
+            ? donHoanTatRows.Sum(d => TinhLoiNhuanDon(d.MaDonHang, d.TongTien))
+            : Math.Round(tk.DoanhThu * tyLePhiSan, 0, MidpointRounding.AwayFromZero);
 
         var chiTietHoanTat = await (from ct2 in db.ChiTietDonHangs.AsNoTracking()
                                     join dh in db.DonHangs.AsNoTracking() on ct2.MaDonHang equals dh.MaDonHang
@@ -240,7 +264,7 @@ public sealed class DashboardService(AppDbContext db, IConfiguration config, ILo
             DonHoanTatThang = donHoanTatThang,
             LoiNhuanThang = loiNhuanThang,
             TongLoiNhuan = tongLoiNhuan,
-            TyLeLoiNhuan = 5m,
+            TyLeLoiNhuan = tyLePhiSanPhanTram,
             SanPhamBanChayNhat = topSanPham.FirstOrDefault(),
             SanPhamBanChay = topSanPham,
             BaoCaoChuaXuLy = await DemBaoCaoAsync(ct),

@@ -46,7 +46,7 @@
                 {
                     <div><strong>Mã GD ngân hàng:</strong> <code>@tx.MaGiaoDichCong</code></div>
                 }
-                <div><strong>Số tiền:</strong> @tx.SoTien.ToString("N0")₫</div>
+                <div><strong>@HienThi.Chon("Số tiền:", "Amount:")</strong> @HienThi.Tien(tx.SoTien)</div>
                 <div><strong>Trạng thái GD:</strong> @tx.TrangThai</div>
             </div>
         }

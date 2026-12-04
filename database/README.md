@@ -1,4 +1,4 @@
-﻿# Database – Re:Market (bộ bootstrap SQL đã chuẩn hóa)
+# Database – Re:Market (bộ bootstrap SQL đã chuẩn hóa)
 
 Bộ SQL được tổ chức lại theo nguyên tắc đã thống nhất:
 

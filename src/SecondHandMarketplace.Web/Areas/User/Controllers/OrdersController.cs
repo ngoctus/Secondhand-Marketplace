@@ -106,6 +106,27 @@ public class OrdersController : UserBaseController
         return Json(new { phiVanChuyen = phi, phiVanChuyenTheoShop = detail, donViVanChuyen });
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> LuuDiaChiCheckout(
+        string? tenNguoiNhan, string? soDienThoaiNhan, int? maTinhThanh, int? maPhuongXa,
+        string? diaChiChiTiet, CancellationToken cancellationToken)
+    {
+        var userId = User.LayNguoiDungId()!.Value;
+        if (string.IsNullOrWhiteSpace(tenNguoiNhan) || string.IsNullOrWhiteSpace(soDienThoaiNhan)
+            || !maTinhThanh.HasValue || !maPhuongXa.HasValue || string.IsNullOrWhiteSpace(diaChiChiTiet))
+        {
+            return BadRequest(new { success = false, message = "Hãy điền đầy đủ người nhận, số điện thoại, khu vực và địa chỉ chi tiết trước khi lưu." });
+        }
+
+        var (success, error, saved) = await _userAddressService.AddAsync(userId, new UserAddressInput(
+            null, tenNguoiNhan, soDienThoaiNhan, maTinhThanh.Value, maPhuongXa.Value, diaChiChiTiet, false), cancellationToken);
+        if (!success || saved is null)
+            return BadRequest(new { success = false, message = error ?? "Không thể lưu địa chỉ." });
+
+        return Json(new { success = true, message = "Đã lưu địa chỉ vào sổ địa chỉ.", id = saved.MaDiaChi });
+    }
+
     /// <summary>Xử lý đặt hàng.</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
@@ -211,6 +232,27 @@ public class OrdersController : UserBaseController
 
         if (result.ThanhCong)
         {
+            if (model.LuuDiaChiMoi
+                && (model.MaDiaChiDaChon is null or <= 0)
+                && model.MaTinhThanh.HasValue
+                && model.MaPhuongXa.HasValue
+                && !string.IsNullOrWhiteSpace(model.TenNguoiNhan)
+                && !string.IsNullOrWhiteSpace(model.SoDienThoaiNhan))
+            {
+                try
+                {
+                    await _userAddressService.AddAsync(userId, new UserAddressInput(
+                        NhanDiaChi: "Địa chỉ giao hàng",
+                        TenNguoiNhan: model.TenNguoiNhan.Trim(),
+                        SoDienThoaiNhan: model.SoDienThoaiNhan.Trim(),
+                        MaTinhThanh: model.MaTinhThanh.Value,
+                        MaPhuongXa: model.MaPhuongXa.Value,
+                        DiaChiChiTiet: (model.DiaChiChiTiet ?? string.Empty).Trim(),
+                        LaMacDinh: false));
+                }
+                catch { /* Best effort */ }
+            }
+
             List<DonHangItemViewModel>? createdOrders = null;
             var isOnlinePayment = string.Equals(model.PhuongThucThanhToan, "BANK_TRANSFER", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(model.PhuongThucThanhToan, "ONLINE", StringComparison.OrdinalIgnoreCase);
@@ -389,6 +431,59 @@ public class OrdersController : UserBaseController
         }
 
         return RedirectToAction(nameof(ChiTiet), new { id = maDonHang });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> LuuDiaChiNhanh(
+        string? tenNguoiNhan,
+        string? soDienThoaiNhan,
+        int? maTinhThanh,
+        int? maPhuongXa,
+        string? diaChiChiTiet,
+        CancellationToken cancellationToken)
+    {
+        var userId = User.LayNguoiDungId() ?? 0;
+        if (userId <= 0) return Unauthorized(new { ok = false, message = "Vui lòng đăng nhập lại." });
+
+        if (string.IsNullOrWhiteSpace(tenNguoiNhan) || string.IsNullOrWhiteSpace(soDienThoaiNhan))
+            return BadRequest(new { ok = false, message = "Vui lòng nhập đầy đủ họ tên và số điện thoại người nhận." });
+        if (!maTinhThanh.HasValue || maTinhThanh.Value <= 0 || !maPhuongXa.HasValue || maPhuongXa.Value <= 0)
+            return BadRequest(new { ok = false, message = "Vui lòng chọn Tỉnh/Thành phố và Phường/Xã." });
+
+        var existing = await _userAddressService.GetAllAsync(userId, cancellationToken);
+        var (success, error, saved) = await _userAddressService.AddAsync(userId, new UserAddressInput(
+            NhanDiaChi: existing.Count == 0 ? "Mặc định" : "Địa chỉ đã lưu",
+            TenNguoiNhan: tenNguoiNhan.Trim(),
+            SoDienThoaiNhan: soDienThoaiNhan.Trim(),
+            MaTinhThanh: maTinhThanh.Value,
+            MaPhuongXa: maPhuongXa.Value,
+            DiaChiChiTiet: (diaChiChiTiet ?? string.Empty).Trim(),
+            LaMacDinh: existing.Count == 0), cancellationToken);
+
+        if (!success || saved is null)
+            return BadRequest(new { ok = false, message = error ?? "Không thể lưu địa chỉ." });
+
+        var tinhId = saved.MaTinhThanh ?? maTinhThanh.Value;
+        var xaId = saved.MaPhuongXa ?? maPhuongXa.Value;
+        var tinhs = await _khuVucService.GetTinhThanhAsync(cancellationToken);
+        var xas = await _khuVucService.GetPhuongXaTheoTinhAsync(tinhId, cancellationToken);
+        var tenTinh = tinhs.FirstOrDefault(t => t.Ma == tinhId)?.Ten ?? "";
+        var tenXa = xas.FirstOrDefault(x => x.Ma == xaId)?.Ten ?? "";
+        var fullAddress = string.Join(", ", new[] { saved.DiaChiChiTiet, tenXa, tenTinh }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        return Json(new
+        {
+            ok = true,
+            id = saved.MaDiaChi,
+            name = saved.TenNguoiNhan,
+            phone = saved.SoDienThoaiNhan,
+            tinh = saved.MaTinhThanh,
+            xa = saved.MaPhuongXa,
+            detail = saved.DiaChiChiTiet ?? "",
+            fullAddress,
+            message = "Đã lưu địa chỉ vào sổ địa chỉ của bạn!"
+        });
     }
 
     private async Task NapKhuVucChoCheckoutAsync(int userId, CheckoutViewModel vm, bool prefillDefault, CancellationToken cancellationToken = default)

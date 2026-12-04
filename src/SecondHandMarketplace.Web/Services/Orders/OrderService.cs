@@ -23,10 +23,12 @@ public class OrderService : IOrderService
     private readonly IMeetupAssuranceService? _meetupService;
     private readonly ISellerPayoutService? _payoutService;
     private readonly IRefundExecutionService? _refundService;
+    private readonly ILogger<OrderService>? _logger;
 
     public OrderService(AppDbContext db, ICartService cartService, INotificationService? notifications = null,
         IDistributedCache? distributedCache = null, IMeetupAssuranceService? meetupService = null,
-        ISellerPayoutService? payoutService = null, IRefundExecutionService? refundService = null)
+        ISellerPayoutService? payoutService = null, IRefundExecutionService? refundService = null,
+        ILogger<OrderService>? logger = null)
     {
         _db = db;
         _cartService = cartService;
@@ -35,6 +37,7 @@ public class OrderService : IOrderService
         _meetupService = meetupService;
         _payoutService = payoutService;
         _refundService = refundService;
+        _logger = logger;
     }
 
     public async Task<CheckoutViewModel> ChuanBiCheckoutTuGioAsync(int maNguoiDung)
@@ -227,7 +230,7 @@ public class OrderService : IOrderService
                 if (conn.State != ConnectionState.Open) await conn.OpenAsync();
 
                 using var cmd = conn.CreateCommand();
-                cmd.CommandText = "sp_DatHangTuGio";
+                cmd.CommandText = "dbo.sp_DatHangTuGio";
                 cmd.CommandType = CommandType.StoredProcedure;
 
                 cmd.Parameters.Add(new SqlParameter("@MaNguoiDung", maNguoiDung));
@@ -430,6 +433,7 @@ public class OrderService : IOrderService
         }
         catch (Exception ex)
         {
+            LogOrderCreationFailure("giỏ hàng", maNguoiDung, ex);
             return new DatHangResultViewModel
             {
                 ThanhCong = false,
@@ -457,7 +461,7 @@ public class OrderService : IOrderService
                 if (conn.State != ConnectionState.Open) await conn.OpenAsync();
 
                 using var cmd = conn.CreateCommand();
-                cmd.CommandText = "sp_TaoDonHang";
+                cmd.CommandText = "dbo.sp_TaoDonHang";
                 cmd.CommandType = CommandType.StoredProcedure;
 
                 cmd.Parameters.Add(new SqlParameter("@MaNguoiDung", maNguoiDung));
@@ -628,6 +632,7 @@ public class OrderService : IOrderService
         }
         catch (Exception ex)
         {
+            LogOrderCreationFailure("mua ngay", maNguoiDung, ex);
             return new DatHangResultViewModel
             {
                 ThanhCong = false,
@@ -1499,7 +1504,13 @@ public class OrderService : IOrderService
         }).ToList();
     }
 
-    private static string LayThongBaoLoi(Exception ex) => SqlLoi.ThongBao(ex);
+    private static string LayThongBaoLoi(Exception ex)
+    {
+        if (ex is SqlException { Number: 201 or 207 or 208 or 2812 or 8144 })
+            return "Cơ sở dữ liệu chưa đồng bộ với luồng đặt hàng hiện tại. Hãy chạy các migration theo database/migrations/README.md, đặc biệt 20261204_shipping_tracking_and_payout.sql và 20261204_per_shop_shipping_fees.sql, rồi thử lại.";
+
+        return SqlLoi.ThongBao(ex);
+    }
 
     private async Task<int> LayTonKhoTuongThichAsync(int maSanPham)
     {
@@ -1587,6 +1598,14 @@ public class OrderService : IOrderService
 
         var diaChi = (user?.DiaChiMacDinh ?? string.Empty).Trim();
         return (hoTen, sdt, diaChi);
+    }
+
+    private void LogOrderCreationFailure(string flow, int buyerId, Exception ex)
+    {
+        if (ex is SqlException sqlEx)
+            _logger?.LogError("Tạo đơn từ {Flow} thất bại cho người mua {BuyerId}. SQL {SqlNumber}: {SqlMessage}", flow, buyerId, sqlEx.Number, sqlEx.Message);
+        else
+            _logger?.LogError(ex, "Tạo đơn từ {Flow} thất bại cho người mua {BuyerId}.", flow, buyerId);
     }
 }
 

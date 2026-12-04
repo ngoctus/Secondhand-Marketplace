@@ -88,16 +88,26 @@
 
         const tinhVal = String(maTinh);
         const xaVal = maXa ? String(maXa) : '';
+
+        if (typeof window.rmChonKhuVuc === 'function') {
+            window.rmChonKhuVuc(tinhVal, xaVal);
+            return;
+        }
+
         if (tinh.value !== tinhVal) {
             tinh.value = tinhVal;
             tinh.dispatchEvent(new Event('change', { bubbles: true }));
             if (xaVal && url) {
-                setTimeout(() => {
-                    if (Array.from(xa.options).some(o => o.value === xaVal)) {
+                const started = Date.now();
+                const waitAndSelect = () => {
+                    if (!xa.disabled && Array.from(xa.options).some(o => o.value === xaVal)) {
                         xa.value = xaVal;
                         xa.dispatchEvent(new Event('change', { bubbles: true }));
+                        return;
                     }
-                }, 650);
+                    if (Date.now() - started < 5000) setTimeout(waitAndSelect, 100);
+                };
+                setTimeout(waitAndSelect, 150);
             }
         } else if (xaVal && Array.from(xa.options).some(o => o.value === xaVal)) {
             xa.value = xaVal;
@@ -190,10 +200,21 @@
                 try {
                     if (useGoogle && window.google?.maps) {
                         gmapGeocoder = gmapGeocoder || new google.maps.Geocoder();
-                        gmapGeocoder.geocode({ location: { lat: latitude, lng: longitude } }, (results, status) => {
+                        gmapGeocoder.geocode({ location: { lat: latitude, lng: longitude } }, async (results, status) => {
                             if (status === 'OK' && results && results[0]) {
                                 setInputAddress(input, extractStreetFromGooglePlace(results[0]));
                             }
+                            try {
+                                const kvResp = await fetch(`/KhuVuc/ReverseGeocode?lat=${encodeURIComponent(latitude)}&lng=${encodeURIComponent(longitude)}`, {
+                                    headers: { 'Accept': 'application/json' }
+                                });
+                                if (kvResp.ok) {
+                                    const kvData = await kvResp.json();
+                                    if (kvData && kvData.ok && kvData.maTinh) {
+                                        applyAreaToForm(input, kvData.maTinh, kvData.maXa);
+                                    }
+                                }
+                            } catch { }
                             resetBtn();
                         });
                         return;

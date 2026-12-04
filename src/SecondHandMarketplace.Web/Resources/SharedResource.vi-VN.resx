@@ -1365,7 +1365,7 @@
   <data name="E_DashRank" xml:space="preserve"><value>HẠNG</value></data>
   <data name="E_DashShop" xml:space="preserve"><value>CỬA HÀNG</value></data>
   <data name="E_DashQuantitySold" xml:space="preserve"><value>SỐ LƯỢNG BÁN</value></data>
-  <data name="E_DashPlatformProfit" xml:space="preserve"><value>LỢI NHUẬN SÀN ({0}%)</value></data>
+  <data name="E_DashPlatformProfit" xml:space="preserve"><value>PHÍ SÀN ƯỚC TÍNH ({0}%)</value></data>
   <data name="E_DashAction" xml:space="preserve"><value>THAO TÁC</value></data>
   <data name="E_DashBestSeller" xml:space="preserve"><value>Bán chạy nhất</value></data>
   <data name="E_DashNoCompletedProducts" xml:space="preserve"><value>Chưa có sản phẩm hoàn tất nào.</value></data>

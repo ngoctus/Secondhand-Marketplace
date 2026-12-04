@@ -125,14 +125,16 @@
                                         </div>
                                     </label>
                                 }
-                                <label class="rm-checkout-addr-item @(Model.MaDiaChiDaChon is null or 0 ? "is-selected" : "")">
+                                <label class="rm-checkout-addr-item @(Model.MaDiaChiDaChon is null or 0 ? "is-selected" : "")" id="customAddrOptionLabel">
                                     <input type="radio"
                                            name="MaDiaChiDaChon"
                                            value="0"
                                            class="form-check-input mt-1"
                                            checked="@(Model.MaDiaChiDaChon is null or 0)"
                                            data-addr-custom="true" />
-                                    <div class="small fw-semibold text-dark">@L["Checkout_UseNewAddress"]</div>
+                                    <div class="small fw-semibold text-primary">
+                                        <i class="bi bi-plus-circle me-1"></i>@HienThi.Chon("Thêm địa chỉ mới", "Add new address")
+                                    </div>
                                 </label>
                             </div>
                         }
@@ -142,53 +144,71 @@
                         }
                     </div>
 
-                    <div class="mb-3">
-                        <label asp-for="TenNguoiNhan" class="form-label fw-semibold small text-dark">
-                            @L["Checkout_ReceiverName"] <span class="text-danger">*</span>
-                        </label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-person"></i></span>
-                            <input asp-for="TenNguoiNhan" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverNamePlaceholder"]" required maxlength="100" />
+                    @{
+                        var showCustomAddressFields = Model.DiaChiDaLuu.Count == 0 || (Model.MaDiaChiDaChon is null or 0);
+                    }
+                    <div id="customAddressFields" class="p-3 rounded-3 border mb-3" style="background: #F8F5EE; display: @(showCustomAddressFields ? "block" : "none");">
+                        <div class="fw-semibold small text-dark mb-3 d-flex align-items-center justify-content-between">
+                            <span><i class="bi bi-pencil-square text-primary me-1"></i>@HienThi.Chon("Nhập thông tin địa chỉ mới", "Enter new address details")</span>
                         </div>
-                        <span asp-validation-for="TenNguoiNhan" class="text-danger small mt-1 d-block"></span>
-                    </div>
 
-                    <div class="mb-3">
-                        <label asp-for="SoDienThoaiNhan" class="form-label fw-semibold small text-dark">
-                            @L["Checkout_ReceiverPhone"] <span class="text-danger">*</span>
-                        </label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-telephone"></i></span>
-                            <input asp-for="SoDienThoaiNhan" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverPhonePlaceholder"]" required maxlength="15" />
+                        <div class="mb-3">
+                            <label asp-for="TenNguoiNhan" class="form-label fw-semibold small text-dark">
+                                @L["Checkout_ReceiverName"] <span class="text-danger">*</span>
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white border-end-0 rounded-start-3 text-muted"><i class="bi bi-person"></i></span>
+                                <input asp-for="TenNguoiNhan" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverNamePlaceholder"]" autocomplete="name" required maxlength="100" />
+                            </div>
+                            <span asp-validation-for="TenNguoiNhan" class="text-danger small mt-1 d-block"></span>
                         </div>
-                        <span asp-validation-for="SoDienThoaiNhan" class="text-danger small mt-1 d-block"></span>
-                    </div>
 
-                    <!-- Chọn Tỉnh/Thành & Phường/Xã qua API khu vực -->
-                    <div class="mb-3">
-                        @if (Model.KhuVuc != null)
-                        {
-                            <partial name="_ChonKhuVuc" model="Model.KhuVuc" />
-                        }
-                    </div>
-
-                    <!-- Địa chỉ chi tiết (Không bắt buộc) -->
-                    <div class="mb-3">
-                        <label asp-for="DiaChiChiTiet" id="lblDiaChiChiTiet" class="form-label fw-semibold small text-dark">
-                            @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? L["Checkout_MeetupLocation"].Value : L["Checkout_DeliveryAddress"].Value)
-                        </label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-light border-end-0 rounded-start-3 text-muted"><i class="bi bi-geo-alt"></i></span>
-                            <input asp-for="DiaChiChiTiet" id="txtDiaChiChiTiet" class="form-control rounded-end-3 border-start-0"
-                                   data-gmaps-address="true" autocomplete="off"
-                                   placeholder="@(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? L["Checkout_MeetupPlaceholder"].Value : L["Checkout_AddressPlaceholder"].Value)" maxlength="300" />
+                        <div class="mb-3">
+                            <label asp-for="SoDienThoaiNhan" class="form-label fw-semibold small text-dark">
+                                @L["Checkout_ReceiverPhone"] <span class="text-danger">*</span>
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white border-end-0 rounded-start-3 text-muted"><i class="bi bi-telephone"></i></span>
+                                <input asp-for="SoDienThoaiNhan" type="tel" inputmode="tel" autocomplete="tel" class="form-control rounded-end-3 border-start-0" placeholder="@L["Checkout_ReceiverPhonePlaceholder"]" required maxlength="15" />
+                            </div>
+                            <span asp-validation-for="SoDienThoaiNhan" class="text-danger small mt-1 d-block"></span>
                         </div>
-                        <span asp-validation-for="DiaChiChiTiet" class="text-danger small mt-1 d-block"></span>
-                        <div class="form-text text-muted" style="font-size: 11px;">@L["Checkout_AddressHint"]</div>
-                        <button type="button" class="btn-rm-outline btn-sm mt-2" data-profile-locate data-location-reverse-url="/api/maps/reverse" data-location-detail="txtDiaChiChiTiet" data-location-province="kv-MaTinhThanh" data-location-ward="kv-MaPhuongXa">
-                            <i class="bi bi-crosshair me-1" aria-hidden="true"></i>Lấy vị trí hiện tại
-                        </button>
-                        <small class="d-block text-muted mt-1" data-profile-location-status aria-live="polite"></small>
+
+                        <!-- Chọn Tỉnh/Thành & Phường/Xã qua API khu vực -->
+                        <div class="mb-3">
+                            @if (Model.KhuVuc != null)
+                            {
+                                <partial name="_ChonKhuVuc" model="Model.KhuVuc" />
+                            }
+                        </div>
+
+                        <!-- Địa chỉ chi tiết (Không bắt buộc) -->
+                        <div class="mb-3">
+                            <label asp-for="DiaChiChiTiet" id="lblDiaChiChiTiet" class="form-label fw-semibold small text-dark">
+                                @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? L["Checkout_MeetupLocation"].Value : L["Checkout_DeliveryAddress"].Value)
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white border-end-0 rounded-start-3 text-muted"><i class="bi bi-geo-alt"></i></span>
+                                <input asp-for="DiaChiChiTiet" id="txtDiaChiChiTiet" class="form-control rounded-end-3 border-start-0"
+                                       data-gmaps-address="true" autocomplete="off"
+                                       placeholder="@(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? L["Checkout_MeetupPlaceholder"].Value : L["Checkout_AddressPlaceholder"].Value)" maxlength="300" />
+                            </div>
+                            <span asp-validation-for="DiaChiChiTiet" class="text-danger small mt-1 d-block"></span>
+                            <div class="form-text text-muted" style="font-size: 11px;">@L["Checkout_AddressHint"]</div>
+                        </div>
+
+                        <div class="pt-2 border-top d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" asp-for="LuuDiaChiMoi" id="chkLuuDiaChiMoi" />
+                                <label class="form-check-label small text-dark" for="chkLuuDiaChiMoi">
+                                    @HienThi.Chon("Tự động lưu địa chỉ này khi đặt hàng", "Save this address when placing order")
+                                </label>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold" id="btnSaveAddressNow">
+                                <i class="bi bi-bookmark-plus me-1"></i>@HienThi.Chon("Lưu lại địa chỉ", "Save address")
+                            </button>
+                        </div>
+                        <small id="saveAddressNowStatus" class="d-block mt-1" aria-live="polite"></small>
                     </div>
 
                     <div class="mb-3" id="carrierSelectionBox" style="display: @(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? "none" : "block");">
@@ -251,11 +271,11 @@
                             <li>
                                 @if (cocDeXuat > 0)
                                 {
-                                    @Html.Raw(HienThi.Chon($"Đơn từ 500.000đ trở lên áp dụng mức cọc giữ chỗ đề xuất <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) để bảo vệ 2 bên.", $"Orders from 500,000 VND apply a recommended <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) holding deposit."))
+                                    @Html.Raw(HienThi.Chon($"Đơn từ {HienThi.Tien(500_000m)} áp dụng cọc giữ chỗ <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) bảo vệ 2 bên.", $"Orders from {HienThi.Tien(500_000m)} apply a <strong>{HienThi.Tien(cocDeXuat)}</strong> (10%) holding deposit."))
                                 }
                                 else
                                 {
-                                    @HienThi.Chon("Đơn dưới 500.000đ: Miễn phí cọc giữ chỗ (0đ).", "Orders under 500,000 VND: No deposit required (0 VND).")
+                                    @HienThi.Chon($"Đơn dưới {HienThi.Tien(500_000m)}: Miễn cọc giữ chỗ.", $"Orders under {HienThi.Tien(500_000m)}: No deposit required.")
                                 }
                             </li>
                         </ul>
@@ -455,7 +475,7 @@
                         <div class="d-flex justify-content-between mb-2 small">
                             <span class="text-muted">@L["Checkout_ShippingFee"]</span>
                             <span class="fw-semibold text-success" id="phiVanChuyenTxt">
-                                @(Model.PhiVanChuyen == 0 ? L["Checkout_FreeShipping"].Value : Model.PhiVanChuyen.ToString("N0") + " ₫")
+                                @(Model.PhiVanChuyen == 0 ? L["Checkout_FreeShipping"].Value : HienThi.Tien(Model.PhiVanChuyen))
                             </span>
                         </div>
                         <div class="d-flex justify-content-between mb-2 small" id="selectedCarrierSummary">
@@ -953,6 +973,20 @@
 
             const tienHang = @Model.TienHang.ToString(System.Globalization.CultureInfo.InvariantCulture);
             let currentPhiVc = @Model.PhiVanChuyen.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            const rmCurrency = {
+                symbol: '@SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.Symbol',
+                rate: @SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.RateFromVnd.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                decimals: @SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.DecimalPlaces,
+                symbolAfter: @(SecondHandMarketplace.Web.Services.Currency.CurrencyContext.Current.Descriptor.SymbolAfterAmount ? "true" : "false")
+            };
+            function formatMoney(vnd) {
+                const converted = (Number(vnd) || 0) * rmCurrency.rate;
+                if (rmCurrency.decimals > 0) {
+                    const num = converted.toLocaleString('en-US', { minimumFractionDigits: rmCurrency.decimals, maximumFractionDigits: rmCurrency.decimals });
+                    return rmCurrency.symbolAfter ? `${num} ${rmCurrency.symbol}` : `${rmCurrency.symbol}${num}`;
+                }
+                return Math.round(converted).toLocaleString('vi-VN') + ' ₫';
+            }
             const phiVcTxt = document.getElementById('phiVanChuyenTxt');
             const totalTxt = document.getElementById('tongThanhToanTxt');
             const inputPhiVc = document.getElementById('PhiVanChuyen');
@@ -973,7 +1007,7 @@
                     const shop = document.createElement('span');
                     shop.textContent = line.tenShop || 'Shop';
                     const fee = document.createElement('span');
-                    fee.textContent = (Number(line.phiVanChuyen) || 0).toLocaleString('vi-VN') + ' ₫';
+                    fee.textContent = formatMoney(line.phiVanChuyen);
                     row.append(shop, fee);
                     shippingBreakdown.appendChild(row);
                 });
@@ -985,11 +1019,11 @@
                 currentPhiVc = Number(phi) || 0;
                 if (selectedVal === 'GAP_TRUC_TIEP') {
                     if (phiVcTxt) phiVcTxt.textContent = freeShippingZeroText;
-                    if (totalTxt) totalTxt.textContent = tienHang.toLocaleString('vi-VN') + ' ₫';
+                    if (totalTxt) totalTxt.textContent = formatMoney(tienHang);
                     if (inputPhiVc) inputPhiVc.value = '0';
                 } else {
-                    if (phiVcTxt) phiVcTxt.textContent = (currentPhiVc === 0 ? freeShippingText : currentPhiVc.toLocaleString('vi-VN') + ' ₫');
-                    if (totalTxt) totalTxt.textContent = (tienHang + currentPhiVc).toLocaleString('vi-VN') + ' ₫';
+                    if (phiVcTxt) phiVcTxt.textContent = (currentPhiVc === 0 ? freeShippingText : formatMoney(currentPhiVc));
+                    if (totalTxt) totalTxt.textContent = formatMoney(tienHang + currentPhiVc);
                     if (inputPhiVc) inputPhiVc.value = String(currentPhiVc);
                 }
             }
@@ -1057,33 +1091,121 @@
             });
         });
 
-        // Chọn địa chỉ đã lưu: tự điền tên, SĐT, Tỉnh/Thành, Phường/Xã và địa chỉ chi tiết
-        const addrRadios = document.querySelectorAll('input[name="MaDiaChiDaChon"]');
+        // Chọn địa chỉ đã lưu: ẩn form nhập tay; chỉ hiện khi bấm "Thêm địa chỉ mới"
+        const customAddressFields = document.getElementById('customAddressFields');
         const inpName = document.getElementById('TenNguoiNhan');
         const inpPhone = document.getElementById('SoDienThoaiNhan');
         const inpDetail = document.getElementById('txtDiaChiChiTiet');
 
-        addrRadios.forEach(radio => {
-            radio.addEventListener('change', () => {
-                addrRadios.forEach(r => r.closest('.rm-checkout-addr-item')?.classList.toggle('is-selected', r.checked));
-                if (!radio.checked) return;
+        function handleAddressRadioChange(radio) {
+            const allRadios = document.querySelectorAll('input[name="MaDiaChiDaChon"]');
+            allRadios.forEach(r => r.closest('.rm-checkout-addr-item')?.classList.toggle('is-selected', r.checked));
+            if (!radio || !radio.checked) return;
 
-                if (radio.dataset.addrCustom === 'true') {
-                    if (inpDetail) inpDetail.value = '';
-                    if (typeof window.rmChonKhuVuc === 'function') window.rmChonKhuVuc('', '');
-                    updateDeliveryUI();
-                    return;
-                }
-
-                if (inpName && radio.dataset.addrName) inpName.value = radio.dataset.addrName;
-                if (inpPhone && radio.dataset.addrPhone) inpPhone.value = radio.dataset.addrPhone;
-                if (inpDetail) inpDetail.value = radio.dataset.addrDetail || '';
-                if (typeof window.rmChonKhuVuc === 'function') {
-                    window.rmChonKhuVuc(radio.dataset.addrTinh || '', radio.dataset.addrXa || '');
-                }
+            if (radio.dataset.addrCustom === 'true') {
+                if (customAddressFields) customAddressFields.style.display = 'block';
+                if (inpDetail) inpDetail.value = '';
+                if (typeof window.rmChonKhuVuc === 'function') window.rmChonKhuVuc('', '');
                 updateDeliveryUI();
-            });
+                return;
+            }
+
+            if (customAddressFields) customAddressFields.style.display = 'none';
+            if (inpName && radio.dataset.addrName) inpName.value = radio.dataset.addrName;
+            if (inpPhone && radio.dataset.addrPhone) inpPhone.value = radio.dataset.addrPhone;
+            if (inpDetail) inpDetail.value = radio.dataset.addrDetail || '';
+            if (typeof window.rmChonKhuVuc === 'function') {
+                window.rmChonKhuVuc(radio.dataset.addrTinh || '', radio.dataset.addrXa || '');
+            }
+            updateDeliveryUI();
+        }
+
+        document.querySelectorAll('input[name="MaDiaChiDaChon"]').forEach(radio => {
+            radio.addEventListener('change', () => handleAddressRadioChange(radio));
         });
+
+        // Nút "Lưu lại địa chỉ" ngay tại trang Checkout (AJAX)
+        const btnSaveAddressNow = document.getElementById('btnSaveAddressNow');
+        const saveAddressNowStatus = document.getElementById('saveAddressNowStatus');
+        if (btnSaveAddressNow) {
+            btnSaveAddressNow.addEventListener('click', async () => {
+                const tinhEl = document.getElementById('kv-MaTinhThanh');
+                const xaEl = document.getElementById('kv-MaPhuongXa');
+                const afToken = document.querySelector('#checkoutForm input[name="__RequestVerificationToken"]')?.value || '';
+                const body = new URLSearchParams({
+                    __RequestVerificationToken: afToken,
+                    tenNguoiNhan: inpName?.value || '',
+                    soDienThoaiNhan: inpPhone?.value || '',
+                    maTinhThanh: tinhEl?.value || '',
+                    maPhuongXa: xaEl?.value || '',
+                    diaChiChiTiet: inpDetail?.value || ''
+                });
+
+                btnSaveAddressNow.disabled = true;
+                if (saveAddressNowStatus) {
+                    saveAddressNowStatus.className = 'd-block mt-1 small text-muted';
+                    saveAddressNowStatus.textContent = '@Html.Raw(HienThi.Chon("Đang lưu địa chỉ...", "Saving address..."))';
+                }
+
+                try {
+                    const resp = await fetch('@Url.Action("LuuDiaChiNhanh", "Orders", new { area = "User" })', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': afToken },
+                        body: body.toString()
+                    });
+                    const data = await resp.json();
+                    if (!resp.ok || !data.ok) {
+                        if (saveAddressNowStatus) {
+                            saveAddressNowStatus.className = 'd-block mt-1 small text-danger';
+                            saveAddressNowStatus.textContent = data.message || '@Html.Raw(HienThi.Chon("Không thể lưu địa chỉ.", "Could not save address."))';
+                        }
+                        return;
+                    }
+
+                    const listEl = document.getElementById('checkoutSavedAddressList');
+                    const customLbl = document.getElementById('customAddrOptionLabel');
+                    if (listEl && customLbl) {
+                        const lbl = document.createElement('label');
+                        lbl.className = 'rm-checkout-addr-item is-selected';
+                        lbl.innerHTML = `
+                            <input type="radio" name="MaDiaChiDaChon" value="${data.id}" class="form-check-input mt-1" checked
+                                   data-addr-name="" data-addr-phone="" data-addr-tinh="${data.tinh}" data-addr-xa="${data.xa}" data-addr-detail="" />
+                            <div class="min-w-0 flex-grow-1">
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <strong class="small text-dark"></strong>
+                                    <span class="text-muted small"></span>
+                                    <span class="rm-addr-badge">@Html.Raw(HienThi.Chon("Vừa lưu", "Saved"))</span>
+                                </div>
+                                <div class="small text-muted mt-1"></div>
+                            </div>`;
+                        const newRadio = lbl.querySelector('input[type="radio"]');
+                        newRadio.dataset.addrName = data.name;
+                        newRadio.dataset.addrPhone = data.phone;
+                        newRadio.dataset.addrDetail = data.detail;
+                        lbl.querySelector('strong').textContent = data.name;
+                        lbl.querySelector('span.text-muted').textContent = data.phone;
+                        lbl.querySelector('.small.text-muted.mt-1').textContent = data.fullAddress;
+                        newRadio.addEventListener('change', () => handleAddressRadioChange(newRadio));
+                        listEl.insertBefore(lbl, customLbl);
+                        handleAddressRadioChange(newRadio);
+                    } else if (customAddressFields) {
+                        customAddressFields.style.display = 'none';
+                    }
+
+                    if (saveAddressNowStatus) {
+                        saveAddressNowStatus.className = 'd-block mt-1 small text-success';
+                        saveAddressNowStatus.textContent = data.message || '';
+                    }
+                } catch {
+                    if (saveAddressNowStatus) {
+                        saveAddressNowStatus.className = 'd-block mt-1 small text-danger';
+                        saveAddressNowStatus.textContent = '@Html.Raw(HienThi.Chon("Lỗi kết nối khi lưu địa chỉ.", "Connection error while saving address."))';
+                    }
+                } finally {
+                    btnSaveAddressNow.disabled = false;
+                }
+            });
+        }
     });
     </script>
 }

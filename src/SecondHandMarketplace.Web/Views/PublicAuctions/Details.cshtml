@@ -73,12 +73,12 @@
                     <div class="muted">@L["E_AuctionEndsAt", HienThi.NgayGio(Model.EndAt)]</div>
                 </div>
 
-                <div id="leader-badge" class="leader-badge" @(Model.IsLeader && isOpen ? "" : "hidden")>🏆 @L["E_AuctionLeader"]</div>
+                <div id="leader-badge" class="leader-badge" @(Model.IsLeader && isOpen ? "" : "hidden")><i class="bi bi-trophy-fill me-1"></i>@L["E_AuctionLeader"]</div>
 
                 @if (logged && !Model.IsOwner && User.IsInRole("USER"))
                 {
                     <button type="button" class="btn-rm-outline js-chat-seller mt-2" data-product-id="@Model.ProductId"
-                            data-prefill="@string.Format(L["E_AuctionChatPrefill"].Value, Model.ProductName)">💬 @L["E_AuctionChatSeller"]</button>
+                            data-prefill="@string.Format(L["E_AuctionChatPrefill"].Value, Model.ProductName)"><i class="bi bi-chat-dots me-1"></i>@L["E_AuctionChatSeller"]</button>
                 }
 
                 @if (Model.Status is "ENDED")

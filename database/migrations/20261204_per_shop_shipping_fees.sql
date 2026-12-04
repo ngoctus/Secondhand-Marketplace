@@ -1,10 +1,15 @@
 -- Updates order creation so carrier preference, per-shop fee, and tracking handoff stay in sync.
 -- Requires the shipping tracking columns from 20261204_shipping_tracking_and_payout.sql.
-SET XACT_ABORT ON;
-SET NOCOUNT ON;
+-- Run this against the same database used by the web app. The verification query below prints that database.
+USE [SecondHandMarketplace];
 GO
 
-CREATE OR ALTER PROCEDURE sp_TaoDonHangTheoShop
+SET XACT_ABORT ON;
+SET NOCOUNT ON;
+PRINT CONCAT(N'Updating order procedures in database: ', DB_NAME());
+GO
+
+CREATE OR ALTER PROCEDURE dbo.sp_TaoDonHangTheoShop
     @MaNguoiDung         int,
     @MaCuaHang           int,
     @DanhSachSanPham     dbo.DanhSachId READONLY,
@@ -177,7 +182,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE sp_TaoDonHang
+CREATE OR ALTER PROCEDURE dbo.sp_TaoDonHang
     @MaNguoiDung         int,
     @MaSanPham           int,
     @TenNguoiNhan        nvarchar(100),
@@ -203,7 +208,7 @@ BEGIN
 
     INSERT @DanhSach (Id) VALUES (@MaSanPham);
 
-    EXEC sp_TaoDonHangTheoShop
+    EXEC dbo.sp_TaoDonHangTheoShop
          @MaNguoiDung = @MaNguoiDung,
          @MaCuaHang = @MaCuaHang,
          @DanhSachSanPham = @DanhSach,
@@ -221,7 +226,7 @@ BEGIN
 END;
 GO
 
-CREATE OR ALTER PROCEDURE sp_DatHangTuGio
+CREATE OR ALTER PROCEDURE dbo.sp_DatHangTuGio
     @MaNguoiDung          int,
     @TenNguoiNhan         nvarchar(100),
     @SoDienThoaiNhan      varchar(15),
@@ -311,7 +316,7 @@ BEGIN
               AND sp.SoLuong >= gh.SoLuong
               AND sp.DaXoa = 0;
 
-            EXEC sp_TaoDonHangTheoShop
+            EXEC dbo.sp_TaoDonHangTheoShop
                  @MaNguoiDung = @MaNguoiDung,
                  @MaCuaHang = @MaCuaHang,
                  @DanhSachSanPham = @DanhSach,
@@ -352,5 +357,19 @@ BEGIN
     JOIN DonHang dh ON dh.MaDonHang = x.MaDonHang
     ORDER BY dh.MaDonHang;
 END;
+GO
+
+IF OBJECT_ID(N'dbo.sp_DatHangTuGio', N'P') IS NULL
+    THROW 51290, N'dbo.sp_DatHangTuGio was not created in the current database.', 1;
+IF NOT EXISTS (SELECT 1 FROM sys.parameters WHERE object_id = OBJECT_ID(N'dbo.sp_DatHangTuGio') AND name = N'@DonViVanChuyen')
+   OR NOT EXISTS (SELECT 1 FROM sys.parameters WHERE object_id = OBJECT_ID(N'dbo.sp_DatHangTuGio') AND name = N'@MaTinhNhan')
+   OR NOT EXISTS (SELECT 1 FROM sys.parameters WHERE object_id = OBJECT_ID(N'dbo.sp_DatHangTuGio') AND name = N'@MaPhuongXaNhan')
+    THROW 51291, N'dbo.sp_DatHangTuGio is missing shipping parameters after migration.', 1;
+
+SELECT DB_NAME() AS DatabaseUpdated,
+       OBJECT_SCHEMA_NAME(OBJECT_ID(N'dbo.sp_DatHangTuGio')) AS ProcedureSchema,
+       (SELECT COUNT(*) FROM sys.parameters
+        WHERE object_id = OBJECT_ID(N'dbo.sp_DatHangTuGio')
+          AND name IN (N'@DonViVanChuyen', N'@MaTinhNhan', N'@MaPhuongXaNhan')) AS ShippingParameterCount;
 GO
 

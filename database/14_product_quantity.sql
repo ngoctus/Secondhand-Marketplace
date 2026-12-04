@@ -94,7 +94,7 @@ END
 GO
 
 -- 5. Cập nhật sp_ThemVaoGio hỗ trợ @SoLuong (mặc định = 1)
-CREATE OR ALTER PROCEDURE sp_ThemVaoGio
+CREATE OR ALTER PROCEDURE dbo.sp_ThemVaoGio
     @MaNguoiDung int,
     @MaSanPham   int,
     @SoLuong     int = 1
@@ -141,7 +141,7 @@ END
 GO
 
 -- 6. Cập nhật sp_TaoDonHangTheoShop hỗ trợ trừ tồn kho theo SoLuong
-CREATE OR ALTER PROCEDURE sp_TaoDonHangTheoShop
+CREATE OR ALTER PROCEDURE dbo.sp_TaoDonHangTheoShop
     @MaNguoiDung         int,
     @MaCuaHang           int,
     @DanhSachSanPham     dbo.DanhSachId READONLY,
@@ -315,7 +315,7 @@ END;
 GO
 
 -- 7. Cập nhật sp_TaoDonHang (Mua Ngay) hỗ trợ @SoLuong
-CREATE OR ALTER PROCEDURE sp_TaoDonHang
+CREATE OR ALTER PROCEDURE dbo.sp_TaoDonHang
     @MaNguoiDung         int,
     @MaSanPham           int,
     @TenNguoiNhan        nvarchar(100),
@@ -341,7 +341,7 @@ BEGIN
 
     INSERT @DanhSach (Id) VALUES (@MaSanPham);
 
-    EXEC sp_TaoDonHangTheoShop
+    EXEC dbo.sp_TaoDonHangTheoShop
          @MaNguoiDung = @MaNguoiDung,
          @MaCuaHang = @MaCuaHang,
          @DanhSachSanPham = @DanhSach,
@@ -360,7 +360,7 @@ END;
 GO
 
 -- 8. Cập nhật sp_DatHangTuGio: truyền @LaySoLuongTuGio = 1
-CREATE OR ALTER PROCEDURE sp_DatHangTuGio
+CREATE OR ALTER PROCEDURE dbo.sp_DatHangTuGio
     @MaNguoiDung          int,
     @TenNguoiNhan         nvarchar(100),
     @SoDienThoaiNhan      varchar(15),
@@ -450,7 +450,7 @@ BEGIN
               AND sp.SoLuong >= gh.SoLuong
               AND sp.DaXoa = 0;
 
-            EXEC sp_TaoDonHangTheoShop
+            EXEC dbo.sp_TaoDonHangTheoShop
                  @MaNguoiDung = @MaNguoiDung,
                  @MaCuaHang = @MaCuaHang,
                  @DanhSachSanPham = @DanhSach,
@@ -494,7 +494,7 @@ END;
 GO
 
 -- 9. Cập nhật sp_CapNhatTrangThaiDon: hoàn tồn kho khi CANCELLED, chỉ SOLD khi tồn kho = 0 và không còn đơn giữ chỗ
-CREATE OR ALTER PROCEDURE sp_CapNhatTrangThaiDon
+CREATE OR ALTER PROCEDURE dbo.sp_CapNhatTrangThaiDon
     @MaDonHang    int,
     @TrangThaiMoi varchar(15),
     @MaNguoiDung  int,

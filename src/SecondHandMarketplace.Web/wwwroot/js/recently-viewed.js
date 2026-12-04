@@ -4,8 +4,22 @@
 (function () {
     'use strict';
 
-    const STORAGE_KEY = 'rm_recently_viewed_v1';
     const MAX_ITEMS = 8;
+
+    const recorder = document.getElementById('rmRecentlyViewedRecorder');
+    const firstContainer = document.querySelector('[data-rm-recently-viewed]');
+    const userIdRaw = (recorder && recorder.getAttribute('data-user-id'))
+        || (firstContainer && firstContainer.getAttribute('data-user-id'))
+        || '0';
+    const userId = parseInt(userIdRaw, 10);
+
+    // Chỉ ghi và hiển thị lịch sử xem khi người dùng đã đăng nhập (có userId hợp lệ)
+    if (!Number.isInteger(userId) || userId <= 0) {
+        document.querySelectorAll('[data-rm-recently-viewed]').forEach(s => { s.hidden = true; s.innerHTML = ''; });
+        return;
+    }
+
+    const STORAGE_KEY = 'rm_recently_viewed_v2_u_' + userId;
 
     function loadItems() {
         try {
@@ -32,7 +46,6 @@
     }
 
     // 1. Record current product if on Details page
-    const recorder = document.getElementById('rmRecentlyViewedRecorder');
     if (recorder) {
         const id = parseInt(recorder.getAttribute('data-id') || '0', 10);
         if (id > 0) {

@@ -72,6 +72,14 @@
         <p class="muted">@L["E_AdminDashSubtitle"]</p>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
+        <a class="btn-rm-outline btn-sm text-decoration-none" asp-area="Admin" asp-controller="Commissions" asp-action="Index">
+            <i class="bi bi-percent" aria-hidden="true"></i>
+            <span>@(HienThi.LaTiengAnh ? "Commissions & Escrow" : "Hoa hồng & Sổ cái")</span>
+        </a>
+        <a class="btn-rm-outline btn-sm text-decoration-none" asp-area="Admin" asp-controller="Promotions" asp-action="Index">
+            <i class="bi bi-ticket-perforated" aria-hidden="true"></i>
+            <span>@(HienThi.LaTiengAnh ? "Platform Vouchers" : "Voucher Sàn")</span>
+        </a>
         <a class="btn-rm-outline btn-sm text-decoration-none" asp-action="ExportCsv" title="@L["E_DashboardExportHint"]">
             <i class="bi bi-download" aria-hidden="true"></i>
             <span>@L["E_ExportCsv"]</span>
@@ -338,7 +346,7 @@
     <div class="admin-detail-card mb-0 d-flex flex-column justify-content-between">
         <div>
             <div class="admin-detail-card-head">
-                <h3 class="mb-0"><i class="bi bi-graph-up me-1" aria-hidden="true"></i>@(HienThi.LaTiengAnh ? "5% Profit Trend (14d)" : "Chuỗi Lợi nhuận 5% (14 ngày)")</h3>
+                <h3 class="mb-0"><i class="bi bi-graph-up me-1" aria-hidden="true"></i>@(HienThi.LaTiengAnh ? "Estimated 5% Platform Fee (14d)" : "Phí sàn ước tính 5% (14 ngày)")</h3>
                 <span class="rm-pill rm-pill-neutral admin-tabular">@HienThi.Tien(last14.Sum(x => x.Profit))</span>
             </div>
             <svg class="admin-trend-svg admin-anim-line" viewBox="0 0 320 134" aria-hidden="true">
