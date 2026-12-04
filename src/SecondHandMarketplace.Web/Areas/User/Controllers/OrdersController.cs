@@ -106,6 +106,27 @@ public class OrdersController : UserBaseController
         return Json(new { phiVanChuyen = phi, phiVanChuyenTheoShop = detail, donViVanChuyen });
     }
 
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> LuuDiaChiCheckout(
+        string? tenNguoiNhan, string? soDienThoaiNhan, int? maTinhThanh, int? maPhuongXa,
+        string? diaChiChiTiet, CancellationToken cancellationToken)
+    {
+        var userId = User.LayNguoiDungId()!.Value;
+        if (string.IsNullOrWhiteSpace(tenNguoiNhan) || string.IsNullOrWhiteSpace(soDienThoaiNhan)
+            || !maTinhThanh.HasValue || !maPhuongXa.HasValue || string.IsNullOrWhiteSpace(diaChiChiTiet))
+        {
+            return BadRequest(new { success = false, message = "Hãy điền đầy đủ người nhận, số điện thoại, khu vực và địa chỉ chi tiết trước khi lưu." });
+        }
+
+        var (success, error, saved) = await _userAddressService.AddAsync(userId, new UserAddressInput(
+            null, tenNguoiNhan, soDienThoaiNhan, maTinhThanh.Value, maPhuongXa.Value, diaChiChiTiet, false), cancellationToken);
+        if (!success || saved is null)
+            return BadRequest(new { success = false, message = error ?? "Không thể lưu địa chỉ." });
+
+        return Json(new { success = true, message = "Đã lưu địa chỉ vào sổ địa chỉ.", id = saved.MaDiaChi });
+    }
+
     /// <summary>Xử lý đặt hàng.</summary>
     [HttpPost]
     [ValidateAntiForgeryToken]

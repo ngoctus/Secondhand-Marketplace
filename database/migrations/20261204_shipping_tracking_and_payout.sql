@@ -1,3 +1,6 @@
+USE [SecondHandMarketplace];
+GO
+
 SET XACT_ABORT ON;
 SET NOCOUNT ON;
 
