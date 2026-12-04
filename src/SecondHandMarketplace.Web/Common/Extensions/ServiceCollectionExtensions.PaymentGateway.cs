@@ -23,6 +23,7 @@ public static class ServiceCollectionExtensionsPaymentGateway
         services.AddScoped<IPaymentGatewayProvider, PayOsGatewayProvider>();
         services.AddScoped<IPaymentGatewayService, PaymentGatewayService>();
         services.AddScoped<IRefundExecutionService, RefundExecutionService>();
+        services.AddScoped<ISellerPayoutService, SellerPayoutService>();
 
         services.AddHostedService<PaymentTimeoutWorker>();
 

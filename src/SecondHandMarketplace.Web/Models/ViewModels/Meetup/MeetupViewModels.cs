@@ -56,6 +56,10 @@ public sealed class MeetupAssuranceVm
     public int ThoiLuongKiemTraPhut { get; set; } = 15;
     public string? BienBanKiemTra { get; set; }
     public string? AnhBanGiao { get; set; }
+    public DateTime? NguoiMuaXacNhanNhanLuc { get; set; }
+    public string? AnhNguoiMuaNhan { get; set; }
+    public DateTime? NguoiBanXacNhanGiaoLuc { get; set; }
+    public string? AnhNguoiBanGiao { get; set; }
     public string TrangThaiEscrow { get; set; } = "CHUA_THANH_TOAN";
     public List<MeetupSuggestionVm> DeXuats { get; set; } = new();
 
@@ -66,6 +70,10 @@ public sealed class MeetupAssuranceVm
 
     public bool CanEditSchedule { get; set; }
     public bool CanMarkArrived { get; set; }
+    public bool ShowOtpSection { get; set; }
+    public bool CanPayEscrowAtMeetup { get; set; }
+    public bool CanBuyerConfirmReceived { get; set; }
+    public bool CanSellerConfirmDelivered { get; set; }
     public bool CanStartInspection { get; set; }
     public bool CanConfirmPin { get; set; }
     public bool CanRejectQuality { get; set; }

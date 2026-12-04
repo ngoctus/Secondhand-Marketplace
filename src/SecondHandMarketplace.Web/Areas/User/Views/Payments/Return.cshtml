@@ -56,6 +56,13 @@
                class="btn btn-primary rounded-pill px-4 fw-semibold">
                 Xem chi tiết đơn hàng
             </a>
+            @if (isPaid || isRefundDue || Model.TrangThaiThanhToan == "REFUNDED")
+            {
+                <a asp-area="User" asp-controller="Payments" asp-action="Receipt" asp-route-orderId="@Model.MaDonHang"
+                   class="btn btn-outline-dark rounded-pill px-4 fw-semibold">
+                    <i class="bi bi-printer me-1"></i>Xem / In biên lai
+                </a>
+            }
             @if (!isPaid && !isRefundDue && Model.TrangThai != "CANCELLED")
             {
                 <a asp-area="User" asp-controller="Payments" asp-action="Checkout" asp-route-orderId="@Model.MaDonHang"

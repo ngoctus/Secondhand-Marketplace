@@ -4,9 +4,16 @@
 @using SecondHandMarketplace.Web.Services.Reviews
 @using SecondHandMarketplace.Web.Services.Auctions
 @inject IProductService ProductService
+@inject IProductVideoService ProductVideos
+@inject IProductCommentService ProductComments
 @inject IReviewService Reviews
 @inject IAuctionService Auctions
 @{
+    var productVideo = await ProductVideos.GetByProductIdAsync(Model.Id);
+    var productComments = await ProductComments.GetByProductIdAsync(Model.Id);
+    var totalCommentCount = productComments.Count + productComments.Sum(c => c.PhanHois.Count);
+    var currentViewerId = User.LayNguoiDungId();
+    var isViewerAdmin = User.IsInRole("ADMIN");
     ViewData["Title"] = Model.Name;
     ViewData["MetaDescription"] = string.IsNullOrWhiteSpace(Model.Description)
         ? HienThi.Chon($"Xem {Model.Name}, tình trạng và thông tin người bán trên Re:Market.", $"View {Model.Name}, its condition, and seller details on Re:Market.")
@@ -79,6 +86,21 @@
                         <img src="@Model.Images[i]" alt="@L["Detail_ImageAlt", i + 1]" loading="lazy" data-fallback />
                     </button>
                 }
+            </div>
+        }
+
+        @if (productVideo is not null)
+        {
+            <div class="mt-3 p-3 bg-white border rounded-4 shadow-sm">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <span class="fw-bold small text-dark">
+                        <i class="bi bi-play-circle-fill text-primary me-1"></i>@HienThi.Chon("Video thực tế sản phẩm", "Product Real Video")
+                    </span>
+                    <span class="badge rounded-pill bg-light text-muted border small">MP4 / WebM</span>
+                </div>
+                <video controls preload="metadata" class="w-100 rounded-3 bg-dark" style="max-height: 360px;">
+                    <source src="@productVideo.DuongDan" type="@productVideo.ContentType" />
+                </video>
             </div>
         }
     </div>
@@ -176,7 +198,7 @@
                             @L["Btn_AddToCart"]
                         </button>
                     </form>
-                    <a id="buyNowLink" asp-area="User" asp-controller="Orders" asp-action="Checkout" asp-route-maSanPham="@Model.Id" asp-route-soLuong="1" class="btn-main text-decoration-none text-center" style="padding: 10px 24px; font-weight: 600;">
+                    <a id="buyNowLink" href="/User/Orders/Checkout?maSanPham=@Model.Id&soLuong=1" class="btn-main text-decoration-none text-center" style="padding: 10px 24px; font-weight: 600;">
                         @L["Btn_BuyNow"]
                     </a>
                     <script>
@@ -213,7 +235,7 @@
                         </svg>
                         @L["Detail_LoginToBuy"]
                     </a>
-                    <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Checkout", "Orders", new { area = "User", maSanPham = Model.Id })" class="btn-main text-decoration-none text-center" style="padding: 10px 24px; font-weight: 600;">
+                    <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@($"/User/Orders/Checkout?maSanPham={Model.Id}&soLuong=1")" class="btn-main text-decoration-none text-center" style="padding: 10px 24px; font-weight: 600;">
                         @L["Btn_BuyNow"]
                     </a>
                 }
@@ -435,6 +457,164 @@
     </div>
 </div>
 
+<!-- HỎI ĐÁP & BÌNH LUẬN KHÁCH HÀNG -->
+<section id="rm-product-comments" class="mt-4 mb-5">
+    <div class="bg-white border rounded-4 p-4 shadow-sm">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h2 class="h5 fw-bold mb-0 d-flex align-items-center gap-2">
+                <i class="bi bi-chat-dots text-primary"></i>
+                <span>@HienThi.Chon("Hỏi đáp & Bình luận về sản phẩm", "Product Q&A & Comments")</span>
+                <span class="badge rounded-pill bg-primary-subtle text-primary fw-semibold">@totalCommentCount</span>
+            </h2>
+            <span class="small text-muted">@HienThi.Chon("Hỏi thêm về tình trạng, phụ kiện hoặc thương lượng giao nhận", "Ask about condition, accessories, or meetup details")</span>
+        </div>
+
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <form asp-area="" asp-controller="ProductComments" asp-action="Add" method="post" class="mb-4">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="maSanPham" value="@Model.Id" />
+                <div class="mb-2">
+                    <textarea name="noiDung" class="form-control rounded-3" rows="3" maxlength="1000" required
+                              placeholder="@HienThi.Chon("Viết câu hỏi hoặc bình luận của bạn về món đồ này...", "Write your question or comment about this item...")"></textarea>
+                </div>
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <small class="text-muted">@HienThi.Chon("Tối đa 1000 ký tự · Không chia sẻ SĐT/link giao dịch ngoài sàn.", "Max 1000 characters · Keep discussions respectful.")</small>
+                    <button type="submit" class="btn btn-primary btn-sm rounded-pill px-4 fw-semibold">
+                        <i class="bi bi-send me-1"></i>@HienThi.Chon("Gửi bình luận", "Post comment")
+                    </button>
+                </div>
+            </form>
+        }
+        else
+        {
+            var loginReturn = Url.Action("Details", "Products", new { area = "", id = Model.Id }) + "#rm-product-comments";
+            <div class="alert alert-light border rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+                <span class="small text-muted">
+                    <i class="bi bi-person-lock me-1"></i>@HienThi.Chon("Đăng nhập để đặt câu hỏi hoặc bình luận về sản phẩm này.", "Sign in to ask a question or comment on this product.")
+                </span>
+                <a asp-area="" asp-controller="Account" asp-action="Login" asp-route-returnUrl="@loginReturn"
+                   class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
+                    @L["Nav_Login"]
+                </a>
+            </div>
+        }
+
+        @if (productComments.Count == 0)
+        {
+            <div class="text-center text-muted py-4 small">
+                <i class="bi bi-chat-square-text fs-3 d-block mb-2 opacity-50"></i>
+                @HienThi.Chon("Chưa có bình luận nào. Hãy là người đầu tiên đặt câu hỏi cho cửa hàng!", "No comments yet. Be the first to ask the seller!")
+            </div>
+        }
+        else
+        {
+            <div class="d-flex flex-column gap-3">
+                @foreach (var c in productComments)
+                {
+                    var canDeleteRoot = currentViewerId.HasValue && (currentViewerId.Value == c.MaNguoiDung || isViewerAdmin || (c.LaChuShop && currentViewerId.Value == c.MaNguoiDung));
+                    var initial = string.IsNullOrWhiteSpace(c.TenNguoiDung) ? "U" : c.TenNguoiDung.Substring(0, 1).ToUpperInvariant();
+                    <div class="border rounded-3 p-3 bg-light bg-opacity-50">
+                        <div class="d-flex align-items-start gap-3">
+                            @if (!string.IsNullOrWhiteSpace(c.AnhDaiDien))
+                            {
+                                <img src="@c.AnhDaiDien" alt="@c.TenNguoiDung" class="rounded-circle border flex-shrink-0" style="width: 36px; height: 36px; object-fit: cover;" />
+                            }
+                            else
+                            {
+                                <div class="rounded-circle bg-primary-subtle text-primary fw-bold d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px; font-size: 14px;">@initial</div>
+                            }
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <strong class="small text-dark">@c.TenNguoiDung</strong>
+                                        @if (c.LaChuShop)
+                                        {
+                                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: 11px;">
+                                                <i class="bi bi-shop me-1"></i>@HienThi.Chon("Chủ shop", "Seller")
+                                            </span>
+                                        }
+                                        <span class="text-muted" style="font-size: 11.5px;">@HienThi.NgayGio(c.NgayTao)</span>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @if (User.Identity?.IsAuthenticated == true)
+                                        {
+                                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none small"
+                                                    data-bs-toggle="collapse" data-bs-target="#replyForm_@c.MaBinhLuan">
+                                                <i class="bi bi-reply me-1"></i>@HienThi.Chon("Trả lời", "Reply")
+                                            </button>
+                                        }
+                                        @if (canDeleteRoot)
+                                        {
+                                            <form asp-area="" asp-controller="ProductComments" asp-action="Delete" method="post" class="d-inline"
+                                                  onsubmit="return confirm('@HienThi.Chon("Xóa bình luận này?", "Delete this comment?")');">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="maBinhLuan" value="@c.MaBinhLuan" />
+                                                <input type="hidden" name="maSanPham" value="@Model.Id" />
+                                                <button type="submit" class="btn btn-link btn-sm p-0 text-danger text-decoration-none small">@L["Btn_Delete"]</button>
+                                            </form>
+                                        }
+                                    </div>
+                                </div>
+                                <p class="small text-dark mb-0 mt-1" style="white-space: pre-line;">@c.NoiDung</p>
+
+                                @if (User.Identity?.IsAuthenticated == true)
+                                {
+                                    <div class="collapse mt-2" id="replyForm_@c.MaBinhLuan">
+                                        <form asp-area="" asp-controller="ProductComments" asp-action="Add" method="post" class="d-flex gap-2">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="maSanPham" value="@Model.Id" />
+                                            <input type="hidden" name="maBinhLuanCha" value="@c.MaBinhLuan" />
+                                            <input type="text" name="noiDung" class="form-control form-control-sm rounded-pill px-3" maxlength="1000" required
+                                                   placeholder="@HienThi.Chon($"Trả lời {c.TenNguoiDung}...", $"Reply to {c.TenNguoiDung}...")" />
+                                            <button type="submit" class="btn btn-primary btn-sm rounded-pill px-3 text-nowrap">@HienThi.Chon("Gửi", "Send")</button>
+                                        </form>
+                                    </div>
+                                }
+
+                                @if (c.PhanHois.Count > 0)
+                                {
+                                    <div class="mt-2 ps-3 border-start border-2 d-flex flex-column gap-2">
+                                        @foreach (var r in c.PhanHois)
+                                        {
+                                            var canDeleteReply = currentViewerId.HasValue && (currentViewerId.Value == r.MaNguoiDung || isViewerAdmin);
+                                            <div class="bg-white border rounded-3 p-2 px-3">
+                                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                        <strong class="small text-dark">@r.TenNguoiDung</strong>
+                                                        @if (r.LaChuShop)
+                                                        {
+                                                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: 10.5px;">
+                                                                <i class="bi bi-shop me-1"></i>@HienThi.Chon("Chủ shop", "Seller")
+                                                            </span>
+                                                        }
+                                                        <span class="text-muted" style="font-size: 11px;">@HienThi.NgayGio(r.NgayTao)</span>
+                                                    </div>
+                                                    @if (canDeleteReply)
+                                                    {
+                                                        <form asp-area="" asp-controller="ProductComments" asp-action="Delete" method="post" class="d-inline"
+                                                              onsubmit="return confirm('@HienThi.Chon("Xóa phản hồi này?", "Delete this reply?")');">
+                                                            @Html.AntiForgeryToken()
+                                                            <input type="hidden" name="maBinhLuan" value="@r.MaBinhLuan" />
+                                                            <input type="hidden" name="maSanPham" value="@Model.Id" />
+                                                            <button type="submit" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" style="font-size: 11.5px;">@L["Btn_Delete"]</button>
+                                                        </form>
+                                                    }
+                                                </div>
+                                                <p class="small text-dark mb-0 mt-1" style="white-space: pre-line;">@r.NoiDung</p>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
 <!-- PHẦN DƯỚI: Sản phẩm liên quan (Ảnh 5) -->
 @if (lienQuan.Count > 0)
 {
@@ -450,3 +630,17 @@
         </div>
     </section>
 }
+
+<!-- SẢN PHẨM VỪA XEM GẦN ĐÂY (Phần 4) -->
+<div id="rmRecentlyViewedRecorder" hidden
+     data-id="@Model.Id"
+     data-name="@Model.Name"
+     data-price="@HienThi.Tien(Model.Price)"
+     data-image="@(Model.Images.FirstOrDefault() ?? "/uploads/products/placeholder.svg")"
+     data-category="@danhMuc"
+     data-url="@Url.Action("Details", "Products", new { area = "", id = Model.Id })"></div>
+<section class="rm-rv-section" data-rm-recently-viewed data-exclude-id="@Model.Id"
+         data-title="@HienThi.Chon("Sản phẩm bạn vừa xem", "Recently Viewed")"
+         data-clear-label="@HienThi.Chon("Xóa lịch sử", "Clear history")" hidden></section>
+<link rel="stylesheet" href="~/css/features/recently-viewed.css" asp-append-version="true" />
+<script src="~/js/recently-viewed.js" asp-append-version="true"></script>

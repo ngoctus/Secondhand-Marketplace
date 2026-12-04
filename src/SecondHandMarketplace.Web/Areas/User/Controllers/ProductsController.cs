@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Distributed;
 using SecondHandMarketplace.Web.Common;
 using SecondHandMarketplace.Web.Models.ViewModels.Products;
+using SecondHandMarketplace.Web.Services.Ai;
 using SecondHandMarketplace.Web.Services.Categories;
 using SecondHandMarketplace.Web.Services.Moderation;
 using SecondHandMarketplace.Web.Services.Products;
@@ -17,7 +18,7 @@ public class ProductsController : UserBaseController
     private static readonly string[] DinhDangAnhChoPhep = [".jpg", ".jpeg", ".png", ".webp", ".gif"];
     private const long MaxAnhBytes = 5 * 1024 * 1024;
     private const int SoAnhToiDa = 10;
-    private const long MaxProductFormBytes = MaxAnhBytes * SoAnhToiDa + 1024 * 1024;
+    private const long MaxProductFormBytes = MaxAnhBytes * SoAnhToiDa + ProductVideoService.MaxVideoBytes + 2 * 1024 * 1024;
 
     private readonly IProductService _products;
     private readonly ICategoryService _categories;
@@ -26,10 +27,14 @@ public class ProductsController : UserBaseController
     private readonly IUploadStorage _uploadStorage;
     private readonly IDistributedCache _distributedCache;
     private readonly IShopService? _shops;
+    private readonly IProductVideoService? _productVideos;
+    private readonly ISellerListingAssistantService? _listingAssistant;
+    private readonly IPriceDropAlertService? _priceDropAlerts;
 
     public ProductsController(IProductService products, ICategoryService categories, IModerationService moderation,
         IUploadStorage uploadStorage, ILogger<ProductsController> logger, IDistributedCache distributedCache,
-        IShopService? shops = null)
+        IShopService? shops = null, IProductVideoService? productVideos = null,
+        ISellerListingAssistantService? listingAssistant = null, IPriceDropAlertService? priceDropAlerts = null)
     {
         _products = products;
         _categories = categories;
@@ -38,6 +43,9 @@ public class ProductsController : UserBaseController
         _logger = logger;
         _distributedCache = distributedCache;
         _shops = shops;
+        _productVideos = productVideos;
+        _listingAssistant = listingAssistant;
+        _priceDropAlerts = priceDropAlerts;
     }
 
     [HttpGet]
@@ -95,7 +103,7 @@ public class ProductsController : UserBaseController
     [ValidateAntiForgeryToken]
     [RequestSizeLimit(MaxProductFormBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxProductFormBytes)]
-    public async Task<IActionResult> Create(ProductFormVm form, List<IFormFile>? AnhMoi, bool? GuiDuyet, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Create(ProductFormVm form, List<IFormFile>? AnhMoi, IFormFile? VideoMoi, bool? GuiDuyet, CancellationToken cancellationToken = default)
     {
         var userId = User.LayNguoiDungId()!.Value;
         if (_shops is not null)
@@ -126,6 +134,14 @@ public class ProductsController : UserBaseController
             return View(form);
         }
 
+        // Video sản phẩm lưu riêng vào VideoSanPham (AI kiểm duyệt không quét video).
+        if (VideoMoi is { Length: > 0 } && _productVideos is not null)
+        {
+            var (vOk, vErr, _) = await _productVideos.SaveOrReplaceAsync(maSanPham, VideoMoi, cancellationToken);
+            if (!vOk && !string.IsNullOrWhiteSpace(vErr))
+                TempData["Loi"] = $"Sản phẩm đã tạo nhưng chưa lưu được video: {vErr}";
+        }
+
         if (GuiDuyet == true) return await GuiDuyetVaChuyenVeIndexAsync(userId, maSanPham);
 
         this.ThongBaoThanhCong("Đã lưu bản nháp. Vào \"Gửi duyệt\" khi bạn sẵn sàng đăng bán.");
@@ -140,12 +156,16 @@ public class ProductsController : UserBaseController
         if (form is null) return NotFound();
         await DienDanhMucAsync(form);
         ViewBag.ReturnUrl = LayReturnUrlHopLe(returnUrl);
+        if (_productVideos is not null)
+            ViewBag.VideoHienTai = await _productVideos.GetByProductIdAsync(id);
         return View(form);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(int id, ProductFormVm form, List<IFormFile>? AnhMoi, bool? GuiDuyet, string? returnUrl = null, CancellationToken cancellationToken = default)
+    [RequestSizeLimit(MaxProductFormBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxProductFormBytes)]
+    public async Task<IActionResult> Edit(int id, ProductFormVm form, List<IFormFile>? AnhMoi, IFormFile? VideoMoi, bool XoaVideoHienTai = false, bool? GuiDuyet = null, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         var userId = User.LayNguoiDungId()!.Value;
         var validReturnUrl = LayReturnUrlHopLe(returnUrl);
@@ -163,6 +183,8 @@ public class ProductsController : UserBaseController
             form.AnhHienTai = truoc?.AnhHienTai ?? new();
             form.TrangThai = truoc?.TrangThai ?? string.Empty;
             await DienDanhMucAsync(form);
+            if (_productVideos is not null)
+                ViewBag.VideoHienTai = await _productVideos.GetByProductIdAsync(id, cancellationToken);
             return View(form);
         }
 
@@ -174,7 +196,31 @@ public class ProductsController : UserBaseController
             form.AnhHienTai = truoc?.AnhHienTai ?? new();
             form.TrangThai = truoc?.TrangThai ?? string.Empty;
             await DienDanhMucAsync(form);
+            if (_productVideos is not null)
+                ViewBag.VideoHienTai = await _productVideos.GetByProductIdAsync(id, cancellationToken);
             return View(form);
+        }
+
+        if (_productVideos is not null)
+        {
+            if (XoaVideoHienTai && VideoMoi is not { Length: > 0 })
+            {
+                await _productVideos.DeleteByProductIdAsync(id, cancellationToken);
+            }
+            else if (VideoMoi is { Length: > 0 })
+            {
+                var (vOk, vErr, _) = await _productVideos.SaveOrReplaceAsync(id, VideoMoi, cancellationToken);
+                if (!vOk && !string.IsNullOrWhiteSpace(vErr))
+                    TempData["Loi"] = $"Đã cập nhật tin nhưng chưa lưu được video: {vErr}";
+            }
+        }
+
+        if (_priceDropAlerts is not null
+            && truoc?.Gia is decimal oldPrice
+            && form.Gia is decimal newPrice
+            && newPrice < oldPrice)
+        {
+            await _priceDropAlerts.NotifyIfPriceDroppedAsync(id, form.Ten, oldPrice, newPrice, userId, cancellationToken);
         }
 
         await HomeCacheHelper.XoaCacheTrangChuAsync(_distributedCache, cancellationToken);
@@ -185,6 +231,18 @@ public class ProductsController : UserBaseController
 
         this.ThongBaoThanhCong("Đã cập nhật sản phẩm.");
         return ChuyenVeDanhSach(validReturnUrl);
+    }
+
+    /// <summary>Tính năng phụ #3: AI gợi ý chỉnh sửa tin đăng (danh mục, tiêu đề, mô tả, giá).</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AiGoiYChinhSua([FromBody] SellerListingAssistRequest request, CancellationToken cancellationToken = default)
+    {
+        if (_listingAssistant is null)
+            return Json(new SellerListingAssistResult { ThanhCong = false, Loi = "Trợ lý AI gợi ý chưa được kích hoạt." });
+
+        var result = await _listingAssistant.SuggestAsync(request ?? new SellerListingAssistRequest(), cancellationToken);
+        return Json(result);
     }
 
     [HttpPost]

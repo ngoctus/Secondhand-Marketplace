@@ -99,7 +99,7 @@ public class ProductService : IProductService
     public async Task<(decimal Min, decimal Max)> LayBienGiaAsync(CancellationToken cancellationToken = default)
     {
         var bien = await _db.SanPhams.AsNoTracking()
-            .Where(p => p.TrangThai == "ACTIVE" && !p.DaXoa
+            .Where(p => p.TrangThai == "ACTIVE" && !p.DaXoa && p.SoLuong > 0
                         && p.CuaHang.TrangThai == "ACTIVE"
                         && p.CuaHang.NguoiDung.TrangThai == "ACTIVE"
                         && p.Gia != null)
@@ -171,6 +171,7 @@ public class ProductService : IProductService
             .Include(p => p.DanhMuc)
             .Where(p => p.TrangThai == "ACTIVE"
                         && !p.DaXoa
+                        && p.SoLuong > 0
                         && p.CuaHang.TrangThai == "ACTIVE"
                         && p.CuaHang.NguoiDung.TrangThai == "ACTIVE");
 

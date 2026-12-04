@@ -69,6 +69,34 @@
 
             <!-- Các nút hành động phía người mua -->
             <div class="d-flex gap-2 flex-wrap">
+                @{
+                    var meetupVmForPay = ViewBag.MeetupAssurance as SecondHandMarketplace.Web.Models.ViewModels.Meetup.MeetupAssuranceVm;
+                    var canShowEscrowPayBtn = Model.TrangThai != "CANCELLED"
+                        && (Model.TrangThaiThanhToan == "UNPAID" || Model.TrangThaiThanhToan == "PENDING" || Model.TrangThaiThanhToan == "FAILED")
+                        && (
+                            (Model.HinhThucNhan == "GAP_TRUC_TIEP"
+                                && Model.TrangThai is "CONFIRMED" or "SHIPPING" or "DELIVERED"
+                                && meetupVmForPay?.NguoiMuaDaDenLuc.HasValue == true)
+                            || (Model.HinhThucNhan != "GAP_TRUC_TIEP" && (Model.PhuongThucThanhToan == "BANK_TRANSFER" || Model.PhuongThucThanhToan == "ONLINE"))
+                        );
+                }
+                @if (canShowEscrowPayBtn)
+                {
+                    <a asp-area="User" asp-controller="Payments" asp-action="Checkout" asp-route-orderId="@Model.MaDonHang"
+                       class="btn btn-primary btn-sm rounded-pill px-3 fw-semibold">
+                        <i class="bi bi-credit-card me-1"></i>
+                        @(Model.HinhThucNhan == "GAP_TRUC_TIEP"
+                            ? HienThi.Chon("Chuyển tiền Escrow cho Sàn", "Pay Escrow to Platform")
+                            : HienThi.Chon("Thanh toán VNPay", "Pay with VNPay"))
+                    </a>
+                }
+                @if (Model.TrangThaiThanhToan == "PAID" || Model.TrangThaiThanhToan == "REFUND_DUE" || Model.TrangThaiThanhToan == "REFUNDED")
+                {
+                    <a asp-area="User" asp-controller="Payments" asp-action="Receipt" asp-route-orderId="@Model.MaDonHang"
+                       class="btn btn-outline-dark btn-sm rounded-pill px-3 fw-semibold">
+                        <i class="bi bi-printer me-1"></i> @HienThi.Chon("Xem / In biên lai", "View / Print Receipt")
+                    </a>
+                }
                 @if (Model.CoTheHuy)
                 {
                     <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-3 fw-semibold" onclick="toggleHuyDon()">
@@ -129,6 +157,19 @@
             </span>
         </div>
 
+        @if (Model.HinhThucNhan == "GAP_TRUC_TIEP" && Model.TrangThai == "PENDING")
+        {
+            <div class="alert alert-info border rounded-3 mt-3 mb-0 small">
+                <div class="fw-bold mb-1"><i class="bi bi-hourglass-split me-1"></i>@HienThi.Chon("Đang xem xét & chờ Người bán xác nhận lịch hẹn", "Reviewing & Waiting for Seller Confirmation")</div>
+                <ol class="mb-0 ps-3">
+                    <li>@HienThi.Chon("Người bán kiểm tra và xác nhận lịch hẹn & điểm hẹn công cộng.", "Seller confirms your proposed meetup schedule & public spot.")</li>
+                    <li>@HienThi.Chon("Sau khi Người bán xác nhận, hệ thống gửi thông báo & cổng thanh toán QR/VNPay để bạn chuyển tiền giữ chỗ (Escrow) cho Sàn trước khi gặp mặt.", "Once confirmed, you will receive a notification & QR/VNPay link to deposit Escrow into the platform before meeting.")</li>
+                    <li>@HienThi.Chon("Tại điểm hẹn: hai bên check-in, kiểm tra sản phẩm và xác nhận mã PIN 6 số 2 chiều.", "At the spot: both check in, inspect the item, and exchange 2-way 6-digit PINs.")</li>
+                    <li>@HienThi.Chon("Thành công thì Sàn giải ngân cho Người bán; nếu sản phẩm sai mô tả hoặc bùng kèo, Sàn hoàn tiền lại cho Người mua.", "On success, funds are released to the seller; if rejected or no-show, funds are refunded to the buyer.")</li>
+                </ol>
+            </div>
+        }
+
         <!-- Khung xác nhận hủy đơn inline -->
         <div id="boxHuyDon" class="mt-3 p-3 bg-light rounded-3 border border-danger-subtle" style="display: none;">
             <form asp-area="User" asp-controller="Orders" asp-action="HuyDon" method="post">
@@ -137,8 +178,26 @@
                 <h6 class="text-danger fw-bold mb-2"><i class="bi bi-exclamation-triangle"></i> @L["OrderDetail_CancelModalTitle"]</h6>
                 <p class="small text-secondary mb-2">@L["OrderDetail_CancelModalDesc"]</p>
                 <div class="mb-3">
-                    <label class="form-label fw-semibold small">@L["OrderDetail_CancelReasonLabel"] <span class="text-danger">*</span></label>
-                    <textarea name="lyDo" rows="2" class="form-control form-control-sm rounded-2" required placeholder="@L["OrderDetail_CancelReasonPlaceholder"].Value"></textarea>
+                    <label for="buyerCancelReasonInput" class="form-label fw-semibold small">@L["OrderDetail_CancelReasonLabel"] <span class="text-danger">*</span></label>
+                    <div class="d-flex flex-wrap gap-1 mb-2" data-cancel-chips="buyerCancelReasonInput">
+                        @{
+                            var buyerReasons = new[]
+                            {
+                                HienThi.Chon("Đổi ý không muốn mua nữa", "Changed my mind"),
+                                HienThi.Chon("Muốn thay đổi địa chỉ / SĐT nhận hàng", "Need to change delivery address / phone"),
+                                HienThi.Chon("Muốn đổi phương thức thanh toán", "Want to change payment method"),
+                                HienThi.Chon("Tìm được sản phẩm phù hợp hơn", "Found a better option"),
+                                HienThi.Chon("Đặt nhầm sản phẩm / số lượng", "Ordered wrong item / quantity")
+                            };
+                        }
+                        @foreach (var reason in buyerReasons)
+                        {
+                            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill py-0 px-2"
+                                    style="font-size: 12px;"
+                                    onclick="chonLyDoHuy('buyerCancelReasonInput', this)">@reason</button>
+                        }
+                    </div>
+                    <textarea id="buyerCancelReasonInput" name="lyDo" rows="2" class="form-control form-control-sm rounded-2" required placeholder="@L["OrderDetail_CancelReasonPlaceholder"].Value"></textarea>
                 </div>
                 <div class="d-flex gap-2">
                     <button type="submit" class="btn btn-danger btn-sm rounded-pill px-3">@L["OrderDetail_CancelConfirmBtn"]</button>
@@ -217,6 +276,17 @@
                 <div class="small mb-2"><span class="text-muted">@(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? L["OrderDetail_MeetupPerson"].Value : L["OrderDetail_ReceiverPerson"].Value)</span> <strong class="text-dark">@Model.TenNguoiNhan</strong></div>
                 <div class="small mb-2"><span class="text-muted">@L["OrderDetail_PhoneNumber"]</span> <strong class="text-dark">@Model.SoDienThoaiNhan</strong></div>
                 <div class="small"><span class="text-muted">@(Model.HinhThucNhan == "GAP_TRUC_TIEP" ? L["OrderDetail_MeetupPlace"].Value : L["OrderDetail_DeliveryAddress"].Value)</span> <span class="text-dark">@Model.DiaChiNhan</span></div>
+                @if (Model.HinhThucNhan != "GAP_TRUC_TIEP" && (!string.IsNullOrWhiteSpace(Model.DonViVanChuyen) || !string.IsNullOrWhiteSpace(Model.MaVanDon)))
+                {
+                    <div class="mt-2 pt-2 border-top small">
+                        <div><span class="text-muted">@HienThi.Chon("Đơn vị vận chuyển:", "Carrier:")</span> <strong>@(Model.DonViVanChuyen ?? "—")</strong></div>
+                        <div><span class="text-muted">@HienThi.Chon("Mã vận đơn:", "Tracking code:")</span> <span class="font-monospace fw-semibold text-primary">@(Model.MaVanDon ?? "—")</span></div>
+                        @if (!string.IsNullOrWhiteSpace(Model.GhiChuVanChuyen))
+                        {
+                            <div class="text-muted">@Model.GhiChuVanChuyen</div>
+                        }
+                    </div>
+                }
             </div>
         </div>
         <div class="col-md-6">
@@ -418,6 +488,12 @@
         function toggleHuyDon() {
             var el = document.getElementById("boxHuyDon");
             el.style.display = (el.style.display === "none" || el.style.display === "") ? "block" : "none";
+        }
+        function chonLyDoHuy(inputId, btn) {
+            var input = document.getElementById(inputId);
+            if (!input || !btn) return;
+            input.value = btn.textContent.trim();
+            input.focus();
         }
         // Script chọn số sao trực quan
         (function() {

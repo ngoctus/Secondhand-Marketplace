@@ -9,7 +9,8 @@ namespace SecondHandMarketplace.Web.Areas.Admin.Controllers;
 public sealed class PaymentsController(
     AppDbContext db,
     IPaymentGatewayService paymentGatewayService,
-    IRefundExecutionService refundExecutionService) : AdminBaseController
+    IRefundExecutionService refundExecutionService,
+    ISellerPayoutService? sellerPayoutService = null) : AdminBaseController
 {
     [HttpGet]
     public async Task<IActionResult> Index(string? status = null, string? provider = null, CancellationToken ct = default)
@@ -40,6 +41,8 @@ public sealed class PaymentsController(
         ViewBag.RecentWebhooks = recentWebhooks;
         ViewBag.PendingRefundCount = await db.YeuCauHoanTiens
             .CountAsync(r => r.TrangThai == "PENDING" || r.TrangThai == "FAILED", ct);
+        ViewBag.PendingPayoutCount = await db.YeuCauGiaiNgans
+            .CountAsync(p => p.TrangThai == "PENDING", ct);
 
         return View(transactions);
     }
@@ -149,5 +152,58 @@ public sealed class PaymentsController(
             : res.Error;
 
         return RedirectToAction(nameof(Refunds));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Payouts(string? status = null, CancellationToken ct = default)
+    {
+        var query = db.YeuCauGiaiNgans
+            .Include(p => p.DonHang)
+            .Include(p => p.CuaHang)
+            .Include(p => p.NguoiDuyet)
+            .AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(p => p.TrangThai == status.Trim().ToUpperInvariant());
+
+        var payouts = await query
+            .OrderByDescending(p => p.NgayTao)
+            .Take(100)
+            .ToListAsync(ct);
+
+        var qrUrls = new Dictionary<int, string>();
+        if (sellerPayoutService is not null)
+        {
+            foreach (var p in payouts)
+            {
+                var qr = sellerPayoutService.BuildPayoutVietQrUrl(p, p.DonHang.MaDon);
+                if (!string.IsNullOrEmpty(qr))
+                    qrUrls[p.MaGiaiNgan] = qr;
+            }
+        }
+
+        ViewBag.StatusFilter = status;
+        ViewBag.VietQrUrls = qrUrls;
+        return View(payouts);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmPayout(int id, string bankTransferRef, string? note, CancellationToken ct = default)
+    {
+        if (sellerPayoutService is null)
+        {
+            TempData["Loi"] = "Dịch vụ giải ngân chưa được cấu hình.";
+            return RedirectToAction(nameof(Payouts));
+        }
+
+        var adminId = User.LayNguoiDungId() ?? 0;
+        var res = await sellerPayoutService.ConfirmPayoutAsync(id, adminId, bankTransferRef, note, ct);
+
+        TempData[res.Success ? "ThanhCong" : "Loi"] = res.Success
+            ? $"Đã xác nhận giải ngân #{id} cho người bán (Mã GD: {bankTransferRef})."
+            : res.Error;
+
+        return RedirectToAction(nameof(Payouts));
     }
 }

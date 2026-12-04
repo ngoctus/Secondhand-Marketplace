@@ -144,7 +144,7 @@ public sealed class ShopService(
             .SingleOrDefaultAsync(cancellationToken);
         if (shop is null) return null;
 
-        var products = db.SanPhams.AsNoTracking().Where(p => p.MaCuaHang == id && p.TrangThai == "ACTIVE" && !p.DaXoa);
+        var products = db.SanPhams.AsNoTracking().Where(p => p.MaCuaHang == id && p.TrangThai == "ACTIVE" && !p.DaXoa && p.SoLuong > 0);
         var total = await products.CountAsync(cancellationToken);
         var items = await products
             .OrderByDescending(p => p.NgayTao).ThenByDescending(p => p.MaSanPham)

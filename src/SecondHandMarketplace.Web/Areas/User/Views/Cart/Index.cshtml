@@ -179,7 +179,7 @@
                     </div>
 
                     <div class="d-grid gap-2">
-                        <a asp-area="User" asp-controller="Orders" asp-action="Checkout" id="btn-checkout"
+                        <a href="/User/Orders/Checkout" id="btn-checkout"
                            class="btn btn-rm-primary py-2 fw-semibold rounded-pill @(Model.TongSoMonChon == 0 ? "disabled" : "")">
                             @L["Cart_ProceedCheckout"] &rarr;
                         </a>

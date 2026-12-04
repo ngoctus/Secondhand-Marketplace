@@ -24,7 +24,18 @@ public class ProductsController : Controller
 
     public async Task<IActionResult> Index([FromQuery] ProductSearchVm filter, CancellationToken cancellationToken)
     {
-        var ketQua = await TaoTimKiemAsync(filter, cancellationToken);
+        ProductSearchResultVm ketQua;
+        try
+        {
+            ketQua = await TaoTimKiemAsync(filter, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested || HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            // Người dùng có thể gửi yêu cầu AJAX mới trước khi yêu cầu cũ hoàn tất.
+            // Khi đó ASP.NET hủy RequestAborted và EF Core ném TaskCanceledException.
+            // Đây là kết thúc bình thường của request cũ, không phải lỗi ứng dụng.
+            return NoContent();
+        }
 
         // B-04: JS gọi lại đúng action này kèm X-Requested-With và chỉ nhận khối kết quả, nhờ đó
         // người mua giữ được thanh trượt/bộ lọc đang chọn thay vì reload cả trang. Request thường

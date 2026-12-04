@@ -40,6 +40,11 @@ public class DonHangGapTrucTiep
     public int ThoiLuongKiemTraPhut { get; set; } = 15;
     public string? BienBanKiemTra { get; set; }
     public string? AnhBanGiao { get; set; }
+    public DateTime? NguoiMuaXacNhanNhanLuc { get; set; }
+    public string? AnhNguoiMuaNhan { get; set; }
+    public DateTime? NguoiBanXacNhanGiaoLuc { get; set; }
+    public string? AnhNguoiBanGiao { get; set; }
+    public bool DaNhacHen10Phut { get; set; }
     public string TrangThaiEscrow { get; set; } = "CHUA_THANH_TOAN";
 
     public DateTime NgayTao { get; set; }

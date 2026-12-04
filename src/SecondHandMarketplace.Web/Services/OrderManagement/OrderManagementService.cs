@@ -126,7 +126,15 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
 
 
 
-    public async Task<(bool Ok, string? Error)> SellerUpdateStatusAsync(int userId, int orderId, string newStatus, string? reason, CancellationToken ct = default)
+    public async Task<(bool Ok, string? Error)> SellerUpdateStatusAsync(
+        int userId,
+        int orderId,
+        string newStatus,
+        string? reason,
+        CancellationToken ct = default,
+        string? shippingCarrier = null,
+        string? trackingCode = null,
+        string? shippingNote = null)
 
     {
 
@@ -157,6 +165,18 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
 
             return (false, "Người bán chỉ có thể hủy đơn khi chưa giao hàng (chờ xác nhận hoặc đã xác nhận).");
 
+        var carrierTrim = (shippingCarrier ?? string.Empty).Trim();
+        var trackingTrim = (trackingCode ?? string.Empty).Trim();
+        var shippingNoteTrim = (shippingNote ?? string.Empty).Trim();
+
+        if (newStatus == "SHIPPING" && !string.Equals(order.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(carrierTrim))
+                return (false, "Vui lòng chọn đơn vị vận chuyển trước khi giao hàng.");
+            if (trackingTrim.Length < 4 || trackingTrim.Length > 80)
+                return (false, "Vui lòng nhập mã vận đơn hợp lệ (4–80 ký tự) trước khi giao hàng.");
+        }
+
 
 
         try
@@ -181,7 +201,31 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
 
         catch (SqlException ex) { return (false, SqlLoi.ThongBao(ex)); }
 
+        if (newStatus == "SHIPPING" && !string.IsNullOrWhiteSpace(carrierTrim) && !string.IsNullOrWhiteSpace(trackingTrim))
+        {
+            order.DonViVanChuyen = carrierTrim;
+            order.MaVanDon = trackingTrim;
+            order.GhiChuVanChuyen = string.IsNullOrWhiteSpace(shippingNoteTrim) ? null : shippingNoteTrim;
+            order.NgayCapNhat = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
 
+
+
+        if (newStatus == "CONFIRMED" && string.Equals(order.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        {
+            db.ThongBaos.Add(new ThongBao
+            {
+                MaNguoiDung = order.MaNguoiDung,
+                Loai = "ORDER",
+                TieuDe = $"Người bán đã xác nhận lịch hẹn đơn #{order.MaDon}",
+                NoiDung = $"Lịch hẹn gặp mặt trực tiếp cho đơn #{order.MaDon} đã được xác nhận. Vui lòng mở chi tiết đơn và chuyển tiền giữ chỗ Escrow (QR/VNPay) cho Sàn trước khi gặp mặt.",
+                MaThamChieu = order.MaDonHang,
+                DaDoc = false,
+                NgayTao = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+        }
 
         if (newStatus == "CANCELLED")
         {
@@ -359,6 +403,9 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
 
             PaymentStatus = d.TrangThaiThanhToan,
             HinhThucNhan = d.HinhThucNhan,
+            ShippingCarrier = d.DonViVanChuyen,
+            TrackingCode = d.MaVanDon,
+            ShippingNote = d.GhiChuVanChuyen,
 
             ItemsTotal = d.TienHang,
 

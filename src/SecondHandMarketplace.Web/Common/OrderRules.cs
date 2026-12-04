@@ -8,8 +8,7 @@ public static class OrderRules
         ["PENDING"] = new[] { "CONFIRMED", "CANCELLED" },
         ["CONFIRMED"] = new[] { "SHIPPING", "CANCELLED" },
         ["SHIPPING"] = new[] { "DELIVERED", "COMPLETED", "CANCELLED" },
-        ["DELIVERED"] = new[] { "COMPLETED", "CANCELLED" },
-        ["COMPLETED"] = new[] { "CANCELLED" }
+        ["DELIVERED"] = new[] { "COMPLETED" }
     };
 
     public static bool HopLe(string cu, string moi) => Next.TryGetValue(cu, out var ds) && ds.Contains(moi);

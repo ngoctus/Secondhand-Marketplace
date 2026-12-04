@@ -10,7 +10,7 @@ namespace SecondHandMarketplace.Web.Services.Meetup;
 /// </summary>
 public interface IMeetupAssuranceService
 {
-    Task EnsureForOrderAsync(int maDonHang, DateTime? thoiGianHenVn = null, string? ghiChuAnToan = null, CancellationToken ct = default);
+    Task EnsureForOrderAsync(int maDonHang, DateTime? thoiGianHenVn = null, string? ghiChuAnToan = null, CancellationToken ct = default, string? diemHenDeXuatRaw = null);
     Task<MeetupAssuranceVm?> GetForUserAsync(int maDonHang, int userId, CancellationToken ct = default);
     Task<(bool Ok, string? Error)> UpdateScheduleAsync(int maDonHang, int userId, DateTime? thoiGianHenVn, string diaDiemHen, string? ghiChuAnToan, CancellationToken ct = default);
 
@@ -28,6 +28,9 @@ public interface IMeetupAssuranceService
 
     /// <summary>Lưu biên bản kiểm tra &amp; ảnh bằng chứng bàn giao tại chỗ.</summary>
     Task<(bool Ok, string? Error)> SaveHandoverRecordAsync(int maDonHang, int userId, string bienBan, string? anhBanGiaoPath, CancellationToken ct = default);
+
+    /// <summary>Người bán nhập OTP người mua + ảnh đã giao hàng; sau đó Người mua nhập OTP người bán + ảnh đã nhận hàng (bắt buộc). Khi cả 2 hoàn tất thì hoàn thành đơn và giải ngân cho Người bán.</summary>
+    Task<(bool Ok, string? Error)> ConfirmHandoverWithPhotoAsync(int maDonHang, int userId, string anhPath, string partnerPin, string? ghiChu = null, CancellationToken ct = default);
 
     Task<(bool Ok, string? Error)> ConfirmWithPartnerPinAsync(int maDonHang, int userId, string partnerPin, CancellationToken ct = default);
 

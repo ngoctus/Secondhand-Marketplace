@@ -496,8 +496,23 @@ public sealed class PaymentGatewayService(
 
         // Luồng chuẩn: tiền đã vào tài khoản Sàn (Escrow)
         order.TrangThaiThanhToan = "PAID";
+        if (string.Equals(order.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(order.PhuongThucThanhToan, "COD", StringComparison.OrdinalIgnoreCase))
+        {
+            order.PhuongThucThanhToan = "BANK_TRANSFER";
+        }
         order.NgayCapNhat = now;
         paymentRow.TrangThaiThanhToan = "SUCCESS";
+
+        if (string.Equals(order.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        {
+            var meetup = await db.DonHangGapTrucTieps.FirstOrDefaultAsync(g => g.MaDonHang == order.MaDonHang, ct);
+            if (meetup is not null && meetup.TrangThaiEscrow == "CHUA_THANH_TOAN")
+            {
+                meetup.TrangThaiEscrow = "DANG_GIU_ESCROW";
+                meetup.NgayCapNhat = now;
+            }
+        }
 
         db.ThongBaos.Add(new ThongBao
         {
@@ -512,11 +527,14 @@ public sealed class PaymentGatewayService(
 
         if (order.CuaHang is not null)
         {
+            var isMeetup = string.Equals(order.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase);
             db.ThongBaos.Add(new ThongBao
             {
                 MaNguoiDung = order.CuaHang.MaNguoiDung,
-                TieuDe = $"Đơn {order.MaDon} đã thanh toán Online",
-                NoiDung = $"Người mua đã thanh toán {tx.SoTien:N0}₫ qua {tx.NhaCungCap}. Vui lòng xác nhận và chuẩn bị giao hàng.",
+                TieuDe = isMeetup ? $"Người mua đã hoàn thành việc thanh toán đơn {order.MaDon}" : $"Đơn {order.MaDon} đã thanh toán Online",
+                NoiDung = isMeetup
+                    ? $"Người mua đã hoàn thành việc thanh toán {tx.SoTien:N0}₫ qua {tx.NhaCungCap}. Sau khi trao đổi xong, hai bên vui lòng xác nhận giao/nhận hàng kèm ảnh để Sàn chuyển tiền cho bạn."
+                    : $"Người mua đã thanh toán {tx.SoTien:N0}₫ qua {tx.NhaCungCap}. Vui lòng xác nhận và chuẩn bị giao hàng.",
                 Loai = "ORDER",
                 MaThamChieu = order.MaDonHang,
                 DaDoc = false,

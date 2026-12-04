@@ -4,7 +4,9 @@ using SecondHandMarketplace.Web.Data;
 using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Models.ViewModels.Disputes;
 using SecondHandMarketplace.Web.Services.AuditLogs;
+using SecondHandMarketplace.Web.Services.Meetup;
 using SecondHandMarketplace.Web.Services.Notifications;
+using SecondHandMarketplace.Web.Services.Payments;
 
 namespace SecondHandMarketplace.Web.Services.Disputes;
 
@@ -13,12 +15,17 @@ public class DisputeService : IDisputeService
     private readonly AppDbContext _db;
     private readonly INotificationService _notifications;
     private readonly IAuditLogService _audit;
+    private readonly IRefundExecutionService? _refundService;
+    private readonly ISellerPayoutService? _payoutService;
 
-    public DisputeService(AppDbContext db, INotificationService notifications, IAuditLogService audit)
+    public DisputeService(AppDbContext db, INotificationService notifications, IAuditLogService audit,
+        IRefundExecutionService? refundService = null, ISellerPayoutService? payoutService = null)
     {
         _db = db;
         _notifications = notifications;
         _audit = audit;
+        _refundService = refundService;
+        _payoutService = payoutService;
     }
 
     public async Task<(bool HopLe, string? ThongBao, MoTranhChapViewModel? ViewModel, int? MaTranhChapHienCo)> ChuanBiMoTranhChapAsync(int userId, int maDonHang)
@@ -117,6 +124,17 @@ public class DisputeService : IDisputeService
         };
 
         _db.TranhChaps.Add(tranhChap);
+
+        if (string.Equals(donHang.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        {
+            var gtt = await _db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == donHang.MaDonHang);
+            if (gtt is not null)
+            {
+                gtt.TrangThaiEscrow = MeetupRules.EscrowDisputed;
+                gtt.NgayCapNhat = now;
+            }
+        }
+
         try
         {
             await _db.SaveChangesAsync();
@@ -466,6 +484,16 @@ public class DisputeService : IDisputeService
                     ThoiGian = now
                 });
             }
+
+            if (string.Equals(tc.DonHang.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+            {
+                var gtt = await _db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == tc.MaDonHang);
+                if (gtt is not null)
+                {
+                    gtt.TrangThaiEscrow = MeetupRules.EscrowRefundPending;
+                    gtt.NgayCapNhat = now;
+                }
+            }
         }
         else if (phanQuyet == "PAY_SELLER" || phanQuyet == "RELEASE_SELLER")
         {
@@ -552,6 +580,16 @@ public class DisputeService : IDisputeService
                     ttOrder.ThoiGianThanhToan ??= now;
                 }
             }
+
+            if (string.Equals(tc.DonHang.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+            {
+                var gtt = await _db.DonHangGapTrucTieps.FirstOrDefaultAsync(x => x.MaDonHang == tc.MaDonHang);
+                if (gtt is not null)
+                {
+                    gtt.TrangThaiEscrow = MeetupRules.EscrowReleasePending;
+                    gtt.NgayCapNhat = now;
+                }
+            }
         }
         else if (phanQuyet == "REJECT")
         {
@@ -584,8 +622,42 @@ public class DisputeService : IDisputeService
         return (false, SecondHandMarketplace.Web.Common.SqlLoi.ThongBao(ex));
     }
 
-    // Audit log và thông báo thực hiện sau khi transaction đã commit thành công.
+    // Audit log, tạo yêu cầu hoàn tiền (nếu phán quyết hoàn tiền) và thông báo sau khi transaction đã commit thành công.
     // Nếu chúng thất bại không làm rollback lại đơn hàng đã xử lý xong.
+    if (phanQuyet == "REFUND_BUYER" && _refundService is not null)
+    {
+        try
+        {
+            var hasPaidTx = tc.DonHang.TrangThaiThanhToan is "PAID" or "REFUND_DUE"
+                || await _db.GiaoDichNganHangs.AnyAsync(g => g.MaDonHang == tc.MaDonHang && g.TrangThai == "SUCCESS");
+            if (hasPaidTx)
+            {
+                var bank = await _db.TaiKhoanNganHangNguoiDungs.AsNoTracking()
+                    .Where(b => b.MaNguoiDung == tc.DonHang.MaNguoiDung)
+                    .OrderByDescending(b => b.MacDinh)
+                    .ThenByDescending(b => b.MaTaiKhoanNH)
+                    .FirstOrDefaultAsync();
+
+                await _refundService.CreateRefundRequestAsync(new CreateRefundRequestDto(
+                    OrderId: tc.MaDonHang,
+                    RefundAmount: tc.DonHang.TongTien,
+                    Reason: $"Hoàn tiền theo phán quyết tranh chấp #{tc.MaTranhChap}: {tc.PhanQuyet}",
+                    BankName: bank?.TenNganHang,
+                    BankAccountNumber: bank?.SoTaiKhoan,
+                    BankAccountHolder: bank?.TenChuTaiKhoan));
+            }
+        }
+        catch
+        {
+            // Best effort: Admin vẫn có thể tạo/xử lý hoàn tiền ở màn hình Payments/Refunds
+        }
+    }
+    else if ((phanQuyet == "PAY_SELLER" || phanQuyet == "RELEASE_SELLER") && _payoutService is not null)
+    {
+        try { await _payoutService.CreatePayoutIfEligibleAsync(tc.MaDonHang); }
+        catch { /* Best effort */ }
+    }
+
     try
     {
         await _audit.LogAsync(adminId, "RESOLVE_DISPUTE", "TranhChap", tc.MaTranhChap, "SUCCESS",

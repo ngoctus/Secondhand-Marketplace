@@ -3,6 +3,7 @@ using Microsoft.Extensions.Caching.Distributed;
 using SecondHandMarketplace.Web.Data;
 using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Services.BackgroundJobs;
+using SecondHandMarketplace.Web.Services.Payments;
 
 namespace SecondHandMarketplace.Web.Services.Orders;
 
@@ -87,34 +88,45 @@ public sealed class OrderCleanupBackgroundService(
             don.ThoiGianHuy = now;
             don.NgayCapNhat = now;
 
-            var spIds = new List<int>();
+            var qtyByProduct = don.ChiTiet
+                .GroupBy(i => i.MaSanPham)
+                .ToDictionary(g => g.Key, g => g.Sum(x => Math.Max(1, x.SoLuong)));
+
             foreach (var item in don.ChiTiet)
             {
                 item.DangGiuCho = false;
-                spIds.Add(item.MaSanPham);
             }
 
-            if (spIds.Count > 0)
+            if (qtyByProduct.Count > 0)
             {
+                var spIds = qtyByProduct.Keys.ToList();
                 var sanPhams = await db.SanPhams
-                    .Where(s => spIds.Contains(s.MaSanPham) && s.TrangThai == "RESERVED")
+                    .Where(s => spIds.Contains(s.MaSanPham) && !s.DaXoa)
                     .ToListAsync(ct);
 
                 foreach (var sp in sanPhams)
                 {
-                    sp.TrangThai = "ACTIVE";
+                    sp.SoLuong += qtyByProduct[sp.MaSanPham];
+                    var oldSpStatus = sp.TrangThai;
+                    if (sp.TrangThai is "RESERVED" or "SOLD")
+                    {
+                        sp.TrangThai = "ACTIVE";
+                    }
                     sp.NgayCapNhat = now;
 
-                    db.LichSuTrangThaiSanPhams.Add(new LichSuTrangThaiSanPham
+                    if (oldSpStatus != sp.TrangThai)
                     {
-                        MaSanPham = sp.MaSanPham,
-                        TrangThaiCu = "RESERVED",
-                        TrangThaiMoi = "ACTIVE",
-                        LoaiNguoiThucHien = "SYSTEM",
-                        NguoiThucHienId = null,
-                        LyDo = $"Đơn hàng #{don.MaDon} quá hạn thanh toán VietQR 24h bị hủy tự động, mở bán lại.",
-                        ThoiGian = now
-                    });
+                        db.LichSuTrangThaiSanPhams.Add(new LichSuTrangThaiSanPham
+                        {
+                            MaSanPham = sp.MaSanPham,
+                            TrangThaiCu = oldSpStatus,
+                            TrangThaiMoi = sp.TrangThai,
+                            LoaiNguoiThucHien = "SYSTEM",
+                            NguoiThucHienId = null,
+                            LyDo = $"Đơn hàng #{don.MaDon} quá hạn thanh toán VietQR 24h bị hủy tự động, mở bán lại.",
+                            ThoiGian = now
+                        });
+                    }
                 }
             }
 
@@ -169,6 +181,7 @@ public sealed class OrderCleanupBackgroundService(
             .ToListAsync(ct);
 
         var soDonHoanTat = 0;
+        var donHopLeDeHoanTat = new List<DonHang>();
         if (donGiaoXong.Count > 0)
         {
             var dsMaDonHang = donGiaoXong.Select(d => d.MaDonHang).ToList();
@@ -178,7 +191,7 @@ public sealed class OrderCleanupBackgroundService(
                 .Distinct()
                 .ToListAsync(ct);
 
-            var donHopLeDeHoanTat = donGiaoXong.Where(d => !dsDonTranhChap.Contains(d.MaDonHang)).ToList();
+            donHopLeDeHoanTat = donGiaoXong.Where(d => !dsDonTranhChap.Contains(d.MaDonHang)).ToList();
 
             foreach (var don in donHopLeDeHoanTat)
             {
@@ -273,14 +286,165 @@ public sealed class OrderCleanupBackgroundService(
         }
 
         // =========================================================================
-        // 3. Đánh dấu quá hạn hẹn Gặp mặt trực tiếp (GAP_TRUC_TIEP) quá 30 phút
+        // 3. Nhắc lịch hẹn gặp mặt trước 10 phút (chỉ gửi 1 lần) & hỏi đã đến chưa
+        // =========================================================================
+        var mocNhac10Phut = now.AddMinutes(10);
+        var mocKhongQuaCu = now.AddMinutes(-30);
+        var canNhacHen = await (from m in db.DonHangGapTrucTieps
+                                join d in db.DonHangs.Include(x => x.CuaHang) on m.MaDonHang equals d.MaDonHang
+                                where m.ThoiGianHenUtc != null
+                                      && !m.DaNhacHen10Phut
+                                      && m.ThoiGianHenUtc <= mocNhac10Phut
+                                      && m.ThoiGianHenUtc >= mocKhongQuaCu
+                                      && m.TrangThaiHen == "DA_CHOT_LICH"
+                                      && (d.TrangThai == "CONFIRMED" || d.TrangThai == "SHIPPING")
+                                select new { Meetup = m, Don = d })
+            .ToListAsync(ct);
+
+        var soNhacHen = 0;
+        foreach (var item in canNhacHen)
+        {
+            item.Meetup.DaNhacHen10Phut = true;
+            item.Meetup.NgayCapNhat = now;
+
+            if (!item.Meetup.NguoiMuaDaDenLuc.HasValue)
+            {
+                db.ThongBaos.Add(new ThongBao
+                {
+                    MaNguoiDung = item.Don.MaNguoiDung,
+                    Loai = "ORDER",
+                    TieuDe = $"Sắp đến giờ hẹn đơn #{item.Don.MaDon} (còn ~10 phút)",
+                    NoiDung = $"Buổi gặp mặt tại \"{item.Meetup.DiaDiemHen}\" sắp bắt đầu. Bạn đã đến nơi chưa? Hãy mở chi tiết đơn và bấm 'Tôi đã đến / Đang gặp mặt' để hiện mã OTP.",
+                    MaThamChieu = item.Don.MaDonHang,
+                    DaDoc = false,
+                    NgayTao = now
+                });
+            }
+
+            if (item.Don.CuaHang != null && !item.Meetup.NguoiBanDaDenLuc.HasValue)
+            {
+                db.ThongBaos.Add(new ThongBao
+                {
+                    MaNguoiDung = item.Don.CuaHang.MaNguoiDung,
+                    Loai = "ORDER",
+                    TieuDe = $"Sắp đến giờ hẹn đơn #{item.Don.MaDon} (còn ~10 phút)",
+                    NoiDung = $"Buổi gặp mặt tại \"{item.Meetup.DiaDiemHen}\" sắp bắt đầu. Bạn đã đến nơi chưa? Hãy mở chi tiết đơn bán và bấm 'Tôi đã đến / Đang gặp mặt'.",
+                    MaThamChieu = item.Don.MaDonHang,
+                    DaDoc = false,
+                    NgayTao = now
+                });
+            }
+
+            soNhacHen++;
+        }
+
+        // =========================================================================
+        // 4. Tự động hoàn tất đơn gặp trực tiếp sau 2 ngày kể từ khi Người bán đã nhập OTP + ảnh giao hàng mà Người mua chưa xác nhận / không hoàn trả
+        // =========================================================================
+        var han2Ngay = now.AddDays(-2);
+        var meetupChoTuDongHoanTat = await (from m in db.DonHangGapTrucTieps
+                                           join d in db.DonHangs.Include(x => x.CuaHang).Include(x => x.ChiTiet) on m.MaDonHang equals d.MaDonHang
+                                           where m.NguoiBanXacNhanGiaoLuc != null
+                                                 && m.NguoiBanXacNhanGiaoLuc <= han2Ngay
+                                                 && m.NguoiMuaXacNhanNhanLuc == null
+                                                 && d.TrangThaiThanhToan == "PAID"
+                                                 && (d.TrangThai == "CONFIRMED" || d.TrangThai == "SHIPPING" || d.TrangThai == "DELIVERED")
+                                                 && m.TrangThaiHen != "DA_GAP_XAC_NHAN"
+                                                 && m.TrangThaiHen != "TU_CHOI_CHAT_LUONG"
+                                                 && m.TrangThaiHen != "HUY_HEN"
+                                           select new { Meetup = m, Don = d })
+            .ToListAsync(ct);
+
+        var meetupHopLeHoanTat = new List<DonHang>();
+        if (meetupChoTuDongHoanTat.Count > 0)
+        {
+            var ids = meetupChoTuDongHoanTat.Select(x => x.Don.MaDonHang).ToList();
+            var disputedIds = await db.TranhChaps
+                .Where(t => ids.Contains(t.MaDonHang) && (t.TrangThai == "OPEN" || t.TrangThai == "PROCESSING"))
+                .Select(t => t.MaDonHang)
+                .Distinct()
+                .ToListAsync(ct);
+
+            foreach (var item in meetupChoTuDongHoanTat.Where(x => !disputedIds.Contains(x.Don.MaDonHang)))
+            {
+                var don = item.Don;
+                var m = item.Meetup;
+                var oldStatus = don.TrangThai;
+
+                m.TrangThaiHen = "DA_GAP_XAC_NHAN";
+                m.ThoiGianXacNhanHaiChieu ??= now;
+                m.TrangThaiEscrow = "CHO_GIAI_NGAN";
+                m.NgayCapNhat = now;
+
+                don.TrangThai = "COMPLETED";
+                don.ThoiGianDaGiao ??= m.NguoiBanXacNhanGiaoLuc;
+                don.ThoiGianHoanTat = now;
+                don.NgayCapNhat = now;
+
+                foreach (var c in don.ChiTiet)
+                {
+                    c.DangGiuCho = false;
+                }
+                var spIds = don.ChiTiet.Select(c => c.MaSanPham).Distinct().ToList();
+                if (spIds.Count > 0)
+                {
+                    var sps = await db.SanPhams.Where(s => spIds.Contains(s.MaSanPham) && s.SoLuong <= 0).ToListAsync(ct);
+                    foreach (var sp in sps)
+                    {
+                        sp.TrangThai = "SOLD";
+                        sp.NgayCapNhat = now;
+                    }
+                }
+
+                db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+                {
+                    MaDonHang = don.MaDonHang,
+                    TrangThaiCu = oldStatus,
+                    TrangThaiMoi = "COMPLETED",
+                    LoaiNguoiThucHien = "SYSTEM",
+                    NguoiThucHienId = null,
+                    LyDo = "Tự động hoàn tất đơn gặp trực tiếp sau 2 ngày kể từ khi Người bán đã giao hàng kèm OTP & ảnh mà không có yêu cầu hoàn trả.",
+                    ThoiGian = now
+                });
+
+                db.ThongBaos.Add(new ThongBao
+                {
+                    MaNguoiDung = don.MaNguoiDung,
+                    Loai = "ORDER",
+                    TieuDe = $"Đơn #{don.MaDon} đã tự động hoàn tất",
+                    NoiDung = $"Đã quá 2 ngày kể từ khi Người bán xác nhận giao hàng kèm ảnh & OTP mà không có khiếu nại. Giao dịch đã hoàn tất và tiền được chuyển cho Người bán.",
+                    MaThamChieu = don.MaDonHang,
+                    DaDoc = false,
+                    NgayTao = now
+                });
+
+                if (don.CuaHang != null)
+                {
+                    db.ThongBaos.Add(new ThongBao
+                    {
+                        MaNguoiDung = don.CuaHang.MaNguoiDung,
+                        Loai = "ORDER",
+                        TieuDe = $"Đơn #{don.MaDon} hoàn tất & Chuyển tiền",
+                        NoiDung = $"Đã quá 2 ngày sau khi bạn giao hàng kèm OTP & ảnh, đơn hàng đã tự động hoàn tất và giải ngân cho bạn.",
+                        MaThamChieu = don.MaDonHang,
+                        DaDoc = false,
+                        NgayTao = now
+                    });
+                }
+
+                meetupHopLeHoanTat.Add(don);
+            }
+        }
+
+        // =========================================================================
+        // 5. Đánh dấu quá hạn hẹn Gặp mặt trực tiếp (GAP_TRUC_TIEP) quá 30 phút
         // =========================================================================
         var mocQuaHan = now.AddMinutes(-30);
         var henQuaHan = await (from m in db.DonHangGapTrucTieps
                                join d in db.DonHangs.Include(x => x.CuaHang) on m.MaDonHang equals d.MaDonHang
                                where m.ThoiGianHenUtc != null
                                      && m.ThoiGianHenUtc <= mocQuaHan
-                                     && (m.TrangThaiHen == "CHO_XAC_NHAN" || m.TrangThaiHen == "DA_CHOT_LICH" || m.TrangThaiHen == "DANG_DEN_DIEM_HEN")
+                                     && (m.TrangThaiHen == "CHO_XAC_NHAN" || m.TrangThaiHen == "DA_CHOT_LICH")
                                      && (d.TrangThai == "PENDING" || d.TrangThai == "CONFIRMED" || d.TrangThai == "SHIPPING")
                                select new { Meetup = m, Don = d })
             .ToListAsync(ct);
@@ -296,7 +460,7 @@ public sealed class OrderCleanupBackgroundService(
                 MaNguoiDung = item.Don.MaNguoiDung,
                 Loai = "ORDER",
                 TieuDe = "Lịch hẹn gặp mặt đã quá giờ",
-                NoiDung = $"Lịch hẹn cho đơn #{item.Don.MaDon} đã quá giờ hẹn 30 phút. Vui lòng điểm danh có mặt, nhập PIN 2 chiều nếu đã gặp, hoặc báo cáo bùng kèo nếu đối phương không tới.",
+                NoiDung = $"Lịch hẹn cho đơn #{item.Don.MaDon} đã quá giờ hẹn 30 phút. Vui lòng điểm danh có mặt hoặc báo cáo bùng kèo nếu đối phương không tới.",
                 MaThamChieu = item.Don.MaDonHang,
                 DaDoc = false,
                 NgayTao = now
@@ -319,9 +483,21 @@ public sealed class OrderCleanupBackgroundService(
             soHenQuaHan++;
         }
 
-        if (soDonHuy > 0 || soDonHoanTat > 0 || soHenQuaHan > 0)
+        if (soDonHuy > 0 || soDonHoanTat > 0 || soNhacHen > 0 || meetupHopLeHoanTat.Count > 0 || soHenQuaHan > 0)
         {
             await db.SaveChangesAsync(ct);
+            if ((soDonHoanTat > 0 && donHopLeDeHoanTat.Count > 0) || meetupHopLeHoanTat.Count > 0)
+            {
+                var payoutService = scope.ServiceProvider.GetService<ISellerPayoutService>();
+                if (payoutService is not null)
+                {
+                    foreach (var doneOrder in donHopLeDeHoanTat.Concat(meetupHopLeHoanTat))
+                    {
+                        try { await payoutService.CreatePayoutIfEligibleAsync(doneOrder.MaDonHang, ct: ct); }
+                        catch { /* Best effort */ }
+                    }
+                }
+            }
             if (soDonHuy > 0)
             {
                 var cache = scope.ServiceProvider.GetService<IDistributedCache>();

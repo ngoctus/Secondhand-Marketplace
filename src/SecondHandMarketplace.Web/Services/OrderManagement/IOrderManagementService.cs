@@ -10,7 +10,15 @@ public interface IOrderManagementService
     Task<PagedResult<OrderRowVm>> SearchSellerOrdersAsync(int userId, string? status, string? q, int page, int pageSize, CancellationToken ct = default);
     Task<Dictionary<string, int>> CountSellerOrdersByStatusAsync(int userId, CancellationToken ct = default);
     Task<OrderDetailVm?> GetSellerOrderAsync(int userId, int orderId, CancellationToken ct = default);
-    Task<(bool Ok, string? Error)> SellerUpdateStatusAsync(int userId, int orderId, string newStatus, string? reason, CancellationToken ct = default);
+    Task<(bool Ok, string? Error)> SellerUpdateStatusAsync(
+        int userId,
+        int orderId,
+        string newStatus,
+        string? reason,
+        CancellationToken ct = default,
+        string? shippingCarrier = null,
+        string? trackingCode = null,
+        string? shippingNote = null);
 
     // E2: Admin
     Task<PagedResult<OrderRowVm>> SearchAdminOrdersAsync(AdminOrderFilter filter, int pageSize, CancellationToken ct = default);

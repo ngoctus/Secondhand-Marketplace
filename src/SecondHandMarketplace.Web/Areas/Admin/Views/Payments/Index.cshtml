@@ -6,6 +6,7 @@
     var providerFilter = ViewBag.ProviderFilter as string;
     var webhooks = ViewBag.RecentWebhooks as List<NhatKyWebhookThanhToan> ?? new();
     var pendingRefunds = ViewBag.PendingRefundCount as int? ?? 0;
+    var pendingPayouts = ViewBag.PendingPayoutCount as int? ?? 0;
 }
 
 <link rel="stylesheet" href="~/css/features/payment-gateway.css" asp-append-version="true" />
@@ -27,6 +28,13 @@
             @if (pendingRefunds > 0)
             {
                 <span class="badge bg-danger ms-1">@pendingRefunds</span>
+            }
+        </a>
+        <a asp-area="Admin" asp-controller="Payments" asp-action="Payouts" class="btn btn-success btn-sm rounded-pill px-3 fw-semibold">
+            <i class="bi bi-cash-coin me-1"></i>Giải ngân Người bán
+            @if (pendingPayouts > 0)
+            {
+                <span class="badge bg-warning text-dark ms-1">@pendingPayouts</span>
             }
         </a>
     </div>

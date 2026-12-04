@@ -97,11 +97,13 @@ public class MeetupAssuranceServiceTests
         Assert.NotNull(sellerVm);
         Assert.Equal(80_000m, buyerVm!.TienCocYeuCau);
         Assert.Equal(MeetupRules.DepositPending, buyerVm.TrangThaiCoc);
-        Assert.Equal(6, buyerVm.MySecretPin.Length);
-        Assert.Equal(6, sellerVm!.MySecretPin.Length);
+        Assert.Equal(string.Empty, buyerVm.MySecretPin);
+        Assert.Equal(string.Empty, sellerVm!.MySecretPin);
 
         var (arrivedOk, _) = await svc.MarkArrivedAsync(order.MaDonHang, 10);
         Assert.True(arrivedOk);
+        buyerVm = await svc.GetForUserAsync(order.MaDonHang, 10);
+        Assert.Equal(6, buyerVm!.MySecretPin.Length);
 
         var (badPinOk, _) = await svc.ConfirmWithPartnerPinAsync(order.MaDonHang, 20, "000000");
         if (buyerVm.MySecretPin != "000000") Assert.False(badPinOk);
@@ -255,5 +257,145 @@ public class MeetupAssuranceServiceTests
         var notifs = await db.ThongBaos.Where(t => t.MaThamChieu == don.MaDonHang).ToListAsync();
         Assert.Contains(notifs, n => n.MaNguoiDung == buyer.MaNguoiDung);
         Assert.Contains(notifs, n => n.MaNguoiDung == seller.MaNguoiDung);
+    }
+
+    [Fact]
+    public async Task BuyerProposesMultipleSpots_SellerConfirmsOne_BothMeetPayAndConfirmWithPhotos_CompletesAndCreatesPayout()
+    {
+        using var db = CreateDb("Meetup_FullNewFlow");
+        var notify = new FakeNotificationService();
+        var audit = new FakeAuditLogService();
+        var (buyer, seller, _, _, don) = await SeedMeetupOrderAsync(db, 8, 800_000m, "PENDING");
+        var payoutSvc = new SecondHandMarketplace.Web.Services.Payments.SellerPayoutService(db, notify, audit);
+        var svc = new MeetupAssuranceService(db, notify, audit, payoutService: payoutSvc);
+
+        // 1. Người mua tick chọn nhiều điểm + thêm 1 điểm tự đề xuất
+        await svc.EnsureForOrderAsync(don.MaDonHang, DateTime.UtcNow.AddHours(10), "Hẹn buổi chiều",
+            diemHenDeXuatRaw: "Sảnh TTTM GigaMall|||Quán Highlands Thủ Đức|||Cổng ĐH Bách Khoa");
+
+        var buyerVm = await svc.GetForUserAsync(don.MaDonHang, buyer.MaNguoiDung);
+        Assert.NotNull(buyerVm);
+        Assert.Equal(3, buyerVm!.DeXuats.Count);
+        Assert.False(buyerVm.ShowOtpSection);
+        Assert.Equal(string.Empty, buyerVm.MySecretPin);
+
+        // 2. Người bán chọn 1 trong 3 vị trí của người mua và xác nhận
+        var chosenSpot = buyerVm.DeXuats.First(d => d.TenDiaDiem == "Quán Highlands Thủ Đức");
+        var (selOk, selErr) = await svc.SelectSuggestionAsync(don.MaDonHang, seller.MaNguoiDung, chosenSpot.Id);
+        Assert.True(selOk, selErr);
+
+        var orderAfterConfirm = await db.DonHangs.FindAsync(don.MaDonHang);
+        Assert.Equal("CONFIRMED", orderAfterConfirm!.TrangThai);
+        Assert.Contains(notify.Notifications, n => n.UserId == buyer.MaNguoiDung && n.Title.Contains("đã được xác nhận"));
+
+        // 3. Cả hai đến nơi -> xác nhận đang gặp mặt -> lúc này mới hiện OTP
+        Assert.True((await svc.MarkArrivedAsync(don.MaDonHang, buyer.MaNguoiDung)).Ok);
+        Assert.True((await svc.MarkArrivedAsync(don.MaDonHang, seller.MaNguoiDung)).Ok);
+
+        var buyerAfterArrive = await svc.GetForUserAsync(don.MaDonHang, buyer.MaNguoiDung);
+        var sellerAfterArrive = await svc.GetForUserAsync(don.MaDonHang, seller.MaNguoiDung);
+        Assert.True(buyerAfterArrive!.ShowOtpSection);
+        Assert.Equal(6, buyerAfterArrive.MySecretPin.Length);
+        Assert.True(sellerAfterArrive!.ShowOtpSection);
+        Assert.Equal(6, sellerAfterArrive.MySecretPin.Length);
+
+        // Không cho xác nhận giao/nhận khi chưa thanh toán
+        var (earlyOk, _) = await svc.ConfirmHandoverWithPhotoAsync(don.MaDonHang, seller.MaNguoiDung, "/uploads/meetups/s.jpg", buyerAfterArrive.MySecretPin);
+        Assert.False(earlyOk);
+
+        // 4. Người mua thanh toán Escrow
+        orderAfterConfirm.TrangThaiThanhToan = "PAID";
+        orderAfterConfirm.PhuongThucThanhToan = "BANK_TRANSFER";
+        await db.SaveChangesAsync();
+
+        // 5. Người bán nhập OTP của Người mua + ảnh giao hàng trước
+        var (wrongOtpOk, _) = await svc.ConfirmHandoverWithPhotoAsync(don.MaDonHang, seller.MaNguoiDung, "/uploads/meetups/seller-ok.jpg", "000000");
+        Assert.False(wrongOtpOk);
+
+        var (sOk, sErr) = await svc.ConfirmHandoverWithPhotoAsync(don.MaDonHang, seller.MaNguoiDung, "/uploads/meetups/seller-ok.jpg", buyerAfterArrive.MySecretPin, "Đã giao tận tay");
+        Assert.True(sOk, sErr);
+        var midOrder = await db.DonHangs.FindAsync(don.MaDonHang);
+        Assert.Equal("CONFIRMED", midOrder!.TrangThai); // Chưa xong vì người mua chưa xác nhận
+
+        // 6. Người mua nhập OTP của Người bán + ảnh nhận hàng -> hoàn thành giao dịch & giải ngân
+        var (bOk, bErr) = await svc.ConfirmHandoverWithPhotoAsync(don.MaDonHang, buyer.MaNguoiDung, "/uploads/meetups/buyer-ok.jpg", sellerAfterArrive.MySecretPin, "Đã kiểm tra máy OK");
+        Assert.True(bOk, bErr);
+
+        var finalOrder = await db.DonHangs.FindAsync(don.MaDonHang);
+        var finalGtt = await db.DonHangGapTrucTieps.FindAsync(don.MaDonHang);
+        var payout = await db.YeuCauGiaiNgans.FirstOrDefaultAsync(p => p.MaDonHang == don.MaDonHang);
+
+        Assert.Equal("COMPLETED", finalOrder!.TrangThai);
+        Assert.Equal(MeetupRules.StatusCompleted, finalGtt!.TrangThaiHen);
+        Assert.Equal("/uploads/meetups/buyer-ok.jpg", finalGtt.AnhNguoiMuaNhan);
+        Assert.Equal("/uploads/meetups/seller-ok.jpg", finalGtt.AnhNguoiBanGiao);
+        Assert.NotNull(payout);
+    }
+
+    [Fact]
+    public async Task OrderCleanupWorker_NhacHen10Phut_Va_TuDongHoanTatSau2Ngay()
+    {
+        // Phần 1: Nhắc lịch trước 10 phút (chỉ gửi 1 lần)
+        {
+            var services = new ServiceCollection();
+            services.AddDbContext<AppDbContext>(opt => opt.UseInMemoryDatabase("Meetup_Reminder10m"));
+            var spProvider = services.BuildServiceProvider();
+            var scopeFactory = spProvider.GetRequiredService<IServiceScopeFactory>();
+            var db = spProvider.GetRequiredService<AppDbContext>();
+
+            var (_, _, _, _, don1) = await SeedMeetupOrderAsync(db, 9, 500_000m, "CONFIRMED");
+            var svc1 = new MeetupAssuranceService(db);
+            await svc1.EnsureForOrderAsync(don1.MaDonHang, HienThi.SangGioVn(DateTime.UtcNow.AddMinutes(8)));
+            var gtt1 = await db.DonHangGapTrucTieps.FirstAsync(m => m.MaDonHang == don1.MaDonHang);
+            gtt1.TrangThaiHen = MeetupRules.StatusScheduled;
+            await db.SaveChangesAsync();
+
+            var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+            var worker = new OrderCleanupBackgroundService(
+                scopeFactory, config, new AlwaysLease(), NullLogger<OrderCleanupBackgroundService>.Instance);
+
+            await worker.QuetDonHangAsync(CancellationToken.None);
+
+            var updatedGtt1 = await db.DonHangGapTrucTieps.AsNoTracking().FirstAsync(m => m.MaDonHang == don1.MaDonHang);
+            Assert.True(updatedGtt1.DaNhacHen10Phut);
+            var remindNotifs = await db.ThongBaos.Where(t => t.MaThamChieu == don1.MaDonHang && t.TieuDe.Contains("10 phút")).ToListAsync();
+            Assert.Equal(2, remindNotifs.Count);
+        }
+
+        // Phần 2: Tự động hoàn tất sau 2 ngày kể từ khi Người bán đã giao hàng kèm OTP + ảnh
+        {
+            var services = new ServiceCollection();
+            services.AddDbContext<AppDbContext>(opt => opt.UseInMemoryDatabase("Meetup_AutoComplete2Days"));
+            services.AddScoped<SecondHandMarketplace.Web.Services.Payments.ISellerPayoutService>(sp =>
+                new SecondHandMarketplace.Web.Services.Payments.SellerPayoutService(sp.GetRequiredService<AppDbContext>()));
+            var spProvider = services.BuildServiceProvider();
+            var scopeFactory = spProvider.GetRequiredService<IServiceScopeFactory>();
+            var db = spProvider.GetRequiredService<AppDbContext>();
+
+            var (_, _, _, _, don2) = await SeedMeetupOrderAsync(db, 10, 900_000m, "CONFIRMED");
+            don2.TrangThaiThanhToan = "PAID";
+            don2.PhuongThucThanhToan = "BANK_TRANSFER";
+            await db.SaveChangesAsync();
+            var svc2 = new MeetupAssuranceService(db);
+            await svc2.EnsureForOrderAsync(don2.MaDonHang, HienThi.SangGioVn(DateTime.UtcNow.AddDays(-3)));
+            var gtt2 = await db.DonHangGapTrucTieps.FirstAsync(m => m.MaDonHang == don2.MaDonHang);
+            gtt2.TrangThaiHen = MeetupRules.StatusArriving;
+            gtt2.NguoiBanDaDenLuc = DateTime.UtcNow.AddDays(-3);
+            gtt2.NguoiMuaDaDenLuc = DateTime.UtcNow.AddDays(-3);
+            gtt2.NguoiBanXacNhanGiaoLuc = DateTime.UtcNow.AddDays(-3);
+            gtt2.AnhNguoiBanGiao = "/uploads/meetups/seller-2d.jpg";
+            await db.SaveChangesAsync();
+
+            var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+            var worker = new OrderCleanupBackgroundService(
+                scopeFactory, config, new AlwaysLease(), NullLogger<OrderCleanupBackgroundService>.Instance);
+
+            await worker.QuetDonHangAsync(CancellationToken.None);
+
+            var updatedDon2 = await db.DonHangs.AsNoTracking().FirstAsync(d => d.MaDonHang == don2.MaDonHang);
+            Assert.Equal("COMPLETED", updatedDon2.TrangThai);
+            var payout2 = await db.YeuCauGiaiNgans.FirstOrDefaultAsync(p => p.MaDonHang == don2.MaDonHang);
+            Assert.NotNull(payout2);
+        }
     }
 }

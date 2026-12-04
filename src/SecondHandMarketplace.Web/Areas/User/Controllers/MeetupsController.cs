@@ -114,6 +114,53 @@ public sealed class MeetupsController(IMeetupAssuranceService meetupService, IUp
     }
 
     [HttpPost, ValidateAntiForgeryToken]
+    [RequestFormLimits(MultipartBodyLengthLimit = 6 * 1024 * 1024)]
+    public async Task<IActionResult> ConfirmHandoverWithPhoto(
+        int maDonHang, IFormFile? anhXacNhan, string? partnerPin, string? ghiChu, string? returnTarget, CancellationToken ct)
+    {
+        var userId = User.LayNguoiDungId();
+        if (userId is null) return Challenge();
+
+        if (string.IsNullOrWhiteSpace(partnerPin) || partnerPin.Trim().Length != 6)
+        {
+            this.ThongBaoLoi(HienThi.Chon("Vui lòng nhập đủ 6 chữ số mã OTP của đối phương.", "Please enter your partner's 6-digit OTP."));
+            return RedirectBack(maDonHang, returnTarget);
+        }
+
+        if (anhXacNhan is null || anhXacNhan.Length == 0)
+        {
+            this.ThongBaoLoi(HienThi.Chon("Vui lòng tải lên ảnh chụp giao/nhận hàng (bắt buộc).", "Please upload a handover photo (required)."));
+            return RedirectBack(maDonHang, returnTarget);
+        }
+
+        var (hopLe, loi, ext) = await UploadAnhAnToan.KiemTraAnhHopLeAsync(anhXacNhan, cancellationToken: ct);
+        if (!hopLe)
+        {
+            this.ThongBaoLoi(loi ?? HienThi.Chon("Ảnh không hợp lệ.", "Invalid image."));
+            return RedirectBack(maDonHang, returnTarget);
+        }
+
+        var imagePath = $"/uploads/meetups/{Guid.NewGuid():N}{ext}";
+        await using (var stream = anhXacNhan.OpenReadStream())
+        {
+            await uploadStorage.SaveAsync(stream, imagePath, isPrivate: false, ContentType(ext!), ct);
+        }
+
+        var (ok, err) = await meetupService.ConfirmHandoverWithPhotoAsync(maDonHang, userId.Value, imagePath, partnerPin.Trim(), ghiChu, ct);
+        if (ok)
+        {
+            this.ThongBaoThanhCong(HienThi.Chon("Đã ghi nhận xác nhận kèm ảnh của bạn!", "Your photo confirmation has been recorded!"));
+        }
+        else
+        {
+            await uploadStorage.DeleteAsync(imagePath, isPrivate: false, ct);
+            this.ThongBaoLoi(err ?? HienThi.Chon("Không thể xác nhận giao/nhận hàng.", "Could not confirm handover."));
+        }
+
+        return RedirectBack(maDonHang, returnTarget);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ConfirmPin(int maDonHang, string partnerPin, string? returnTarget, CancellationToken ct)
     {
         var userId = User.LayNguoiDungId();

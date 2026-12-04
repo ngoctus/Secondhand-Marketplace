@@ -140,8 +140,9 @@ public sealed class AiChatService : IAiChatService
         var apiKeys = _options.GetChatApiKeys();
         if (apiKeys.Count == 0)
         {
-            _logger.LogError("Chưa cấu hình Ai:ApiKey hoặc Ai:FallbackApiKey; không thể gọi AI.");
-            return AiChatResult.Fail(AiChatStatus.NotConfigured, UnavailableMessage(lang));
+            _logger.LogInformation("Chưa cấu hình Ai:ApiKey; sử dụng trợ lý tìm kiếm nội bộ cho Chatbox AI.");
+            var localReply = await BuildLocalChatReplyAsync(text, lang, cancellationToken);
+            return AiChatResult.Ok(localReply);
         }
 
         var model = ResolveModel(settings.Model, apiKeys);
@@ -218,11 +219,6 @@ public sealed class AiChatService : IAiChatService
         }
 
         var apiKeys = _options.GetChatApiKeys();
-        if (apiKeys.Count == 0)
-        {
-            _logger.LogError("Chưa cấu hình Ai:ApiKey hoặc Ai:FallbackApiKey; không thể gọi AI viết mô tả.");
-            return AiChatResult.Fail(AiChatStatus.NotConfigured, UnavailableMessage(lang));
-        }
 
         var categories = (await _categories.GetCategoriesAsync(cancellationToken)).Where(c => c.DangHienThi).ToList();
         var conditions = (await _categories.GetConditionsAsync(cancellationToken)).Where(c => c.DangSuDung).ToList();
@@ -242,6 +238,12 @@ public sealed class AiChatService : IAiChatService
         var categoryName = category?.Ten ?? NormalizeText(input.CategoryName);
         var conditionName = condition?.Ten ?? NormalizeText(input.ConditionName);
         var validPrice = input.Price is >= MinValidPriceVnd and <= MaxValidPriceVnd ? input.Price : null;
+
+        if (apiKeys.Count == 0)
+        {
+            _logger.LogInformation("Chưa cấu hình Ai:ApiKey; tạo bản nháp mô tả sản phẩm bằng mẫu thông minh nội bộ.");
+            return AiChatResult.Ok(BuildLocalDescriptionDraft(name, categoryName, conditionName, validPrice, currentDescription, lang));
+        }
 
         var model = ResolveModel(settings.Model, apiKeys);
         var hasNotes = currentDescription.Length > 0;
@@ -1339,6 +1341,81 @@ public sealed class AiChatService : IAiChatService
         model.StartsWith("claude-", StringComparison.OrdinalIgnoreCase) ? _options.DefaultModel : model;
 
     private static string NormalizeText(string? text) => RemoveControlCharacters(text?.Trim() ?? string.Empty);
+
+    private async Task<string> BuildLocalChatReplyAsync(string message, string lang, CancellationToken ct)
+    {
+        try
+        {
+            var argsJson = JsonSerializer.Serialize(new { keyword = message.Length > 80 ? message[..80] : message, limit = 5 });
+            using var argsDoc = JsonDocument.Parse(argsJson);
+            var toolRes = await _tools.ExecuteAsync(AppRoles.User, AiToolExecutor.SearchProducts, argsDoc.RootElement, lang, ct);
+
+            if (!toolRes.IsError)
+            {
+                using var resDoc = JsonDocument.Parse(toolRes.Json);
+                if (resDoc.RootElement.TryGetProperty("products", out var productsEl)
+                    && productsEl.ValueKind == JsonValueKind.Array
+                    && productsEl.GetArrayLength() > 0)
+                {
+                    var sb = new StringBuilder();
+                    sb.AppendLine(AiLanguage.Choose(lang,
+                        "Dưới đây là một số sản phẩm hiện có trên Re:market phù hợp với yêu cầu của bạn:",
+                        "Here are some available products on Re:market matching your request:"));
+
+                    foreach (var p in productsEl.EnumerateArray())
+                    {
+                        var name = p.TryGetProperty("name", out var nEl) ? nEl.GetString() : "Sản phẩm";
+                        var url = p.TryGetProperty("url", out var uEl) ? uEl.GetString() : "/";
+                        var price = p.TryGetProperty("priceVnd", out var prEl) && prEl.TryGetDecimal(out var pr) ? pr : 0m;
+                        sb.AppendLine($"- [{name}]({url}) — {price:N0}₫");
+                    }
+
+                    sb.Append(AiLanguage.Choose(lang,
+                        "\nLưu ý khi mua đồ cũ: hãy hỏi kỹ người bán về phụ kiện đi kèm, tình trạng thực tế và ưu tiên gặp mặt tại điểm công cộng hoặc thanh toán Escrow trên sàn.",
+                        "\nTip for second-hand items: ask the seller about accessories and actual condition, and prefer public meetups or Escrow checkout."));
+                    return sb.ToString();
+                }
+            }
+        }
+        catch
+        {
+            // Fallback to general guidance
+        }
+
+        return AiLanguage.Choose(lang,
+            "Xin chào! Mình là trợ lý Re:market. Bạn có thể nhập tên sản phẩm (ví dụ: iPhone, laptop, bàn học, xe đạp...) để mình tìm nhanh các món đồ đang bán trên sàn cho bạn nhé!",
+            "Hello! I am the Re:market assistant. Type a product keyword (e.g., iPhone, laptop, desk, bike...) and I will find matching listings on the marketplace for you!");
+    }
+
+    private static string BuildLocalDescriptionDraft(
+        string name,
+        string? categoryName,
+        string? conditionName,
+        decimal? priceVnd,
+        string? sellerNotes,
+        string lang)
+    {
+        var sb = new StringBuilder();
+        if (AiLanguage.IsEnglish(lang))
+        {
+            sb.AppendLine($"{name} — second-hand item on Re:market.");
+            if (!string.IsNullOrWhiteSpace(categoryName)) sb.AppendLine($"- Category: {categoryName}");
+            if (!string.IsNullOrWhiteSpace(conditionName)) sb.AppendLine($"- Condition: {conditionName}");
+            if (priceVnd.HasValue) sb.AppendLine($"- Expected price: {priceVnd.Value:N0} VND");
+            if (!string.IsNullOrWhiteSpace(sellerNotes)) sb.AppendLine($"- Details & notes: {sellerNotes}");
+            sb.Append("Feel free to message via Re:market chat to inspect the item in person or order safely with Escrow.");
+        }
+        else
+        {
+            sb.AppendLine($"Cần nhượng lại {name} cho bạn nào có nhu cầu:");
+            if (!string.IsNullOrWhiteSpace(categoryName)) sb.AppendLine($"- Danh mục: {categoryName}");
+            if (!string.IsNullOrWhiteSpace(conditionName)) sb.AppendLine($"- Tình trạng: {conditionName}");
+            if (priceVnd.HasValue) sb.AppendLine($"- Giá mong muốn: {priceVnd.Value:N0}₫");
+            if (!string.IsNullOrWhiteSpace(sellerNotes)) sb.AppendLine($"- Thông tin thêm: {sellerNotes}");
+            sb.Append("Hỗ trợ kiểm tra hàng trực tiếp tại điểm hẹn công cộng hoặc giao hàng an toàn qua sàn Re:market. Nhắn tin ngay nếu bạn cần xem thêm ảnh/video thực tế nhé!");
+        }
+        return sb.ToString();
+    }
 
     private static string SanitizeReply(string text)
     {

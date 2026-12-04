@@ -27,7 +27,7 @@ public class OrdersController(
     [HttpPost("checkout")]
     [ProducesResponseType(typeof(ServiceResult<object>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ServiceResult), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> Checkout([FromBody] CreateOrderRequest request)
+    public async Task<IActionResult> ApiCheckout([FromBody] CreateOrderRequest request)
     {
         if (!ModelState.IsValid)
         {

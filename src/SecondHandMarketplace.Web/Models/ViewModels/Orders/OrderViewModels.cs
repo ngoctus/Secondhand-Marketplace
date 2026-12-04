@@ -48,6 +48,10 @@ public class CheckoutViewModel : IValidatableObject
     [StringLength(500)]
     public string? GhiChuAnToanHen { get; set; }
 
+    /// <summary>Danh sách các điểm hẹn người mua đã tick chọn / tự đề xuất (phân tách bởi |||).</summary>
+    [StringLength(3000)]
+    public string? DiemHenDeXuatRaw { get; set; }
+
 
 
 
@@ -131,6 +135,9 @@ public class DonHangItemViewModel
     public string TrangThaiThanhToan { get; set; } = "UNPAID";
     public string PhuongThucThanhToan { get; set; } = "COD";
     public string HinhThucNhan { get; set; } = "GIAO_HANG";
+    public string? DonViVanChuyen { get; set; }
+    public string? MaVanDon { get; set; }
+    public string? GhiChuVanChuyen { get; set; }
     public string TenNguoiNhan { get; set; } = string.Empty;
     public string SoDienThoaiNhan { get; set; } = string.Empty;
     public string DiaChiNhan { get; set; } = string.Empty;
@@ -172,6 +179,9 @@ public class DonHangChiTietViewModel
     public decimal TongTien { get; set; }
     public string PhuongThucThanhToan { get; set; } = "COD";
     public string HinhThucNhan { get; set; } = "GIAO_HANG";
+    public string? DonViVanChuyen { get; set; }
+    public string? MaVanDon { get; set; }
+    public string? GhiChuVanChuyen { get; set; }
     public string TrangThaiThanhToan { get; set; } = "UNPAID";
     public string TrangThai { get; set; } = "PENDING";
     public DateTime NgayTao { get; set; }

@@ -148,9 +148,11 @@ public class Program
         builder.Services.AddSignalR();
         builder.Services.AddDatabase(builder.Configuration);
         builder.Services.AddAppServices();
+        builder.Services.AddGapTrucTiepServices();
         builder.Services.AddPaymentGatewayModule(builder.Configuration);
         builder.Services.AddShopBanRefundModule();
         builder.Services.AddCurrencyModule(builder.Configuration);
+        builder.Services.AddSellerEnhancementsModule();
         if (string.Equals(storageProvider, "S3", StringComparison.OrdinalIgnoreCase))
         {
             if (string.IsNullOrWhiteSpace(builder.Configuration["Storage:S3:Bucket"]))
@@ -383,8 +385,13 @@ public class Program
         }
 
         var app = builder.Build();
+
+        await app.Services.EnsureProductVideoSchemaAsync();
+        await app.Services.EnsureProductCommentSchemaAsync();
+
         EnsureAccountAppealSchema(app);
         EnsureGapTrucTiepSchema(app);
+        EnsureShippingTrackingAndPayoutSchema(app);
         var forwardedHeaders = new ForwardedHeadersOptions
         {
             ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
@@ -480,7 +487,7 @@ public class Program
         app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}").WithStaticAssets();
         await EnsureProductQuantitySchemaAsync(app);
         await EnsureGapTrucTiepSchemaAsync(app);
-        await app.RunAsync();
+        app.Run();
     }
 
     private static async Task EnsureProductQuantitySchemaAsync(WebApplication app)
@@ -595,22 +602,30 @@ END;";
     {
         if (!int.TryParse(principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var userId)) return false;
         var db = httpContext.RequestServices.GetRequiredService<AppDbContext>();
-        var user = await db.NguoiDungs.AsNoTracking()
-            .Where(x => x.MaNguoiDung == userId)
-            .Select(x => new { x.TrangThai, x.MatKhauBam })
-            .FirstOrDefaultAsync(httpContext.RequestAborted);
-
-        if (user is null || user.TrangThai != "ACTIVE") return false;
-
-        var stamp = principal?.FindFirst("sec_stamp")?.Value;
-        if (!string.IsNullOrEmpty(stamp))
+        try
         {
-            var expectedStamp = DangNhapHelper.LaySecurityStamp(user.MatKhauBam);
-            if (!string.Equals(stamp, expectedStamp, StringComparison.Ordinal))
-                return false;
-        }
+            var user = await db.NguoiDungs.AsNoTracking()
+                .Where(x => x.MaNguoiDung == userId)
+                .Select(x => new { x.TrangThai, x.MatKhauBam })
+                .FirstOrDefaultAsync(httpContext.RequestAborted);
 
-        return true;
+            if (user is null || user.TrangThai != "ACTIVE") return false;
+
+            var stamp = principal?.FindFirst("sec_stamp")?.Value;
+            if (!string.IsNullOrEmpty(stamp))
+            {
+                var expectedStamp = DangNhapHelper.LaySecurityStamp(user.MatKhauBam);
+                if (!string.Equals(stamp, expectedStamp, StringComparison.Ordinal))
+                    return false;
+            }
+
+            return true;
+        }
+        catch (OperationCanceledException) when (httpContext.RequestAborted.IsCancellationRequested)
+        {
+            // A disconnected client is a normal request outcome, not an application failure.
+            return false;
+        }
     }
 
     private static void EnsureAccountAppealSchema(WebApplication app)
@@ -710,6 +725,16 @@ END;";
                         EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD BienBanKiemTra nvarchar(1000) NULL;');
                     IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'AnhBanGiao') IS NULL
                         EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD AnhBanGiao varchar(500) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'NguoiMuaXacNhanNhanLuc') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD NguoiMuaXacNhanNhanLuc datetime2(3) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'AnhNguoiMuaNhan') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD AnhNguoiMuaNhan varchar(500) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'NguoiBanXacNhanGiaoLuc') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD NguoiBanXacNhanGiaoLuc datetime2(3) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'AnhNguoiBanGiao') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD AnhNguoiBanGiao varchar(500) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'DaNhacHen10Phut') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD DaNhacHen10Phut bit NOT NULL CONSTRAINT DF_DonHangGTT_Nhac10p DEFAULT (0);');
                     IF COL_LENGTH(N'dbo.DonHangGapTrucTiep', N'TrangThaiEscrow') IS NULL
                         EXEC(N'ALTER TABLE dbo.DonHangGapTrucTiep ADD TrangThaiEscrow varchar(30) NOT NULL CONSTRAINT DF_DonHangGTT_Escrow DEFAULT (''CHUA_THANH_TOAN'');');
                 END;
@@ -738,6 +763,56 @@ END;";
         catch (Exception ex)
         {
             app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema DonHangGapTrucTiep khi khởi động.");
+        }
+    }
+
+    private static void EnsureShippingTrackingAndPayoutSchema(WebApplication app)
+    {
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (!db.Database.IsRelational()) return;
+
+            const string sql = """
+                IF OBJECT_ID(N'dbo.DonHang', N'U') IS NOT NULL
+                BEGIN
+                    IF COL_LENGTH(N'dbo.DonHang', N'DonViVanChuyen') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHang ADD DonViVanChuyen nvarchar(100) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHang', N'MaVanDon') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHang ADD MaVanDon varchar(100) NULL;');
+                    IF COL_LENGTH(N'dbo.DonHang', N'GhiChuVanChuyen') IS NULL
+                        EXEC(N'ALTER TABLE dbo.DonHang ADD GhiChuVanChuyen nvarchar(500) NULL;');
+                END;
+
+                IF OBJECT_ID(N'dbo.YeuCauGiaiNgan', N'U') IS NULL AND OBJECT_ID(N'dbo.CuaHang', N'U') IS NOT NULL
+                BEGIN
+                    CREATE TABLE dbo.YeuCauGiaiNgan (
+                        MaYeuCau         int IDENTITY(1,1) NOT NULL,
+                        MaCuaHang        int            NOT NULL,
+                        MaNguoiBan       int            NOT NULL,
+                        SoTien           decimal(18,2)  NOT NULL,
+                        TenNganHang      nvarchar(100)  NOT NULL,
+                        SoTaiKhoan       varchar(50)    NOT NULL,
+                        ChuTaiKhoan      nvarchar(150)  NOT NULL,
+                        TrangThai        varchar(20)    NOT NULL CONSTRAINT DF_YeuCauGiaiNgan_TrangThai DEFAULT ('PENDING'),
+                        GhiChuNguoiBan   nvarchar(500)  NULL,
+                        GhiChuAdmin      nvarchar(500)  NULL,
+                        MaGiaoDichNganHang varchar(100) NULL,
+                        NguoiXuLyId      int            NULL,
+                        NgayTao          datetime2(3)   NOT NULL CONSTRAINT DF_YeuCauGiaiNgan_NgayTao DEFAULT (SYSUTCDATETIME()),
+                        NgayXuLy         datetime2(3)   NULL,
+                        CONSTRAINT PK_YeuCauGiaiNgan PRIMARY KEY CLUSTERED (MaYeuCau),
+                        CONSTRAINT FK_YeuCauGiaiNgan_CuaHang FOREIGN KEY (MaCuaHang) REFERENCES dbo.CuaHang (MaCuaHang)
+                    );
+                    CREATE NONCLUSTERED INDEX IX_YeuCauGiaiNgan_Shop_TrangThai ON dbo.YeuCauGiaiNgan (MaCuaHang, TrangThai);
+                END;
+                """;
+            db.Database.ExecuteSqlRaw(sql);
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning(ex, "Không thể tự động kiểm tra/đồng bộ schema vận chuyển & giải ngân khi khởi động.");
         }
     }
 

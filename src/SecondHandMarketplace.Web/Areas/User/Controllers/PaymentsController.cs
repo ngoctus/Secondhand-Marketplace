@@ -36,6 +36,22 @@ public sealed class PaymentsController(
             return RedirectToAction(nameof(Return), new { orderId = order.MaDonHang });
         }
 
+        if (string.Equals(order.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals(order.TrangThai, "PENDING", StringComparison.OrdinalIgnoreCase))
+            {
+                TempData["Loi"] = "Vui lòng chờ Người bán chọn 1 địa điểm và xác nhận tạo buổi gặp mặt trước khi chuyển tiền.";
+                return RedirectToAction("ChiTiet", "Orders", new { area = "User", id = order.MaDonHang });
+            }
+
+            var gtt = await db.DonHangGapTrucTieps.AsNoTracking().FirstOrDefaultAsync(g => g.MaDonHang == order.MaDonHang, ct);
+            if (gtt is null || !gtt.NguoiMuaDaDenLuc.HasValue)
+            {
+                TempData["Loi"] = "Vui lòng đến điểm hẹn và bấm 'Tôi đã đến / Đang gặp mặt' trước khi thực hiện thanh toán.";
+                return RedirectToAction("ChiTiet", "Orders", new { area = "User", id = order.MaDonHang });
+            }
+        }
+
         var returnUrl = Url.Action(nameof(Return), "Payments", new { area = "User", orderId = order.MaDonHang }, Request.Scheme) ?? string.Empty;
         var clientIp = HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "127.0.0.1";
 
@@ -173,6 +189,43 @@ public sealed class PaymentsController(
         }
 
         ViewBag.Transaction = latestTx;
+        return View(order);
+    }
+
+    /// <summary>Biên lai thanh toán / hoàn tiền điện tử (Xem & In PDF).</summary>
+    [HttpGet]
+    public async Task<IActionResult> Receipt(int orderId, CancellationToken ct = default)
+    {
+        var userId = User.LayNguoiDungId();
+        if (userId is null) return Challenge();
+
+        var isAdmin = User.IsInRole("ADMIN");
+        var order = await db.DonHangs
+            .AsNoTracking()
+            .Include(d => d.NguoiDung)
+            .Include(d => d.CuaHang)
+            .Include(d => d.ChiTiet)
+            .FirstOrDefaultAsync(d => d.MaDonHang == orderId, ct);
+
+        if (order is null) return NotFound();
+
+        var isOwner = order.MaNguoiDung == userId.Value || order.CuaHang?.MaNguoiDung == userId.Value;
+        if (!isOwner && !isAdmin) return Forbid();
+
+        var latestTx = await db.GiaoDichNganHangs
+            .AsNoTracking()
+            .Where(g => g.MaDonHang == order.MaDonHang)
+            .OrderByDescending(g => g.ThoiGianThanhToan ?? g.NgayTao)
+            .FirstOrDefaultAsync(ct);
+
+        var latestRefund = await db.YeuCauHoanTiens
+            .AsNoTracking()
+            .Where(r => r.MaDonHang == order.MaDonHang)
+            .OrderByDescending(r => r.NgayTao)
+            .FirstOrDefaultAsync(ct);
+
+        ViewBag.Transaction = latestTx;
+        ViewBag.Refund = latestRefund;
         return View(order);
     }
 }

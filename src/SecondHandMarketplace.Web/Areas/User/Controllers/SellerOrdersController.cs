@@ -44,12 +44,20 @@ public sealed class SellerOrdersController(IOrderManagementService orders) : Use
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateStatus(int id, string status, string? reason, CancellationToken ct)
+    public async Task<IActionResult> UpdateStatus(
+        int id,
+        string status,
+        string? reason,
+        string? shippingCarrier = null,
+        string? trackingCode = null,
+        string? shippingNote = null,
+        CancellationToken ct = default)
     {
         var userId = User.LayNguoiDungId();
         if (userId is null) return Challenge();
 
-        var (ok, error) = await orders.SellerUpdateStatusAsync(userId.Value, id, status, reason, ct);
+        var (ok, error) = await orders.SellerUpdateStatusAsync(
+            userId.Value, id, status, reason, ct, shippingCarrier, trackingCode, shippingNote);
         if (ok) this.ThongBaoThanhCong("Đã cập nhật đơn hàng, người mua sẽ nhận được thông báo.");
         else this.ThongBaoLoi(error ?? "Không cập nhật được đơn hàng.");
         return RedirectToAction(nameof(Details), new { id });

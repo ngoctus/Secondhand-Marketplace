@@ -16,6 +16,9 @@ public sealed class OrderRowVm
     public string PaymentMethod { get; set; } = "";
     public string PaymentStatus { get; set; } = "";
     public string HinhThucNhan { get; set; } = "GIAO_HANG";
+    public string? ShippingCarrier { get; set; }
+    public string? TrackingCode { get; set; }
+    public string? ShippingNote { get; set; }
 }
 
 public sealed class OrderItemVm
@@ -52,6 +55,9 @@ public sealed class OrderDetailVm
     public string PaymentMethod { get; set; } = "";
     public string PaymentStatus { get; set; } = "";
     public string HinhThucNhan { get; set; } = "GIAO_HANG";
+    public string? ShippingCarrier { get; set; }
+    public string? TrackingCode { get; set; }
+    public string? ShippingNote { get; set; }
     public decimal ItemsTotal { get; set; }
     public decimal ShippingFee { get; set; }
     public decimal Total { get; set; }
