@@ -49,6 +49,7 @@ public class Program
                 options.DataAnnotationLocalizerProvider = (_, factory) =>
                     factory.Create(typeof(SharedResource));
             });
+        builder.Services.AddHttpClient("OSRMRouteMaps", client => client.Timeout = TimeSpan.FromSeconds(20));
         builder.Services.Configure<RequestLocalizationOptions>(options =>
         {
             var supportedCultures = new[]
@@ -410,7 +411,7 @@ public class Program
             context.Response.Headers["X-Content-Type-Options"] = "nosniff";
             context.Response.Headers["X-Frame-Options"] = "DENY";
             context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-            context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+            context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)";
             await next();
         });
         if (jwtKeyIsPlaceholder)

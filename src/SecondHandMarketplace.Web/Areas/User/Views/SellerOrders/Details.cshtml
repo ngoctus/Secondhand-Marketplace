@@ -177,16 +177,25 @@
                                     <div class="small fw-bold text-dark mb-2">
                                         <i class="bi bi-truck text-primary me-1"></i> @HienThi.Chon("Thông tin đơn vị vận chuyển", "Shipping Carrier & Tracking")
                                     </div>
+                                    @if (!string.IsNullOrWhiteSpace(Model.ShippingCarrier))
+                                    {
+                                        <div class="alert alert-info py-2 px-3 small mb-2">
+                                            @HienThi.Chon($"Khách ưu tiên: {Model.ShippingCarrier}. Chọn hãng thực tế bạn sẽ gửi.", $"Buyer prefers {Model.ShippingCarrier}. Select the carrier you will actually use.")
+                                        </div>
+                                    }
+                                    <div class="small text-muted mb-2">
+                                        @HienThi.Chon("Phí ship đã chốt lúc đặt hàng và không tự đổi theo hãng bạn chọn. Nếu phát sinh chênh lệch, hãy thống nhất với khách trước; hệ thống không thu thêm khoản này.", "The shipping fee was fixed at checkout and will not change with your carrier selection. Agree any difference with the buyer first; the platform will not collect it.")
+                                    </div>
                                     <div class="mb-2">
                                         <label class="form-label small mb-1">@HienThi.Chon("Đơn vị vận chuyển *", "Carrier *")</label>
                                         <select name="shippingCarrier" class="form-select form-select-sm" required>
                                             <option value="">@HienThi.Chon("-- Chọn đơn vị vận chuyển --", "-- Select carrier --")</option>
-                                            <option value="GHN">Giao Hàng Nhanh (GHN)</option>
-                                            <option value="GHTK">Giao Hàng Tiết Kiệm (GHTK)</option>
-                                            <option value="Viettel Post">Viettel Post</option>
-                                            <option value="J&T Express">J&amp;T Express</option>
-                                            <option value="SPX Express">SPX Express</option>
-                                            <option value="Đơn vị khác">@HienThi.Chon("Đơn vị vận chuyển khác", "Other carrier")</option>
+                                            <option value="GHN" selected="@(Model.ShippingCarrier == "GHN" ? "selected" : null)">Giao Hàng Nhanh (GHN)</option>
+                                            <option value="GHTK" selected="@(Model.ShippingCarrier == "GHTK" ? "selected" : null)">Giao Hàng Tiết Kiệm (GHTK)</option>
+                                            <option value="Viettel Post" selected="@(Model.ShippingCarrier == "Viettel Post" ? "selected" : null)">Viettel Post</option>
+                                            <option value="J&T Express" selected="@(Model.ShippingCarrier == "J&T Express" ? "selected" : null)">J&amp;T Express</option>
+                                            <option value="SPX Express" selected="@(Model.ShippingCarrier == "SPX Express" ? "selected" : null)">SPX Express</option>
+                                            <option value="Đơn vị khác" selected="@(Model.ShippingCarrier == "Đơn vị khác" ? "selected" : null)">@HienThi.Chon("Đơn vị vận chuyển khác", "Other carrier")</option>
                                         </select>
                                     </div>
                                     <div class="mb-2">

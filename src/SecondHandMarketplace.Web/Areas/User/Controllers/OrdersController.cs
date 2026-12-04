@@ -89,17 +89,21 @@ public class OrdersController : UserBaseController
         }
 
         await NapKhuVucChoCheckoutAsync(userId, vm, prefillDefault: true);
-        vm.PhiVanChuyen = await _orderService.TinhPhiVanChuyenDuKienAsync(
-            userId, maSanPham, soLuong, vm.MaTinhThanh, vm.HinhThucNhan, vm.MaPhuongXa);
+        vm.PhiVanChuyenTheoShop = await _orderService.TinhChiTietPhiVanChuyenAsync(
+            userId, maSanPham, vm.MaTinhThanh, vm.HinhThucNhan, vm.MaPhuongXa, vm.DonViVanChuyen);
+        vm.PhiVanChuyen = vm.PhiVanChuyenTheoShop.Sum(x => x.PhiVanChuyen);
         return View(vm);
     }
 
     [HttpGet]
-    public async Task<IActionResult> TinhPhiVanChuyen(int? maSanPham = null, int soLuong = 1, int? maTinhThanh = null, int? maPhuongXa = null, string? hinhThucNhan = "GIAO_HANG")
+    public async Task<IActionResult> TinhPhiVanChuyen(int? maSanPham = null, int soLuong = 1, int? maTinhThanh = null, int? maPhuongXa = null, string? hinhThucNhan = "GIAO_HANG", string? donViVanChuyen = "GHN")
     {
         var userId = User.LayNguoiDungId()!.Value;
-        var phi = await _orderService.TinhPhiVanChuyenDuKienAsync(userId, maSanPham, soLuong, maTinhThanh, hinhThucNhan, maPhuongXa);
-        return Json(new { phiVanChuyen = phi });
+        if (!ShippingRules.IsSupportedCarrier(donViVanChuyen))
+            return BadRequest(new { error = "Đơn vị vận chuyển không hợp lệ." });
+        var detail = await _orderService.TinhChiTietPhiVanChuyenAsync(userId, maSanPham, maTinhThanh, hinhThucNhan, maPhuongXa, donViVanChuyen);
+        var phi = detail.Sum(x => x.PhiVanChuyen);
+        return Json(new { phiVanChuyen = phi, phiVanChuyenTheoShop = detail, donViVanChuyen });
     }
 
     /// <summary>Xử lý đặt hàng.</summary>
@@ -110,6 +114,9 @@ public class OrdersController : UserBaseController
         var userId = User.LayNguoiDungId()!.Value;
 
         var laGiaoHang = !string.Equals(model.HinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase);
+
+        if (laGiaoHang && !ShippingRules.IsSupportedCarrier(model.DonViVanChuyen))
+            ModelState.AddModelError(nameof(model.DonViVanChuyen), "Vui lòng chọn đơn vị vận chuyển hợp lệ.");
 
         // Xử lý địa chỉ: Bắt buộc chọn Tỉnh/Thành phố & Phường/Xã khi Giao hàng tận nơi
         if (laGiaoHang && (!model.MaTinhThanh.HasValue || !model.MaPhuongXa.HasValue))
@@ -159,8 +166,7 @@ public class OrdersController : UserBaseController
         // Thanh toán Online (BANK_TRANSFER / ONLINE) đi qua cổng VNPay Escrow của sàn,
         // nên không cần chặn theo tài khoản ngân hàng riêng của từng shop.
 
-        // Khóa phí vận chuyển phía server: Gặp mặt trực tiếp luôn là 0đ;
-        // Giao hàng tận nơi tính động theo Tỉnh/Thành của shop và người nhận (Freeship nếu đơn >= 1.000.000đ).
+        // Tính lại ở máy chủ: gặp trực tiếp miễn phí; giao hàng tính riêng theo địa chỉ của từng shop.
         if (!laGiaoHang)
         {
             // Gặp mặt trực tiếp không chọn phương thức thanh toán ở Checkout: dùng kênh Escrow của sàn sau khi shop xác nhận lịch.
@@ -168,8 +174,9 @@ public class OrdersController : UserBaseController
             ModelState.Remove(nameof(model.PhuongThucThanhToan));
         }
 
-        model.PhiVanChuyen = await _orderService.TinhPhiVanChuyenDuKienAsync(
-            userId, model.MaSanPhamMuaNgay, model.SoLuongMuaNgay, model.MaTinhThanh, model.HinhThucNhan, model.MaPhuongXa);
+        model.PhiVanChuyenTheoShop = await _orderService.TinhChiTietPhiVanChuyenAsync(
+            userId, model.MaSanPhamMuaNgay, model.MaTinhThanh, model.HinhThucNhan, model.MaPhuongXa, model.DonViVanChuyen);
+        model.PhiVanChuyen = model.PhiVanChuyenTheoShop.Sum(x => x.PhiVanChuyen);
         ModelState.Remove(nameof(model.PhiVanChuyen));
 
         if (!ModelState.IsValid)

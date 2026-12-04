@@ -439,7 +439,6 @@ public class ProductService : IProductService
                 p.Ten,
                 p.MoTa,
                 p.Gia,
-                p.SoLuong,
                 p.TrangThai,
                 p.NgayTao,
                 CategoryName = p.DanhMuc != null ? p.DanhMuc.Ten : null,
@@ -454,6 +453,23 @@ public class ProductService : IProductService
 
         if (duLieuTho is null) return null;
 
+        // Cho phép trang chi tiết tiếp tục hoạt động trên CSDL cũ chưa chạy migration SoLuong.
+        // Sản phẩm active của schema cũ vốn là hàng đơn chiếc; schema mới vẫn đọc số tồn thật.
+        var soLuongTon = string.Equals(duLieuTho.TrangThai, "ACTIVE", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        if (_db.Database.IsRelational() && soLuongTon > 0)
+        {
+            try
+            {
+                soLuongTon = await _db.Database
+                    .SqlQuery<int>($"SELECT SoLuong AS [Value] FROM dbo.SanPham WHERE MaSanPham = {id}")
+                    .FirstOrDefaultAsync();
+            }
+            catch (SqlException ex) when (ex.Number == 207)
+            {
+                // 207 = Invalid column name: dùng tồn kho tương thích của sản phẩm đơn chiếc cũ.
+            }
+        }
+
         // Điểm sao chỉ lấy từ vw_DiemCuaHang qua IReviewService (C). View trả 0 khi chưa có đánh giá
         // nên phải kiểm tra SoDanhGia > 0 mới coi là có điểm.
         var diem = await _danhGia.LayDiemCuaHangAsync(duLieuTho.MaCuaHang);
@@ -464,9 +480,9 @@ public class ProductService : IProductService
             Name = duLieuTho.Ten,
             Description = duLieuTho.MoTa,
             Price = duLieuTho.Gia ?? 0m,
-            SoLuong = duLieuTho.SoLuong,
+            SoLuong = soLuongTon,
             Status = duLieuTho.TrangThai,
-            CanBuy = duLieuTho.TrangThai == "ACTIVE" && duLieuTho.SoLuong > 0,
+            CanBuy = duLieuTho.TrangThai == "ACTIVE" && soLuongTon > 0,
             CategoryId = duLieuTho.MaDanhMuc,
             CategoryName = duLieuTho.CategoryName,
             ConditionName = duLieuTho.ConditionName,
