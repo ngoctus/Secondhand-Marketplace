@@ -6,6 +6,7 @@
     var order = (DonHang)ViewBag.Order;
     var isSimulated = ViewBag.IsSimulatedMode as bool? ?? false;
     var allowSim = ViewBag.AllowDevSimulator as bool? ?? false;
+    var isVnPaySandbox = ViewBag.IsVnPaySandbox as bool? ?? false;
     var escrow = ViewBag.EscrowAccount as EscrowBankAccountOptions ?? new EscrowBankAccountOptions();
     var remainingSec = Math.Max(0, (int)Math.Ceiling((Model.HetHanLuc - DateTime.UtcNow).TotalSeconds));
 }
@@ -45,8 +46,34 @@
     <div class="rm-pay-card">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>
-                <h2 class="h6 fw-bold mb-1"><i class="bi bi-bank text-primary me-1"></i>Cổng thanh toán VNPay Sandbox</h2>
-                <div class="small text-muted">Hỗ trợ thẻ ATM nội địa NCB test &middot; Xác thực chữ ký HMAC-SHA512 &middot; Hỗ trợ API Hoàn tiền tự động</div>
+                <h2 class="h6 fw-bold mb-1"><i class="bi bi-bank text-primary me-1"></i>
+                    @if (Model.NhaCungCap == "PAYOS")
+                    {
+                        @:Thanh toán qua PayOS / VietQR
+                    }
+                    else if (isVnPaySandbox)
+                    {
+                        @:VNPay Sandbox
+                    }
+                    else
+                    {
+                        @:Thanh toán qua VNPay
+                    }
+                </h2>
+                <div class="small text-muted">
+                    @if (isVnPaySandbox)
+                    {
+                        @:Môi trường thử nghiệm VNPay; giao dịch không trừ tiền thật.
+                    }
+                    else if (Model.NhaCungCap == "PAYOS")
+                    {
+                        @:Làm theo hướng dẫn PayOS hoặc quét mã VietQR để thanh toán đơn hàng.
+                    }
+                    else
+                    {
+                        @:Thanh toán được xác nhận qua phản hồi có chữ ký từ cổng ngân hàng.
+                    }
+                </div>
             </div>
             <div class="fs-4 fw-bold text-primary">
                 @HienThi.Tien(Model.SoTien)
@@ -68,7 +95,7 @@
                 </a>
             </div>
 
-            @if (Model.NhaCungCap == "VNPAY")
+            @if (Model.NhaCungCap == "VNPAY" && isVnPaySandbox)
             {
                 <div class="alert alert-light border rounded-3 small mt-2 mb-0">
                     <div class="fw-bold text-primary mb-1"><i class="bi bi-credit-card me-1"></i>Thẻ test VNPay Sandbox (không cần ngân hàng thật):</div>

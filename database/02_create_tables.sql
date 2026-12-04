@@ -166,7 +166,10 @@ CREATE TABLE DonHang (
     NgayTao              datetime2(3)   NOT NULL CONSTRAINT DF_DonHang_NgayTao     DEFAULT (SYSUTCDATETIME()),
     NgayCapNhat          datetime2(3)   NOT NULL CONSTRAINT DF_DonHang_NgayCapNhat DEFAULT (SYSUTCDATETIME()),
     HinhThucNhan    varchar(20)    NOT NULL CONSTRAINT DF_DonHang_HinhThucNhan DEFAULT ('GIAO_HANG'),
-    KhungGioNhan    nvarchar(200)  NULL
+    KhungGioNhan    nvarchar(200)  NULL,
+    DonViVanChuyen  nvarchar(60)   NULL,
+    MaVanDon        varchar(80)    NULL,
+    GhiChuVanChuyen nvarchar(300)  NULL
 );
 GO
 

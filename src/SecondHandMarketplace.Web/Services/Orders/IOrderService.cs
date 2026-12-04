@@ -35,6 +35,9 @@ public interface IOrderService
     /// </summary>
     Task<(bool ThanhCong, string? ThongBao)> MoPhongThanhToanTatCaDemoAsync(int maNguoiDung, IEnumerable<int> maDonHangs);
 
-    Task<decimal> TinhPhiVanChuyenDuKienAsync(int maNguoiDung, int? maSanPhamMuaNgay, int soLuongMuaNgay, int? maTinhNhan, string? hinhThucNhan, int? maPhuongXaNhan = null) =>
+    Task<decimal> TinhPhiVanChuyenDuKienAsync(int maNguoiDung, int? maSanPhamMuaNgay, int soLuongMuaNgay, int? maTinhNhan, string? hinhThucNhan, int? maPhuongXaNhan = null, string? donViVanChuyen = "GHN") =>
         Task.FromResult(0m);
+
+    Task<List<ShippingFeeLineVm>> TinhChiTietPhiVanChuyenAsync(int maNguoiDung, int? maSanPhamMuaNgay, int? maTinhNhan, string? hinhThucNhan, int? maPhuongXaNhan = null, string? donViVanChuyen = "GHN") =>
+        Task.FromResult(new List<ShippingFeeLineVm>());
 }

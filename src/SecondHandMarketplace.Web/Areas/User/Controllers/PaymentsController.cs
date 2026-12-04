@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SecondHandMarketplace.Web.Data;
@@ -13,7 +14,8 @@ namespace SecondHandMarketplace.Web.Areas.User.Controllers;
 public sealed class PaymentsController(
     AppDbContext db,
     IPaymentGatewayService paymentGatewayService,
-    IOptions<PaymentGatewayOptions> options) : Controller
+    IOptions<PaymentGatewayOptions> options,
+    IWebHostEnvironment environment) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Checkout(int orderId, string? provider = null, CancellationToken ct = default)
@@ -73,7 +75,9 @@ public sealed class PaymentsController(
 
         ViewBag.Order = order;
         ViewBag.IsSimulatedMode = result.IsSimulatedMode;
-        ViewBag.AllowDevSimulator = options.Value.AllowDevSimulator;
+        ViewBag.AllowDevSimulator = options.Value.AllowDevSimulator && environment.IsDevelopment();
+        ViewBag.IsVnPaySandbox = options.Value.VnPay.BaseUrl.Contains("sandbox", StringComparison.OrdinalIgnoreCase)
+            || options.Value.VnPay.BaseUrl.Contains("vnpaytest", StringComparison.OrdinalIgnoreCase);
         ViewBag.EscrowAccount = options.Value.EscrowAccount;
         return View(result.Transaction);
     }
@@ -85,8 +89,9 @@ public sealed class PaymentsController(
         var userId = User.LayNguoiDungId();
         if (userId is null) return Challenge();
 
-        var ownsOrder = await db.DonHangs.AnyAsync(d => d.MaDonHang == orderId && d.MaNguoiDung == userId.Value, ct);
-        if (!ownsOrder) return Forbid();
+        var ownsTransaction = await db.GiaoDichNganHangs.AnyAsync(
+            g => g.MaGiaoDichNH == transactionId && g.MaDonHang == orderId && g.DonHang.MaNguoiDung == userId.Value, ct);
+        if (!ownsTransaction) return Forbid();
 
         var clientIp = HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "127.0.0.1";
         var (ok, isPaid, msg, _) = await paymentGatewayService.SyncTransactionStatusAsync(transactionId, clientIp, ct);
@@ -108,8 +113,9 @@ public sealed class PaymentsController(
         var userId = User.LayNguoiDungId();
         if (userId is null) return Challenge();
 
-        var ownsOrder = await db.DonHangs.AnyAsync(d => d.MaDonHang == orderId && d.MaNguoiDung == userId.Value, ct);
-        if (!ownsOrder) return Forbid();
+        var ownsTransaction = await db.GiaoDichNganHangs.AnyAsync(
+            g => g.MaGiaoDichNH == transactionId && g.MaDonHang == orderId && g.DonHang.MaNguoiDung == userId.Value, ct);
+        if (!ownsTransaction) return Forbid();
 
         var res = await paymentGatewayService.SimulatePaymentResultAsync(transactionId, succeed, ct);
         if (res.Accepted && succeed)

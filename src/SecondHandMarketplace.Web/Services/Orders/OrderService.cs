@@ -177,24 +177,38 @@ public class OrderService : IOrderService
 
         try
         {
-            // Fix #4: Tự động bỏ chọn các sản phẩm trong giỏ không còn khả dụng hoặc không đủ tồn kho
-            var itemsKhongKhaDung = await _db.GioHangs
+            // Đồng bộ giỏ với tình trạng hiện tại: bỏ chọn món không còn bán, còn hàng, hoặc thuộc shop của chính người mua;
+            // nếu tồn kho giảm sau khi thêm giỏ thì giữ món và hạ số lượng về mức còn lại.
+            var selectedCartItems = await _db.GioHangs
                 .Include(g => g.SanPham)
                 .ThenInclude(s => s.CuaHang)
                 .ThenInclude(c => c.NguoiDung)
-                .Where(g => g.MaNguoiDung == maNguoiDung && g.DaChon &&
-                            (g.SanPham.TrangThai != "ACTIVE" || g.SanPham.DaXoa || g.SanPham.SoLuong < g.SoLuong ||
-                             g.SanPham.CuaHang.TrangThai != "ACTIVE" || g.SanPham.CuaHang.NguoiDung.TrangThai != "ACTIVE"))
+                .Where(g => g.MaNguoiDung == maNguoiDung && g.DaChon)
                 .ToListAsync();
 
-            if (itemsKhongKhaDung.Any())
+            var cartChanged = false;
+            foreach (var item in selectedCartItems)
             {
-                foreach (var item in itemsKhongKhaDung)
+                var product = item.SanPham;
+                var shop = product?.CuaHang;
+                var available = product is not null && !product.DaXoa && product.TrangThai == "ACTIVE"
+                    && product.SoLuong > 0 && shop is not null && shop.TrangThai == "ACTIVE"
+                    && shop.NguoiDung?.TrangThai == "ACTIVE" && shop.MaNguoiDung != maNguoiDung;
+
+                if (!available)
                 {
                     item.DaChon = false;
+                    cartChanged = true;
                 }
-                await _db.SaveChangesAsync();
+                else if (item.SoLuong > product!.SoLuong)
+                {
+                    item.SoLuong = product.SoLuong;
+                    cartChanged = true;
+                }
             }
+
+            if (cartChanged)
+                await _db.SaveChangesAsync();
 
             var coSanPhamChon = await _db.GioHangs.AnyAsync(g => g.MaNguoiDung == maNguoiDung && g.DaChon);
             if (!coSanPhamChon)
@@ -223,18 +237,24 @@ public class OrderService : IOrderService
                 cmd.Parameters.Add(new SqlParameter("@DiaChiNhan", model.DiaChiNhan.Trim()));
                 cmd.Parameters.Add(new SqlParameter("@KhungGioNhan", (object?)model.KhungGioNhan?.Trim() ?? DBNull.Value));
                 cmd.Parameters.Add(new SqlParameter("@PhiVanChuyenMoiDon", phiVcMoiDon));
+                cmd.Parameters.Add(new SqlParameter("@MaTinhNhan", System.Data.SqlDbType.Int) { Value = (object?)model.MaTinhThanh ?? DBNull.Value });
+                cmd.Parameters.Add(new SqlParameter("@MaPhuongXaNhan", System.Data.SqlDbType.Int) { Value = (object?)model.MaPhuongXa ?? DBNull.Value });
+                cmd.Parameters.Add(new SqlParameter("@DonViVanChuyen", System.Data.SqlDbType.NVarChar, 60)
+                {
+                    Value = model.HinhThucNhan == "GAP_TRUC_TIEP" ? DBNull.Value : model.DonViVanChuyen
+                });
                 cmd.Parameters.Add(new SqlParameter("@PhuongThucThanhToan", model.PhuongThucThanhToan));
                 cmd.Parameters.Add(new SqlParameter("@HinhThucNhan", model.HinhThucNhan ?? "GIAO_HANG"));
 
-                using var reader = await cmd.ExecuteReaderAsync();
-                while (await reader.ReadAsync())
+                using (var reader = await cmd.ExecuteReaderAsync())
                 {
-                    var maDon = reader["MaDon"]?.ToString();
-                    if (!string.IsNullOrEmpty(maDon))
+                    while (await reader.ReadAsync())
                     {
-                        danhSachMaDon.Add(maDon);
+                        var maDon = reader["MaDon"]?.ToString();
+                        if (!string.IsNullOrEmpty(maDon)) danhSachMaDon.Add(maDon);
                     }
                 }
+
             }
             else
             {
@@ -273,7 +293,6 @@ public class OrderService : IOrderService
                 }
 
                 var shopGroups = cartItems.GroupBy(g => g.SanPham.MaCuaHang).ToList();
-                var phiMoiDon = (model.HinhThucNhan == "GAP_TRUC_TIEP") ? 0 : model.PhiVanChuyen;
                 var counter = 0;
 
                 foreach (var group in shopGroups)
@@ -281,6 +300,11 @@ public class OrderService : IOrderService
                     var shopId = group.Key;
                     var itemsInShop = group.ToList();
                     var tienHangShop = itemsInShop.Sum(i => (i.SanPham.Gia ?? 0) * Math.Max(1, i.SoLuong));
+                    var shop = itemsInShop[0].SanPham.CuaHang;
+                    var phiMoiDon = model.HinhThucNhan == "GAP_TRUC_TIEP"
+                        ? 0m
+                        : ShippingRules.EstimateFee(shop.MaTinhThanh, shop.MaPhuongXa,
+                            model.MaTinhThanh, model.MaPhuongXa, model.DonViVanChuyen);
                     var tongTienShop = tienHangShop + phiMoiDon;
                     var maDonCode = $"DH{DateTime.UtcNow.Ticks.ToString()[^6..]}_{shopId}_{++counter}";
 
@@ -296,6 +320,7 @@ public class OrderService : IOrderService
                         TrangThaiThanhToan = "UNPAID",
                         PhuongThucThanhToan = model.PhuongThucThanhToan,
                         HinhThucNhan = model.HinhThucNhan ?? "GIAO_HANG",
+                        DonViVanChuyen = model.HinhThucNhan == "GAP_TRUC_TIEP" ? null : model.DonViVanChuyen,
                         TenNguoiNhan = model.TenNguoiNhan.Trim(),
                         SoDienThoaiNhan = model.SoDienThoaiNhan.Trim(),
                         DiaChiNhan = model.DiaChiNhan.Trim(),
@@ -415,10 +440,14 @@ public class OrderService : IOrderService
 
     public async Task<DatHangResultViewModel> MuaNgayAsync(int maNguoiDung, int maSanPham, CheckoutViewModel model)
     {
-        var phiVcMua = model.HinhThucNhan == "GAP_TRUC_TIEP" ? 0 : Math.Max(0, model.PhiVanChuyen);
         var soLuongMua = Math.Clamp(model.SoLuongMuaNgay, 1, 9999);
         try
         {
+            var donViVanChuyen = ShippingRules.IsSupportedCarrier(model.DonViVanChuyen)
+                ? model.DonViVanChuyen
+                : ShippingRules.DefaultCarrier;
+            var phiVcMua = await TinhPhiVanChuyenDuKienAsync(maNguoiDung, maSanPham, soLuongMua,
+                model.MaTinhThanh, model.HinhThucNhan, model.MaPhuongXa, donViVanChuyen);
             if (_db.Database.IsRelational())
             {
                 var supportsQuantity = await HasProductQuantityColumnAsync();
@@ -440,6 +469,10 @@ public class OrderService : IOrderService
                 cmd.Parameters.Add(new SqlParameter("@PhiVanChuyen", phiVcMua));
                 cmd.Parameters.Add(new SqlParameter("@PhuongThucThanhToan", model.PhuongThucThanhToan));
                 cmd.Parameters.Add(new SqlParameter("@HinhThucNhan", model.HinhThucNhan ?? "GIAO_HANG"));
+                cmd.Parameters.Add(new SqlParameter("@DonViVanChuyen", System.Data.SqlDbType.NVarChar, 60)
+                {
+                    Value = model.HinhThucNhan == "GAP_TRUC_TIEP" ? DBNull.Value : donViVanChuyen
+                });
                 if (supportsQuantity)
                     cmd.Parameters.Add(new SqlParameter("@SoLuong", soLuongMua));
 
@@ -518,6 +551,7 @@ public class OrderService : IOrderService
                     TrangThaiThanhToan = "UNPAID",
                     PhuongThucThanhToan = model.PhuongThucThanhToan,
                     HinhThucNhan = model.HinhThucNhan ?? "GIAO_HANG",
+                    DonViVanChuyen = model.HinhThucNhan == "GAP_TRUC_TIEP" ? null : donViVanChuyen,
                     TenNguoiNhan = model.TenNguoiNhan.Trim(),
                     SoDienThoaiNhan = model.SoDienThoaiNhan.Trim(),
                     DiaChiNhan = model.DiaChiNhan.Trim(),
@@ -1418,55 +1452,51 @@ public class OrderService : IOrderService
         return (true, $"Đã mô phỏng thanh toán thành công cho {daCapNhat} đơn hàng! Tất cả đơn đã chuyển sang trạng thái ĐÃ XÁC NHẬN & ĐÃ THANH TOÁN.");
     }
 
-    public async Task<decimal> TinhPhiVanChuyenDuKienAsync(int maNguoiDung, int? maSanPhamMuaNgay, int soLuongMuaNgay, int? maTinhNhan, string? hinhThucNhan, int? maPhuongXaNhan = null)
+    public async Task<decimal> TinhPhiVanChuyenDuKienAsync(int maNguoiDung, int? maSanPhamMuaNgay, int soLuongMuaNgay, int? maTinhNhan, string? hinhThucNhan, int? maPhuongXaNhan = null, string? donViVanChuyen = "GHN")
+    {
+        var lines = await TinhChiTietPhiVanChuyenAsync(maNguoiDung, maSanPhamMuaNgay, maTinhNhan,
+            hinhThucNhan, maPhuongXaNhan, donViVanChuyen);
+        return lines.Sum(x => x.PhiVanChuyen);
+    }
+
+    public async Task<List<ShippingFeeLineVm>> TinhChiTietPhiVanChuyenAsync(
+        int maNguoiDung, int? maSanPhamMuaNgay, int? maTinhNhan, string? hinhThucNhan,
+        int? maPhuongXaNhan = null, string? donViVanChuyen = "GHN")
     {
         if (string.Equals(hinhThucNhan, "GAP_TRUC_TIEP", StringComparison.OrdinalIgnoreCase))
-            return 0m;
-
-        int? maTinhShop = null;
-        int? maXaShop = null;
+            return new List<ShippingFeeLineVm>();
 
         if (maSanPhamMuaNgay is int spId && spId > 0)
         {
             var sp = await _db.SanPhams.AsNoTracking()
                 .Include(s => s.CuaHang)
                 .FirstOrDefaultAsync(s => s.MaSanPham == spId && !s.DaXoa);
-            if (sp != null)
+            return new List<ShippingFeeLineVm>
             {
-                maTinhShop = sp.CuaHang?.MaTinhThanh;
-                maXaShop = sp.CuaHang?.MaPhuongXa;
-            }
+                new()
+                {
+                    TenShop = sp?.CuaHang?.TenShop ?? "Cửa hàng",
+                    PhiVanChuyen = ShippingRules.EstimateFee(sp?.CuaHang?.MaTinhThanh, sp?.CuaHang?.MaPhuongXa,
+                        maTinhNhan, maPhuongXaNhan, donViVanChuyen)
+                }
+            };
         }
-        else
+
+        var shops = await _db.GioHangs.AsNoTracking()
+            .Where(g => g.MaNguoiDung == maNguoiDung && g.DaChon &&
+                g.SanPham.TrangThai == "ACTIVE" && !g.SanPham.DaXoa &&
+                g.SanPham.SoLuong >= g.SoLuong && g.SanPham.CuaHang.TrangThai == "ACTIVE" &&
+                g.SanPham.CuaHang.NguoiDung.TrangThai == "ACTIVE" &&
+                g.SanPham.CuaHang.MaNguoiDung != maNguoiDung)
+            .Select(g => g.SanPham.CuaHang)
+            .Distinct()
+            .ToListAsync();
+        return shops.Select(shop => new ShippingFeeLineVm
         {
-            var items = await _db.GioHangs.AsNoTracking()
-                .Include(g => g.SanPham)
-                    .ThenInclude(s => s.CuaHang)
-                .Where(g => g.MaNguoiDung == maNguoiDung && g.DaChon && g.SanPham.TrangThai == "ACTIVE" && !g.SanPham.DaXoa)
-                .ToListAsync();
-
-            var firstShop = items.Select(i => i.SanPham.CuaHang).FirstOrDefault(c => c != null && c.MaTinhThanh.HasValue);
-            maTinhShop = firstShop?.MaTinhThanh;
-            maXaShop = firstShop?.MaPhuongXa;
-        }
-
-        if (!maTinhNhan.HasValue || !maTinhShop.HasValue)
-            return 30_000m;
-
-        if (maTinhNhan.Value == maTinhShop.Value)
-        {
-            if (maPhuongXaNhan.HasValue && maXaShop.HasValue && maPhuongXaNhan.Value == maXaShop.Value)
-                return 15_000m; // Cùng phường/xã (nội khu rất gần)
-            return 25_000m; // Cùng tỉnh/thành phố
-        }
-
-        var khoangCachMaTinh = Math.Abs(maTinhNhan.Value - maTinhShop.Value);
-        if (khoangCachMaTinh <= 15)
-            return 40_000m; // Tỉnh lân cận / cùng miền
-        if (khoangCachMaTinh <= 40)
-            return 55_000m; // Khác miền / xa
-
-        return 75_000m; // Rất xa / xuyên Việt
+            TenShop = shop.TenShop,
+            PhiVanChuyen = ShippingRules.EstimateFee(shop.MaTinhThanh, shop.MaPhuongXa,
+                maTinhNhan, maPhuongXaNhan, donViVanChuyen)
+        }).ToList();
     }
 
     private static string LayThongBaoLoi(Exception ex) => SqlLoi.ThongBao(ex);
