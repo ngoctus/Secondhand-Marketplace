@@ -282,7 +282,7 @@
 }
 
 .rm-promo-deal-item {
-    border: 1px solid var(--color-border);
+    border: none;
     border-radius: 12px;
     padding: 9px;
     text-decoration: none;
@@ -291,11 +291,10 @@
     flex-direction: column;
     text-align: left;
     background: var(--color-surface-white);
-    transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .rm-promo-deal-item:hover {
-    border-color: var(--color-primary);
     transform: translateY(-2px);
     box-shadow: 0 6px 18px rgba(41, 35, 29, 0.06);
     color: var(--color-text-primary);
