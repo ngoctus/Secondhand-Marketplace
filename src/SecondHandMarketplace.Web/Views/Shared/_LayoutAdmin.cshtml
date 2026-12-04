@@ -43,6 +43,12 @@
                 <a class="admin-nav-item" asp-area="Admin" asp-controller="Orders" asp-action="Index">
                     <i class="bi bi-box-seam"></i> <span>@L["Admin_Orders"]</span>
                 </a>
+                <a class="admin-nav-item" asp-area="Admin" asp-controller="Commissions" asp-action="Index">
+                    <i class="bi bi-percent"></i> <span>@(HienThi.LaTiengAnh ? "Commissions & Escrow" : "Hoa hồng & Sổ cái")</span>
+                </a>
+                <a class="admin-nav-item" asp-area="Admin" asp-controller="Promotions" asp-action="Index">
+                    <i class="bi bi-ticket-perforated"></i> <span>@(HienThi.LaTiengAnh ? "Platform Vouchers" : "Voucher Sàn")</span>
+                </a>
                 <a class="admin-nav-item" asp-area="Admin" asp-controller="Auctions" asp-action="Index">
                     <i class="bi bi-hammer"></i> <span>@L["Admin_Auctions"]</span>
                 </a>
