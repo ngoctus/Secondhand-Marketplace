@@ -9,6 +9,8 @@
     int totalAutoRefund = ViewBag.TotalAutoRefund ?? 0;
     int totalMonitorShipping = ViewBag.TotalMonitorShipping ?? 0;
     int totalMonitorDelivered = ViewBag.TotalMonitorDelivered ?? 0;
+    var disputesByOrder = ViewBag.DisputesByOrder as Dictionary<int, (int MaTranhChap, string TrangThai)>
+        ?? new Dictionary<int, (int MaTranhChap, string TrangThai)>();
 }
 
 <div class="container-fluid py-4">
@@ -112,12 +114,31 @@
                 {
                     @foreach (var item in Model)
                     {
-                        var actionBadge = item.HanhDong switch
+                        var currentOrderStatus = item.DonHang.TrangThai;
+                        var hasDispute = disputesByOrder.TryGetValue(item.MaDonHang, out var disputeInfo);
+                        var hasOpenDispute = hasDispute && (disputeInfo.TrangThai == "OPEN" || disputeInfo.TrangThai == "PROCESSING");
+
+                        var currentStatusBadge = currentOrderStatus switch
                         {
-                            ShopBanOrderActions.AutoCancelledRefund => ("bg-danger", HienThi.Chon("Tự hủy + Hoàn tiền", "Auto-Cancel + Refund")),
-                            ShopBanOrderActions.AutoCancelled => ("bg-secondary", HienThi.Chon("Tự hủy (Chưa TT)", "Auto-Cancel (Unpaid)")),
-                            ShopBanOrderActions.MonitorShipping => ("bg-primary", HienThi.Chon("Theo dõi đang giao", "Monitor Shipping")),
-                            ShopBanOrderActions.MonitorDelivered => ("bg-success", HienThi.Chon("Theo dõi đã giao", "Monitor Delivered")),
+                            "COMPLETED" => "bg-success text-white",
+                            "DELIVERED" => "bg-success-subtle text-success border border-success-subtle",
+                            "SHIPPING" => "bg-primary text-white",
+                            "CONFIRMED" => "bg-info text-dark",
+                            "PENDING" => "bg-warning text-dark",
+                            "CANCELLED" => "bg-secondary text-white",
+                            _ => "bg-dark-subtle text-dark"
+                        };
+
+                        var actionBadge = (item.HanhDong, currentOrderStatus, item.MaHoanTien.HasValue) switch
+                        {
+                            (ShopBanOrderActions.AutoCancelledRefund, _, _) => ("bg-danger", HienThi.Chon("Tự hủy + Hoàn tiền", "Auto-Cancel + Refund")),
+                            (ShopBanOrderActions.AutoCancelled, _, _) => ("bg-secondary", HienThi.Chon("Tự hủy (Chưa TT)", "Auto-Cancel (Unpaid)")),
+                            (ShopBanOrderActions.MonitorShipping or ShopBanOrderActions.MonitorDelivered, "COMPLETED", _) => ("bg-success", HienThi.Chon("Hoàn tất (Theo dõi xong)", "Completed (Done)")),
+                            (ShopBanOrderActions.MonitorShipping or ShopBanOrderActions.MonitorDelivered, "CANCELLED", true) => ("bg-danger", HienThi.Chon("Đã hủy + Hoàn tiền", "Cancelled + Refund")),
+                            (ShopBanOrderActions.MonitorShipping or ShopBanOrderActions.MonitorDelivered, "CANCELLED", false) => ("bg-secondary", HienThi.Chon("Đã hủy sau theo dõi", "Cancelled")),
+                            (ShopBanOrderActions.MonitorShipping, "DELIVERED", _) => ("bg-info text-dark", HienThi.Chon("Đã giao · Chờ xác nhận", "Delivered · Pending Confirm")),
+                            (ShopBanOrderActions.MonitorShipping, _, _) => ("bg-primary", HienThi.Chon("Theo dõi đang giao", "Monitor Shipping")),
+                            (ShopBanOrderActions.MonitorDelivered, _, _) => ("bg-info text-dark", HienThi.Chon("Theo dõi đã giao", "Monitor Delivered")),
                             _ => ("bg-dark", item.HanhDong)
                         };
                         <tr>
@@ -132,11 +153,19 @@
                             <td>
                                 <span class="badge bg-light text-dark border">@item.TrangThaiDonLucKhoa</span>
                                 <span class="mx-1">&rarr;</span>
-                                <span class="badge bg-dark-subtle text-dark">@item.DonHang.TrangThai</span>
+                                <span class="badge @currentStatusBadge">@currentOrderStatus</span>
                                 <div class="text-muted mt-1">TT: <strong>@item.DonHang.TrangThaiThanhToan</strong></div>
                             </td>
                             <td>
                                 <span class="badge @actionBadge.Item1 rounded-pill">@actionBadge.Item2</span>
+                                @if (hasOpenDispute)
+                                {
+                                    <div class="mt-1">
+                                        <span class="badge bg-warning text-dark rounded-pill">
+                                            <i class="bi bi-exclamation-triangle-fill me-1"></i>@HienThi.Chon("Đang có khiếu nại", "Open Dispute")
+                                        </span>
+                                    </div>
+                                }
                             </td>
                             <td>
                                 @if (item.YeuCauHoanTien is not null)
@@ -169,6 +198,14 @@
                                    class="btn btn-outline-secondary btn-sm rounded-pill">
                                     @HienThi.Chon("Chi tiết đơn", "Order")
                                 </a>
+                                @if (hasDispute)
+                                {
+                                    <a asp-area="Admin" asp-controller="Disputes" asp-action="ChiTiet"
+                                       asp-route-id="@disputeInfo.MaTranhChap"
+                                       class="btn @(hasOpenDispute ? "btn-warning text-dark fw-semibold" : "btn-outline-warning text-dark") btn-sm rounded-pill ms-1">
+                                        @(hasOpenDispute ? HienThi.Chon("Xử lý khiếu nại", "Resolve Dispute") : HienThi.Chon("Xem khiếu nại", "Dispute"))
+                                    </a>
+                                }
                                 @if (item.MaHoanTien.HasValue)
                                 {
                                     <a asp-area="Admin" asp-controller="Payments" asp-action="Refunds"

@@ -124,7 +124,7 @@ public sealed class PaymentsController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ExecuteRefund(int id, CancellationToken ct = default)
+    public async Task<IActionResult> ExecuteRefund(int id, string? returnUrl = null, CancellationToken ct = default)
     {
         var adminId = User.LayNguoiDungId() ?? 0;
         var clientIp = HttpContext.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "127.0.0.1";
@@ -134,12 +134,14 @@ public sealed class PaymentsController(
             ? $"Hoàn tiền #{id} thành công (mã đối soát: {res.Refund?.MaGiaoDichHoan})."
             : res.Error;
 
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
         return RedirectToAction(nameof(Refunds));
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ConfirmManualRefund(int id, string bankTransferRef, string? note, CancellationToken ct = default)
+    public async Task<IActionResult> ConfirmManualRefund(int id, string bankTransferRef, string? note, string? returnUrl = null, CancellationToken ct = default)
     {
         var adminId = User.LayNguoiDungId() ?? 0;
         var res = await refundExecutionService.ConfirmManualRefundAsync(id, adminId, bankTransferRef, note, ct);
@@ -148,6 +150,8 @@ public sealed class PaymentsController(
             ? $"Đã xác nhận chi hoàn thủ công #{id} với mã giao dịch {bankTransferRef}."
             : res.Error;
 
+        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
         return RedirectToAction(nameof(Refunds));
     }
 }

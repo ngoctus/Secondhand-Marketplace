@@ -14,6 +14,8 @@ using SecondHandMarketplace.Web.Models.ViewModels;
 using SecondHandMarketplace.Web.Models.ViewModels.Orders;
 
 using SecondHandMarketplace.Web.Services.AuditLogs;
+using SecondHandMarketplace.Web.Services.Payments;
+using SecondHandMarketplace.Web.Services.ShopBan;
 
 
 
@@ -21,7 +23,11 @@ namespace SecondHandMarketplace.Web.Services.OrderManagement;
 
 
 
-public sealed class OrderManagementService(AppDbContext db, IAuditLogService audit, IDistributedCache? distributedCache = null) : IOrderManagementService
+public sealed class OrderManagementService(
+    AppDbContext db,
+    IAuditLogService audit,
+    IDistributedCache? distributedCache = null,
+    IRefundExecutionService? refundExecutionService = null) : IOrderManagementService
 
 {
 
@@ -279,26 +285,145 @@ public sealed class OrderManagementService(AppDbContext db, IAuditLogService aud
 
             return (false, "Vui lòng nhập lý do can thiệp (tối thiểu 5 ký tự).");
 
+        var trimmedReason = reason.Trim();
+
+        var orderBefore = await db.DonHangs
+            .AsNoTracking()
+            .Where(d => d.MaDonHang == orderId)
+            .Select(d => new { d.MaDonHang, d.MaDon, d.MaNguoiDung, d.TrangThai, d.TrangThaiThanhToan })
+            .FirstOrDefaultAsync(ct);
+
+        if (orderBefore is null)
+            return (false, "Không tìm thấy đơn hàng.");
+
+        var wasPaid = string.Equals(orderBefore.TrangThaiThanhToan, "PAID", StringComparison.OrdinalIgnoreCase);
+
         try
 
         {
 
-            await db.Database.ExecuteSqlRawAsync(
+            if (db.Database.IsRelational())
+            {
+                await db.Database.ExecuteSqlRawAsync(
 
-                "EXEC dbo.sp_AdminCapNhatTrangThaiDon @MaDonHang, @TrangThaiMoi, @QuanTriVienId, @LyDo",
+                    "EXEC dbo.sp_AdminCapNhatTrangThaiDon @MaDonHang, @TrangThaiMoi, @QuanTriVienId, @LyDo",
 
-                new object[]
+                    new object[]
 
+                    {
+
+                        new SqlParameter("@MaDonHang", orderId), new SqlParameter("@TrangThaiMoi", newStatus),
+
+                        new SqlParameter("@QuanTriVienId", adminId), new SqlParameter("@LyDo", trimmedReason)
+
+                    }, ct);
+            }
+            else
+            {
+                if (!OrderRules.HopLe(orderBefore.TrangThai, newStatus))
+                    return (false, $"Không thể chuyển đơn từ {orderBefore.TrangThai} sang {newStatus}.");
+
+                var order = await db.DonHangs
+                    .Include(d => d.ChiTiet).ThenInclude(c => c.SanPham)
+                    .Include(d => d.ThanhToans)
+                    .FirstAsync(d => d.MaDonHang == orderId, ct);
+
+                var now = DateTime.UtcNow;
+                var oldStatus = order.TrangThai;
+                order.TrangThai = newStatus;
+                order.NgayCapNhat = now;
+
+                if (newStatus == "CANCELLED")
                 {
+                    order.NguoiHuy = "ADMIN";
+                    order.LyDoHuy = trimmedReason;
+                    order.ThoiGianHuy = now;
+                    if (wasPaid)
+                    {
+                        order.TrangThaiThanhToan = "REFUND_DUE";
+                        foreach (var tt in order.ThanhToans.Where(t => t.TrangThaiThanhToan is "SUCCESS" or "PENDING"))
+                            tt.TrangThaiThanhToan = "REFUND_DUE";
+                    }
+                    else if (string.Equals(order.TrangThaiThanhToan, "PENDING", StringComparison.OrdinalIgnoreCase))
+                    {
+                        order.TrangThaiThanhToan = "UNPAID";
+                    }
 
-                    new SqlParameter("@MaDonHang", orderId), new SqlParameter("@TrangThaiMoi", newStatus),
+                    foreach (var item in order.ChiTiet)
+                    {
+                        item.DangGiuCho = false;
+                        if (item.SanPham is null) continue;
+                        item.SanPham.SoLuong += Math.Max(1, item.SoLuong);
+                        if (item.SanPham.TrangThai is "RESERVED" or "SOLD")
+                        {
+                            item.SanPham.TrangThai = "ACTIVE";
+                            item.SanPham.NgayCapNhat = now;
+                        }
+                    }
+                }
+                else if (newStatus == "COMPLETED")
+                {
+                    order.ThoiGianHoanTat = now;
+                    if (order.PhuongThucThanhToan == "COD" && order.TrangThaiThanhToan == "UNPAID")
+                        order.TrangThaiThanhToan = "PAID";
+                }
+                else if (newStatus == "SHIPPING")
+                {
+                    order.ThoiGianBatDauGiao = now;
+                }
+                else if (newStatus == "DELIVERED")
+                {
+                    order.ThoiGianDaGiao = now;
+                }
 
-                    new SqlParameter("@QuanTriVienId", adminId), new SqlParameter("@LyDo", reason.Trim())
+                db.LichSuTrangThaiDonHangs.Add(new LichSuTrangThaiDonHang
+                {
+                    MaDonHang = orderId,
+                    TrangThaiCu = oldStatus,
+                    TrangThaiMoi = newStatus,
+                    LoaiNguoiThucHien = "ADMIN",
+                    NguoiThucHienId = adminId,
+                    LyDo = trimmedReason,
+                    ThoiGian = now
+                });
 
-                }, ct);
+                await db.SaveChangesAsync(ct);
+            }
 
             if (newStatus == "CANCELLED")
+            {
+                if (refundExecutionService is not null)
+                {
+                    var refundSync = await OrderRefundHelper.SyncRefundOnOrderCancelledAsync(
+                        db,
+                        refundExecutionService,
+                        orderId,
+                        wasPaid,
+                        trimmedReason,
+                        ct);
+
+                    if (refundSync is { Created: true, Refund: not null })
+                    {
+                        var notifyContent = refundSync.NeedsBankReminder
+                            ? $"Đơn hàng {orderBefore.MaDon} đã bị quản trị viên hủy ({trimmedReason}). Yêu cầu hoàn {refundSync.Refund.SoTienHoan:N0}₫ đã được tạo — vui lòng cập nhật tài khoản ngân hàng nhận tiền hoàn trong chi tiết đơn hàng."
+                            : $"Đơn hàng {orderBefore.MaDon} đã bị quản trị viên hủy ({trimmedReason}). Sàn đã tạo yêu cầu hoàn tiền {refundSync.Refund.SoTienHoan:N0}₫ và sẽ xử lý hoàn về cho bạn.";
+
+                        db.ThongBaos.Add(new ThongBao
+                        {
+                            MaNguoiDung = orderBefore.MaNguoiDung,
+                            Loai = "ORDER",
+                            TieuDe = $"Đơn {orderBefore.MaDon} đã hủy & tạo yêu cầu hoàn tiền",
+                            NoiDung = notifyContent,
+                            MaThamChieu = orderId,
+                            DaDoc = false,
+                            NgayTao = DateTime.UtcNow
+                        });
+                        await db.SaveChangesAsync(ct);
+                    }
+                }
+
                 await HomeCacheHelper.XoaCacheTrangChuAsync(distributedCache, ct);
+            }
             return (true, null);   // thủ tục đã tự ghi nhật ký
 
         }

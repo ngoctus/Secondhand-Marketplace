@@ -5,6 +5,8 @@ using SecondHandMarketplace.Web.Models.Entities;
 using SecondHandMarketplace.Web.Models.ViewModels.Disputes;
 using SecondHandMarketplace.Web.Services.AuditLogs;
 using SecondHandMarketplace.Web.Services.Notifications;
+using SecondHandMarketplace.Web.Services.Payments;
+using SecondHandMarketplace.Web.Services.ShopBan;
 
 namespace SecondHandMarketplace.Web.Services.Disputes;
 
@@ -13,12 +15,18 @@ public class DisputeService : IDisputeService
     private readonly AppDbContext _db;
     private readonly INotificationService _notifications;
     private readonly IAuditLogService _audit;
+    private readonly IRefundExecutionService? _refundExecutionService;
 
-    public DisputeService(AppDbContext db, INotificationService notifications, IAuditLogService audit)
+    public DisputeService(
+        AppDbContext db,
+        INotificationService notifications,
+        IAuditLogService audit,
+        IRefundExecutionService? refundExecutionService = null)
     {
         _db = db;
         _notifications = notifications;
         _audit = audit;
+        _refundExecutionService = refundExecutionService;
     }
 
     public async Task<(bool HopLe, string? ThongBao, MoTranhChapViewModel? ViewModel, int? MaTranhChapHienCo)> ChuanBiMoTranhChapAsync(int userId, int maDonHang)
@@ -236,6 +244,9 @@ public class DisputeService : IDisputeService
             TenShop = tc.DonHang.CuaHang.TenShop,
             TongTien = tc.DonHang.TongTien,
             TrangThaiDonHang = tc.DonHang.TrangThai,
+            PhuongThucThanhToan = tc.DonHang.PhuongThucThanhToan,
+            TrangThaiThanhToan = tc.DonHang.TrangThaiThanhToan,
+            HinhThucNhan = tc.DonHang.HinhThucNhan,
             LyDo = tc.LyDo,
             BangChungAnh = tc.BangChungAnh,
             PhanHoiNguoiBan = tc.PhanHoiNguoiBan,
@@ -277,6 +288,9 @@ public class DisputeService : IDisputeService
             TenShop = tc.DonHang.CuaHang.TenShop,
             TongTien = tc.DonHang.TongTien,
             TrangThaiDonHang = tc.DonHang.TrangThai,
+            PhuongThucThanhToan = tc.DonHang.PhuongThucThanhToan,
+            TrangThaiThanhToan = tc.DonHang.TrangThaiThanhToan,
+            HinhThucNhan = tc.DonHang.HinhThucNhan,
             LyDo = tc.LyDo,
             BangChungAnh = tc.BangChungAnh,
             PhanHoiNguoiBan = tc.PhanHoiNguoiBan,
@@ -331,6 +345,9 @@ public class DisputeService : IDisputeService
             TenShop = tc.DonHang.CuaHang.TenShop,
             TongTien = tc.DonHang.TongTien,
             TrangThaiDonHang = tc.DonHang.TrangThai,
+            PhuongThucThanhToan = tc.DonHang.PhuongThucThanhToan,
+            TrangThaiThanhToan = tc.DonHang.TrangThaiThanhToan,
+            HinhThucNhan = tc.DonHang.HinhThucNhan,
             LyDo = tc.LyDo,
             BangChungAnh = tc.BangChungAnh,
             PhanHoiNguoiBan = tc.PhanHoiNguoiBan,
@@ -393,6 +410,13 @@ public class DisputeService : IDisputeService
         tc.NgayGiaiQuyet = now;
         tc.GhiChuAdmin = ghiChu?.Trim();
         var trangThaiDonCu = tc.DonHang.TrangThai;
+        var wasPaid = string.Equals(tc.DonHang.TrangThaiThanhToan, "PAID", StringComparison.OrdinalIgnoreCase);
+        // Đơn Bank/Online đã PAID, hoặc đơn COD đã giao (DELIVERED/COMPLETED - khách đã trả tiền mặt) đều cần hoàn tiền khi phán quyết REFUND_BUYER.
+        // Riêng đơn COD đang SHIPPING (chưa giao, UNPAID) thì chỉ hủy đơn, không tạo phiếu hoàn.
+        var shouldRefund = wasPaid
+            || (trangThaiDonCu is "DELIVERED" or "COMPLETED"
+                && string.Equals(tc.DonHang.PhuongThucThanhToan, "COD", StringComparison.OrdinalIgnoreCase));
+        string? refundReason = null;
 
         try
         {
@@ -407,25 +431,37 @@ public class DisputeService : IDisputeService
                 if (char.IsHighSurrogate(lyDoAdmin[cut - 1])) cut--;
                 lyDoAdmin = lyDoAdmin[..cut];
             }
+            refundReason = lyDoAdmin;
 
             if (_db.Database.IsRelational())
             {
                 await _db.Database.ExecuteSqlInterpolatedAsync(
                     $"EXEC dbo.sp_AdminCapNhatTrangThaiDon @MaDonHang={tc.MaDonHang}, @TrangThaiMoi={"CANCELLED"}, @QuanTriVienId={adminId}, @LyDo={lyDoAdmin}");
+                await _db.Entry(tc.DonHang).ReloadAsync();
             }
             else
             {
                 tc.DonHang.TrangThai = "CANCELLED";
-                tc.DonHang.TrangThaiThanhToan = "REFUND_DUE";
+                if (shouldRefund)
+                {
+                    tc.DonHang.TrangThaiThanhToan = "REFUND_DUE";
+                }
+                else if (string.Equals(tc.DonHang.TrangThaiThanhToan, "PENDING", StringComparison.OrdinalIgnoreCase))
+                {
+                    tc.DonHang.TrangThaiThanhToan = "UNPAID";
+                }
                 tc.DonHang.NgayCapNhat = now;
                 tc.DonHang.NguoiHuy = "ADMIN";
                 tc.DonHang.LyDoHuy = lyDoAdmin;
                 tc.DonHang.ThoiGianHuy = now;
 
-                var tt = await _db.ThanhToans.FirstOrDefaultAsync(t => t.MaDonHang == tc.MaDonHang);
-                if (tt != null)
+                if (shouldRefund)
                 {
-                    tt.TrangThaiThanhToan = "REFUND_DUE";
+                    var tt = await _db.ThanhToans.FirstOrDefaultAsync(t => t.MaDonHang == tc.MaDonHang);
+                    if (tt != null)
+                    {
+                        tt.TrangThaiThanhToan = "REFUND_DUE";
+                    }
                 }
 
                 // Hoàn lại sản phẩm về ACTIVE bất kể đang RESERVED hay đã SOLD (khi đơn COMPLETED bị refund)
@@ -486,6 +522,7 @@ public class DisputeService : IDisputeService
                 {
                     await _db.Database.ExecuteSqlInterpolatedAsync(
                         $"EXEC dbo.sp_AdminCapNhatTrangThaiDon @MaDonHang={tc.MaDonHang}, @TrangThaiMoi={"COMPLETED"}, @QuanTriVienId={adminId}, @LyDo={lyDoAdmin}");
+                    await _db.Entry(tc.DonHang).ReloadAsync();
                 }
                 else
                 {
@@ -584,6 +621,25 @@ public class DisputeService : IDisputeService
         return (false, SecondHandMarketplace.Web.Common.SqlLoi.ThongBao(ex));
     }
 
+    // Đồng bộ phiếu hoàn tiền (YeuCauHoanTien) nếu phán quyết hoàn tiền cho người mua
+    OrderRefundSyncResult? refundSync = null;
+    if (phanQuyet == "REFUND_BUYER" && _refundExecutionService is not null)
+    {
+        try
+        {
+            refundSync = await OrderRefundHelper.SyncRefundOnOrderCancelledAsync(
+                _db,
+                _refundExecutionService,
+                tc.MaDonHang,
+                shouldRefund,
+                refundReason ?? tc.PhanQuyet ?? "Hoàn tiền theo phán quyết tranh chấp.");
+        }
+        catch
+        {
+            // Best effort: đơn và tranh chấp đã commit; Admin vẫn có thể tạo lại phiếu hoàn ở /Admin/Payments/Refunds.
+        }
+    }
+
     // Audit log và thông báo thực hiện sau khi transaction đã commit thành công.
     // Nếu chúng thất bại không làm rollback lại đơn hàng đã xử lý xong.
     try
@@ -591,9 +647,17 @@ public class DisputeService : IDisputeService
         await _audit.LogAsync(adminId, "RESOLVE_DISPUTE", "TranhChap", tc.MaTranhChap, "SUCCESS",
             $"Phán quyết: {phanQuyet}. Ghi chú: {ghiChu}");
 
+        var buyerNotifyContent = $"Tranh chấp đơn hàng #{tc.DonHang.MaDon} đã có kết quả: {tc.PhanQuyet}";
+        if (refundSync is { Created: true, Refund: not null })
+        {
+            buyerNotifyContent += refundSync.NeedsBankReminder
+                ? $" Sàn đã tạo yêu cầu hoàn {refundSync.Refund.SoTienHoan:N0}₫ — vui lòng cập nhật tài khoản ngân hàng nhận tiền hoàn trong chi tiết đơn hàng."
+                : $" Sàn đã tạo yêu cầu hoàn tiền {refundSync.Refund.SoTienHoan:N0}₫ và sẽ xử lý hoàn về cho bạn.";
+        }
+
         await _notifications.CreateAsync(tc.MaNguoiTao, NotificationTypes.Order,
             "Kết quả xử lý khiếu nại đơn hàng",
-            $"Tranh chấp đơn hàng #{tc.DonHang.MaDon} đã có kết quả: {tc.PhanQuyet}",
+            buyerNotifyContent,
             tc.MaDonHang);
 
         await _notifications.CreateAsync(tc.DonHang.CuaHang.MaNguoiDung, NotificationTypes.Order,

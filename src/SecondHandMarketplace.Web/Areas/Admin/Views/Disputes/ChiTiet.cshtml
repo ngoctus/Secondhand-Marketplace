@@ -5,6 +5,9 @@
         ? $"/private-evidence/disputes/{Model.MaTranhChap}/buyer" : Model.BangChungAnh;
     var sellerEvidenceUrl = Model.AnhPhanHoi?.StartsWith("/uploads/disputes/", StringComparison.OrdinalIgnoreCase) == true
         ? $"/private-evidence/disputes/{Model.MaTranhChap}/seller" : Model.AnhPhanHoi;
+    var refundTicket = ViewBag.RefundTicket as SecondHandMarketplace.Web.Models.Entities.YeuCauHoanTien;
+    var manualVietQrUrl = ViewBag.ManualVietQrUrl as string;
+    var currentUrl = Context.Request.Path + Context.Request.QueryString;
 }
 
 <div class="container-fluid py-4">
@@ -22,6 +25,8 @@
             <i class="bi bi-arrow-left me-1"></i> Quay lại danh sách
         </a>
     </div>
+
+    <partial name="_ThongBao" />
 
     <div class="row g-4">
         <div class="col-lg-8">
@@ -95,7 +100,10 @@
                     <h5 class="fw-bold mb-3 border-bottom pb-2">Thông tin đơn hàng</h5>
                     <div class="d-flex justify-content-between mb-2">
                         <span class="text-muted">Mã đơn hàng:</span>
-                        <span class="fw-bold">@Model.MaDon</span>
+                        <a asp-area="Admin" asp-controller="Orders" asp-action="Details"
+                           asp-route-id="@Model.MaDonHang"
+                           asp-route-returnUrl="@currentUrl"
+                           class="fw-bold text-decoration-none">@Model.MaDon</a>
                     </div>
                     <div class="d-flex justify-content-between mb-2">
                         <span class="text-muted">Tổng tiền:</span>
@@ -110,10 +118,31 @@
                         <span>@Model.TenShop</span>
                     </div>
                     <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Trạng thái tranh chấp:</span>
-                        <span class="badge @(Model.TrangThai == "OPEN" ? "bg-warning text-dark" : Model.TrangThai == "RESOLVED" ? "bg-success" : Model.TrangThai == "REJECTED" ? "bg-secondary" : "bg-info")">
-                            @HienThi.TrangThaiTranhChap(Model.TrangThai)
+                        <span class="text-muted">Trạng thái đơn:</span>
+                        <span class="badge bg-light text-dark border">@HienThi.TrangThaiDon(Model.TrangThaiDonHang, Model.HinhThucNhan)</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Hình thức thanh toán:</span>
+                        <span class="fw-medium">@HienThi.PhuongThucThanhToan(Model.PhuongThucThanhToan)</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Trạng thái thanh toán:</span>
+                        <span class="badge @(Model.TrangThaiThanhToan == "PAID" ? "bg-success-subtle text-success" : Model.TrangThaiThanhToan == "REFUND_DUE" ? "bg-warning text-dark" : Model.TrangThaiThanhToan == "REFUNDED" ? "bg-info text-dark" : "bg-secondary-subtle text-dark")">
+                            @HienThi.TrangThaiThanhToan(Model.TrangThaiThanhToan)
                         </span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Trạng thái tranh chấp:</span>
+                        @if (Model.TrangThai == "RESOLVED" && Model.TrangThaiThanhToan == "REFUND_DUE")
+                        {
+                            <span class="badge bg-warning text-dark">Chờ hoàn tiền</span>
+                        }
+                        else
+                        {
+                            <span class="badge @(Model.TrangThai == "OPEN" ? "bg-warning text-dark" : Model.TrangThai == "RESOLVED" ? "bg-success" : Model.TrangThai == "REJECTED" ? "bg-secondary" : "bg-info")">
+                                @HienThi.TrangThaiTranhChap(Model.TrangThai)
+                            </span>
+                        }
                     </div>
                 </div>
             </div>
@@ -160,6 +189,112 @@
                                 Lưu phán quyết
                             </button>
                         </form>
+                    </div>
+                </div>
+            }
+            @if (refundTicket is not null)
+            {
+                var bankInfo = VietQrBanks.TimTheoBin(refundTicket.NganHangNhan);
+                var refundBadge = refundTicket.TrangThai switch
+                {
+                    "COMPLETED" => ("bg-success", "Đã hoàn tiền"),
+                    "FAILED" => ("bg-danger", "Thất bại / Cần xử lý tay"),
+                    "PROCESSING" => ("bg-info text-dark", "Đang xử lý"),
+                    _ => ("bg-warning text-dark", "Chờ chi hoàn")
+                };
+                <div class="card border-0 shadow-sm rounded-4 mb-4 border-start border-4 @(refundTicket.TrangThai == "COMPLETED" ? "border-success" : "border-primary")">
+                    <div class="card-body p-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+                            <h5 class="fw-bold mb-0">
+                                <i class="bi bi-arrow-counterclockwise text-primary me-1"></i> Phiếu hoàn tiền #@refundTicket.MaHoanTien
+                            </h5>
+                            <span class="badge @refundBadge.Item1 rounded-pill">@refundBadge.Item2</span>
+                        </div>
+
+                        <div class="small mb-3">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">Số tiền hoàn:</span>
+                                <strong class="text-danger">@refundTicket.SoTienHoan.ToString("N0") ₫</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">Phương thức:</span>
+                                <strong>@(refundTicket.PhuongThucHoan == "GATEWAY_API" ? "Cổng thanh toán (API)" : "Chuyển khoản VietQR")</strong>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <span class="text-muted">STK nhận hoàn:</span>
+                                @if (!string.IsNullOrWhiteSpace(refundTicket.SoTaiKhoanNhan))
+                                {
+                                    <span class="text-end">
+                                        <strong>@(bankInfo?.TenNgan ?? refundTicket.NganHangNhan) — @refundTicket.SoTaiKhoanNhan</strong><br />
+                                        <span class="text-muted">@refundTicket.TenChuTaiKhoan</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-danger fw-semibold">Chưa có STK người mua</span>
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(refundTicket.LoiGanNhat))
+                            {
+                                <div class="alert alert-danger py-2 px-3 small mt-2 mb-0">@refundTicket.LoiGanNhat</div>
+                            }
+                        </div>
+
+                        @if (refundTicket.TrangThai == "COMPLETED")
+                        {
+                            <div class="alert alert-success py-2 px-3 small mb-0">
+                                <i class="bi bi-check-circle-fill me-1"></i>
+                                Mã đối soát: <strong>@refundTicket.MaGiaoDichHoan</strong>
+                                @if (refundTicket.ThoiGianHoan.HasValue)
+                                {
+                                    <div class="text-muted mt-1">@HienThi.NgayGio(refundTicket.ThoiGianHoan.Value)</div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            @if (refundTicket.PhuongThucHoan == "GATEWAY_API")
+                            {
+                                <form asp-area="Admin" asp-controller="Payments" asp-action="ExecuteRefund" method="post" class="mb-3">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@refundTicket.MaHoanTien" />
+                                    <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                    <button type="submit" class="btn btn-primary btn-sm w-100 rounded-pill fw-semibold">
+                                        <i class="bi bi-send-check me-1"></i> Thực thi hoàn qua cổng API
+                                    </button>
+                                </form>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(manualVietQrUrl))
+                            {
+                                <div class="text-center mb-3 p-2 bg-light rounded-3 border">
+                                    <img src="@manualVietQrUrl" alt="VietQR hoàn tiền" class="img-fluid rounded-2" style="max-height: 210px;" />
+                                    <div class="small text-muted mt-1">Quét QR để chuyển hoàn cho người mua</div>
+                                </div>
+                            }
+
+                            <form asp-area="Admin" asp-controller="Payments" asp-action="ConfirmManualRefund" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@refundTicket.MaHoanTien" />
+                                <input type="hidden" name="returnUrl" value="@currentUrl" />
+                                <div class="mb-2">
+                                    <label class="form-label small fw-semibold mb-1">Mã giao dịch đối soát <span class="text-danger">*</span></label>
+                                    <input name="bankTransferRef" class="form-control form-control-sm" required maxlength="100" placeholder="VD: FT26338..." />
+                                </div>
+                                <div class="mb-2">
+                                    <input name="note" class="form-control form-control-sm" maxlength="300" placeholder="Ghi chú chi hoàn (tuỳ chọn)" />
+                                </div>
+                                <button type="submit" class="btn btn-success btn-sm w-100 rounded-pill fw-semibold">
+                                    <i class="bi bi-check2-circle me-1"></i> Xác nhận đã chuyển khoản hoàn tiền
+                                </button>
+                            </form>
+
+                            <div class="text-center mt-2">
+                                <a asp-area="Admin" asp-controller="Payments" asp-action="Refunds" class="small text-decoration-none">
+                                    Mở danh sách Duyệt hoàn tiền &rarr;
+                                </a>
+                            </div>
+                        }
                     </div>
                 </div>
             }

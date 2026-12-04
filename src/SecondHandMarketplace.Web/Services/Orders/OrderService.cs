@@ -607,6 +607,7 @@ public class OrderService : IOrderService
             MaDon = d.MaDon,
             MaCuaHang = d.MaCuaHang,
             TenShop = d.CuaHang.TenShop,
+            TrangThaiShop = d.CuaHang.TrangThai,
             ThanhToanShop = TaoThongTinThanhToanShop(d.CuaHang),
             TienHang = d.TienHang,
             PhiVanChuyen = d.PhiVanChuyen,
@@ -657,6 +658,7 @@ public class OrderService : IOrderService
             MaDon = d.MaDon,
             MaCuaHang = d.MaCuaHang,
             TenShop = d.CuaHang.TenShop,
+            TrangThaiShop = d.CuaHang.TrangThai,
             ThanhToanShop = TaoThongTinThanhToanShop(d.CuaHang),
             TenNguoiNhan = d.TenNguoiNhan,
             SoDienThoaiNhan = d.SoDienThoaiNhan,
@@ -783,7 +785,15 @@ public class OrderService : IOrderService
             var donHang = await _db.DonHangs.FirstOrDefaultAsync(d => d.MaDonHang == maDonHang && d.MaNguoiDung == maNguoiDung);
             if (donHang == null) return (false, "Đơn hàng không tồn tại hoặc không thuộc quyền sở hữu của bạn.");
 
-            bool hopLe = donHang.TrangThai == "DELIVERED" || (donHang.HinhThucNhan == "GAP_TRUC_TIEP" && donHang.TrangThai == "SHIPPING");
+            var trangThaiShop = await _db.CuaHangs
+                .AsNoTracking()
+                .Where(c => c.MaCuaHang == donHang.MaCuaHang)
+                .Select(c => c.TrangThai)
+                .FirstOrDefaultAsync();
+            bool shopBiKhoa = trangThaiShop != null
+                && !string.Equals(trangThaiShop, "ACTIVE", StringComparison.OrdinalIgnoreCase);
+            bool hopLe = donHang.TrangThai == "DELIVERED"
+                || (donHang.TrangThai == "SHIPPING" && (donHang.HinhThucNhan == "GAP_TRUC_TIEP" || shopBiKhoa));
             if (!hopLe)
             {
                 return (false, "Chỉ có thể xác nhận khi đơn hàng đã được giao đến bạn (hoặc đang hẹn gặp trực tiếp).");
@@ -865,6 +875,7 @@ public class OrderService : IOrderService
             MaDon = d.MaDon,
             MaCuaHang = d.MaCuaHang,
             TenShop = d.CuaHang?.TenShop ?? "",
+            TrangThaiShop = d.CuaHang?.TrangThai ?? "ACTIVE",
             ThanhToanShop = d.CuaHang is null ? null : TaoThongTinThanhToanShop(d.CuaHang),
             TienHang = d.TienHang,
             PhiVanChuyen = d.PhiVanChuyen,
@@ -1033,11 +1044,16 @@ public class OrderService : IOrderService
 
         if (don == null) return (false, "Đơn hàng không tồn tại hoặc không thuộc cửa hàng của bạn.");
         if (don.TrangThai == "CANCELLED") return (false, "Không thể xác nhận nhận tiền cho đơn hàng đã hủy.");
+        if (string.Equals(don.PhuongThucThanhToan, "COD", StringComparison.OrdinalIgnoreCase))
+        {
+            return (false, "Đơn thanh toán khi nhận hàng (COD) sẽ tự động ghi nhận thanh toán khi người mua hoàn tất nhận hàng.");
+        }
         var trangThaiHopLe = new[] { "CONFIRMED", "SHIPPING", "DELIVERED", "COMPLETED" };
         if (!trangThaiHopLe.Contains(don.TrangThai))
         {
             return (false, "Chỉ có thể xác nhận nhận tiền cho đơn hàng đã được xác nhận hoặc đang thực hiện.");
         }
+        if (don.TrangThaiThanhToan == "REFUND_DUE") return (false, "Đơn hàng đang chờ hoàn tiền, không thể xác nhận nhận tiền.");
         if (don.TrangThaiThanhToan == "REFUNDED") return (false, "Đơn hàng đã được hoàn tiền.");
         if (don.TrangThaiThanhToan == "PAID") return (true, "Đơn hàng này đã được xác nhận thanh toán trước đó.");
 

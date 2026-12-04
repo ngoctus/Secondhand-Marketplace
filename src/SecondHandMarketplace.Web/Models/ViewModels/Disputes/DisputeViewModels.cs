@@ -38,6 +38,9 @@ public class TranhChapDetailViewModel
     public string TenShop { get; set; } = string.Empty;
     public decimal TongTien { get; set; }
     public string TrangThaiDonHang { get; set; } = "PENDING";
+    public string PhuongThucThanhToan { get; set; } = "COD";
+    public string TrangThaiThanhToan { get; set; } = "UNPAID";
+    public string HinhThucNhan { get; set; } = "GIAO_HANG";
     public string LyDo { get; set; } = string.Empty;
     public string? BangChungAnh { get; set; }
     public string? PhanHoiNguoiBan { get; set; }

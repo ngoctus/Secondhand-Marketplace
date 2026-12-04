@@ -39,6 +39,19 @@ public sealed class BannedShopOrdersController(AppDbContext db) : AdminBaseContr
             .Take(150)
             .ToListAsync(ct);
 
+        var orderIds = items.Select(x => x.MaDonHang).Distinct().ToList();
+        var disputesByOrder = orderIds.Count == 0
+            ? new Dictionary<int, (int MaTranhChap, string TrangThai)>()
+            : (await db.TranhChaps
+                .AsNoTracking()
+                .Where(t => orderIds.Contains(t.MaDonHang))
+                .OrderByDescending(t => t.NgayTao)
+                .Select(t => new { t.MaDonHang, t.MaTranhChap, t.TrangThai })
+                .ToListAsync(ct))
+                .GroupBy(t => t.MaDonHang)
+                .ToDictionary(g => g.Key, g => (g.First().MaTranhChap, g.First().TrangThai));
+
+        ViewBag.DisputesByOrder = disputesByOrder;
         ViewBag.ActionFilter = actionFilter;
         ViewBag.Keyword = q;
         ViewBag.TotalAutoCancelled = await db.XuLyDonKhiKhoaShops.CountAsync(x => x.HanhDong == ShopBanOrderActions.AutoCancelled, ct);

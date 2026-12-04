@@ -266,7 +266,10 @@
 
 
 
-                            <td class="ps-3 fw-bold text-dark">#@item.MaTranhChap</td>
+                            <td class="ps-3 fw-bold text-dark">
+                                <a asp-area="Admin" asp-controller="Disputes" asp-action="ChiTiet" asp-route-id="@item.MaTranhChap"
+                                   class="text-decoration-none text-dark">#@item.MaTranhChap</a>
+                            </td>
 
 
 
@@ -274,7 +277,8 @@
 
 
 
-                                <span class="fw-semibold font-monospace text-dark">#@item.MaDon</span>
+                                <a asp-area="Admin" asp-controller="Disputes" asp-action="ChiTiet" asp-route-id="@item.MaTranhChap"
+                                   class="fw-semibold font-monospace text-primary text-decoration-none">#@item.MaDon</a>
 
 
 
@@ -407,13 +411,14 @@
 
 
                                     case "RESOLVED":
-
-
-
-                                        <span class="badge bg-success rounded-pill px-2 py-1 small">Đã giải quyết</span>
-
-
-
+                                        if (item.TrangThaiThanhToan == "REFUND_DUE")
+                                        {
+                                            <span class="badge bg-warning text-dark rounded-pill px-2 py-1 small">Chờ hoàn tiền</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-success rounded-pill px-2 py-1 small">Đã giải quyết</span>
+                                        }
                                         break;
 
 
@@ -442,7 +447,7 @@
 
 
 
-                            <td class="text-end pe-3">
+                            <td class="text-end pe-3 text-nowrap">
 
 
 
@@ -454,11 +459,8 @@
 
 
 
-                                    <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold"
-
-
-
-                                            onclick="toggleRow('rowPhanQuyet_@item.MaTranhChap')">
+                                    <a asp-area="Admin" asp-controller="Disputes" asp-action="ChiTiet" asp-route-id="@item.MaTranhChap"
+                                       class="btn btn-outline-success btn-sm rounded-pill px-3 fw-semibold">
 
 
 
@@ -466,7 +468,7 @@
 
 
 
-                                    </button>
+                                    </a>
 
 
 
@@ -474,6 +476,13 @@
 
 
 
+                                else if (item.TrangThai == "RESOLVED" && item.TrangThaiThanhToan == "REFUND_DUE")
+                                {
+                                    <a asp-area="Admin" asp-controller="Disputes" asp-action="ChiTiet" asp-route-id="@item.MaTranhChap"
+                                       class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold">
+                                        Chi hoàn tiền
+                                    </a>
+                                }
                                 else
 
 
@@ -482,7 +491,10 @@
 
 
 
-                                    <span class="text-muted small">Đã hoàn tất</span>
+                                    <a asp-area="Admin" asp-controller="Disputes" asp-action="ChiTiet" asp-route-id="@item.MaTranhChap"
+                                       class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                                        Xem chi tiết
+                                    </a>
 
 
 
