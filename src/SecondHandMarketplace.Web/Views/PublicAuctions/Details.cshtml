@@ -15,13 +15,25 @@
             }
             else
             {
-                <img id="mainImage" class="auction-main-img" src="@Model.Images[0]" alt="@Model.ProductName" data-fallback data-zoomable style="cursor: zoom-in;" title="@L["E_AuctionImageZoom"]" />
+                <div class="auction-gallery" data-auction-gallery>
+                    <img id="mainImage" class="auction-main-img" src="@Model.Images[0]" alt="@Model.ProductName" data-fallback data-zoomable style="cursor: zoom-in;" title="@L["E_AuctionImageZoom"]" />
+                    @if (Model.Images.Count > 1)
+                    {
+                        <button type="button" class="auction-gallery-arrow auction-gallery-prev" data-auction-prev aria-label="@HienThi.Chon("Ảnh trước", "Previous image")">
+                            <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="auction-gallery-arrow auction-gallery-next" data-auction-next aria-label="@HienThi.Chon("Ảnh tiếp theo", "Next image")">
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </button>
+                    }
+                </div>
                 @if (Model.Images.Count > 1)
                 {
                     <div class="auction-thumbs">
-                        @foreach (var img in Model.Images)
+                        @for (var i = 0; i < Model.Images.Count; i++)
                         {
-                            <button type="button" class="auction-thumb-button" aria-label="@L["E_AuctionImageZoom"]" onclick="document.getElementById('mainImage').src=this.querySelector('img').src">
+                            var img = Model.Images[i];
+                            <button type="button" class="auction-thumb-button @(i == 0 ? "active" : "")" data-auction-thumb="@i" aria-label="@HienThi.Chon($"Xem ảnh {i + 1}", $"View image {i + 1}")" aria-pressed="@(i == 0 ? "true" : "false")">
                                 <img src="@img" alt="" data-fallback />
                             </button>
                         }
@@ -142,4 +154,32 @@
     </div>
 </div>
 
-@section Scripts { <script src="~/js/auction.js" asp-append-version="true"></script> }
+@section Scripts {
+    <script>
+        (() => {
+            const gallery = document.querySelector('[data-auction-gallery]');
+            if (!gallery) return;
+            const mainImage = gallery.querySelector('#mainImage');
+            const thumbnails = Array.from(document.querySelectorAll('[data-auction-thumb]'));
+            if (!mainImage || thumbnails.length < 2) return;
+
+            let activeIndex = 0;
+            const showImage = (index) => {
+                activeIndex = (index + thumbnails.length) % thumbnails.length;
+                const activeThumb = thumbnails[activeIndex];
+                const image = activeThumb.querySelector('img');
+                if (image) mainImage.src = image.src;
+                thumbnails.forEach((thumb, i) => {
+                    const isActive = i === activeIndex;
+                    thumb.classList.toggle('active', isActive);
+                    thumb.setAttribute('aria-pressed', String(isActive));
+                });
+            };
+
+            thumbnails.forEach((thumb, index) => thumb.addEventListener('click', () => showImage(index)));
+            gallery.querySelector('[data-auction-prev]')?.addEventListener('click', () => showImage(activeIndex - 1));
+            gallery.querySelector('[data-auction-next]')?.addEventListener('click', () => showImage(activeIndex + 1));
+        })();
+    </script>
+    <script src="~/js/auction.js" asp-append-version="true"></script>
+}
