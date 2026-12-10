@@ -36,6 +36,15 @@ services:
       Ai__ApiKey: ${AI_API_KEY:-}
       Ai__ModerationApiKey: ${AI_MODERATION_API_KEY:-}
       Ai__FallbackApiKey: ${AI_FALLBACK_API_KEY:-}
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Authentication__Facebook__AppId: ${FACEBOOK_APP_ID:-}
+      Authentication__Facebook__AppSecret: ${FACEBOOK_APP_SECRET:-}
+      GoogleMaps__ApiKey: ${GOOGLE_MAPS_API_KEY:-}
+      PaymentGateway__VnPay__TmnCode: ${VNPAY_TMN_CODE:-}
+      PaymentGateway__VnPay__HashSecret: ${VNPAY_HASH_SECRET:-}
+      PaymentGateway__VnPay__BaseUrl: ${VNPAY_BASE_URL:-https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}
+      PaymentGateway__VnPay__ApiUrl: ${VNPAY_API_URL:-https://sandbox.vnpaytest.vn/merchant_webapi/api/transaction}
     volumes:
       - product_uploads:/app/wwwroot/uploads/products
       - dispute_uploads:/app/App_Data/private-uploads/disputes
